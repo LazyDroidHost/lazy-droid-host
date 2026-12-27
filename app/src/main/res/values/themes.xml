@@ -1,0 +1,7 @@
+<resources>
+    <!-- Dark, so the window behind Compose matches the app instead of flashing white. -->
+    <style name="Theme.LazyDroidHost" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/brand_background</item>
+        <item name="android:colorAccent">@color/brand_violet</item>
+    </style>
+</resources>
