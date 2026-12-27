@@ -9,6 +9,9 @@
 /local.properties
 build/
 
+# Built by scripts/build-cloudflared.sh
+/app/src/main/jniLibs/
+
 # Signing keys never belong in the repository
 *.jks
 *.keystore

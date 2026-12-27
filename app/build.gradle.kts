@@ -58,6 +58,11 @@ android {
     }
 
     packaging {
+        // cloudflared ships as lib/<abi>/libcloudflared.so. It has to be unpacked on install, because
+        // Android lets apps run programs only from that folder.
+        jniLibs {
+            useLegacyPackaging = true
+        }
         resources {
             excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/INDEX.LIST", "/META-INF/*.kotlin_module")
         }

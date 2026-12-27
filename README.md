@@ -7,7 +7,7 @@ serves a static site from a phone, puts it online through a built-in Cloudflare 
 new release by itself.
 
 > **In development.** There are early [test builds](https://github.com/LazyDroidHost/lazy-droid-hosting/releases).
-> The site has no public address yet: only the phone and its own network can open it. The
+> They don't start with the phone yet, and they aren't tested for days on end. The
 > [demo site](https://github.com/LazyDroidHost/lazy-droid-hosting-demo) and its release workflow are
 > ready to look at.
 
@@ -57,5 +57,8 @@ LazyDroidHost grew out of [SMS Gateway for Android](https://github.com/jpbaking/
 already runs Cloudflare Tunnel inside an Android app.
 
 ## License
+
+The app includes [cloudflared](https://github.com/cloudflare/cloudflared) by Cloudflare, under the
+[Apache License 2.0](https://github.com/cloudflare/cloudflared/blob/master/LICENSE).
 
 [BSD 3-Clause](LICENSE) © Joseph Baking

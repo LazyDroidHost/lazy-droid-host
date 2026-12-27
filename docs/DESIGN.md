@@ -77,9 +77,12 @@ moving anything.
 
 ## Public access
 
-- **Your own domain:** a Cloudflare Tunnel token and a hostname that points to the app's port.
+- **Your own domain:** a Cloudflare Tunnel token, and a hostname that points to the app's port. The app learns the
+  hostname from Cloudflare, so nobody has to type it, and warns if it points to another port. The token is stored
+  encrypted with a key from the Android Keystore.
 - **Try it out:** a temporary `trycloudflare.com` address with no account. SMS Gateway dropped these because
   exposing an SMS API by accident is dangerous. For a public website, being public is the purpose.
+  Some ad and malware blocklists block these addresses, because they are also abused.
 
 Later, several sites are told apart by hostname and not by path, because a path prefix breaks links that
 start with `/`.

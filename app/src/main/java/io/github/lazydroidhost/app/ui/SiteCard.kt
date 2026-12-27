@@ -168,25 +168,29 @@ private fun Modes(selected: UpdateMode, onSelect: (UpdateMode) -> Unit) {
     Column(Modifier.selectableGroup()) {
         Text("New releases", style = MaterialTheme.typography.titleMedium)
         for (mode in UpdateMode.entries) {
-            Row(
-                Modifier
-                    .fillMaxWidth()
-                    .selectable(mode == selected, role = Role.RadioButton, onClick = { if (mode != selected) onSelect(mode) })
-                    .padding(vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(12.dp),
-            ) {
-                RadioButton(selected = mode == selected, onClick = null)
-                Text(
-                    when (mode) {
-                        UpdateMode.AUTOMATIC -> "Install automatically"
-                        UpdateMode.ASK -> "Ask first"
-                        UpdateMode.OFF -> "Don't check"
-                    },
-                )
-            }
+            Choice(
+                when (mode) {
+                    UpdateMode.AUTOMATIC -> "Install automatically"
+                    UpdateMode.ASK -> "Ask first"
+                    UpdateMode.OFF -> "Don't check"
+                },
+                selected = mode == selected,
+            ) { if (mode != selected) onSelect(mode) }
         }
         if (selected != UpdateMode.OFF) Muted("Checks every 15 minutes while the server runs.")
+    }
+}
+
+/** One radio button of a group. The whole row can be tapped. */
+@Composable
+internal fun Choice(text: String, selected: Boolean, onClick: () -> Unit) {
+    Row(
+        Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onClick).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        RadioButton(selected = selected, onClick = null)
+        Text(text)
     }
 }
 
