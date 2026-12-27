@@ -7,7 +7,7 @@ serves a static site from a phone, puts it online through a built-in Cloudflare 
 new release by itself.
 
 > **In development.** There is no app to download yet. This repository holds the plan and the
-> [website](https://lazydroidhost.github.io/lazy-droid-hosting/). The
+> [website](https://lazydroidhost.lazyway.io/). The
 > [demo site](https://github.com/LazyDroidHost/lazy-droid-hosting-demo) and its release workflow are
 > ready to look at.
 
