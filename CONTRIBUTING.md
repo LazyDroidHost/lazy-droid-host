@@ -1,0 +1,66 @@
+# Contributing
+
+Bug reports, fixes and ideas are welcome. Open an
+[issue](https://github.com/LazyDroidHost/lazy-droid-hosting/issues) before you start on something big, because
+the [roadmap](docs/ROADMAP.md) is still moving.
+
+## Build
+
+You need **JDK 25** and the **Android SDK**. Android Studio installs both.
+
+```sh
+./gradlew assembleDebug                      # APK in app/build/outputs/apk/debug/
+./gradlew testDebugUnitTest lintDebug        # unit tests and Android's own checks
+```
+
+No Android SDK? Push a branch and open a pull request. CI builds it and attaches the APK to the run, as
+`lazydroidhost-debug-apk`.
+
+Debug builds install as a separate app, next to a release build.
+
+## Guidelines
+
+- **Android 9 (API 28) is the minimum.** Guard newer APIs with `Build.VERSION.SDK_INT` checks.
+- **Few dependencies.** Prefer the Android SDK and what is already in use.
+- **Ask for a permission only together with the feature that needs it.**
+- **No secrets in plain text**, in the app's storage or its logs.
+- Add unit tests for logic that doesn't need a phone.
+
+## Releases (maintainers)
+
+Push a version tag. The release workflow builds a signed APK, checks which key signed it, and publishes it
+with its checksum.
+
+| Tag | Published as |
+| --- | --- |
+| `v0.1.0-dev.1`, `v0.1.0-beta.1` | Pre-release |
+| `v0.1.0` | Full release |
+
+To test the signing without publishing, start the workflow by hand:
+`gh workflow run release.yml`.
+
+### The signing key
+
+Android installs an update only if it has the same signature as the installed app, so every release uses one
+key. If it's lost, everybody has to uninstall and start over. It's kept outside the repository, and these
+repository secrets hold a copy for the workflow:
+
+| Secret | Content |
+| --- | --- |
+| `SIGNING_KEYSTORE_BASE64` | The keystore file, as base64 |
+| `SIGNING_KEYSTORE_PASSWORD` | Its password |
+| `SIGNING_KEY_ALIAS` | `lazydroidhost` |
+| `SIGNING_KEY_PASSWORD` | The same password |
+
+The certificate's SHA-256 fingerprint is public. The workflow compares every build with it:
+
+```text
+CE:71:04:84:3A:32:96:D9:91:B6:3D:25:74:B6:12:93:D3:24:C9:0C:3A:57:49:18:A5:54:12:A9:90:3E:EB:36
+```
+
+To check an APK yourself: `apksigner verify --print-certs lazydroidhost-<version>.apk`.
+
+## License
+
+By contributing, you agree that your contributions are licensed under the project's
+[BSD 3-Clause License](LICENSE).

@@ -1,6 +1,7 @@
 # Design
 
-The decisions behind LazyDroidHost, and the reasons. Nothing here is built yet.
+The decisions behind LazyDroidHost, and the reasons. Most of it isn't built yet; the
+[roadmap](ROADMAP.md) shows how far it is.
 
 ## The idea
 

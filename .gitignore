@@ -1,2 +1,14 @@
 .DS_Store
 .claude/settings.local.json
+
+# Android build
+*.iml
+.gradle/
+.kotlin/
+/.idea/
+/local.properties
+build/
+
+# Signing keys never belong in the repository
+*.jks
+*.keystore
