@@ -6,8 +6,8 @@
 serves a static site from a phone, puts it online through a built-in Cloudflare Tunnel, and installs each
 new release by itself.
 
-> **In development.** There are early [test builds](https://github.com/LazyDroidHost/lazy-droid-hosting/releases),
-> but they can't install your website yet. The
+> **In development.** There are early [test builds](https://github.com/LazyDroidHost/lazy-droid-hosting/releases).
+> The site has no public address yet: only the phone and its own network can open it. The
 > [demo site](https://github.com/LazyDroidHost/lazy-droid-hosting-demo) and its release workflow are
 > ready to look at.
 

@@ -2,11 +2,16 @@ package io.github.lazydroidhost.app
 
 import android.content.Context
 import androidx.core.content.edit
+import io.github.lazydroidhost.app.deploy.Repo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+enum class UpdateMode { AUTOMATIC, ASK, OFF }
+
 data class HostSettings(
+    val repo: Repo? = null,
+    val updates: UpdateMode = UpdateMode.AUTOMATIC,
     val port: Int = DEFAULT_PORT,
     /** Off: only this phone, and later the tunnel, can connect. */
     val localNetwork: Boolean = false,
@@ -25,6 +30,8 @@ class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("host", Context.MODE_PRIVATE)
     private val _values = MutableStateFlow(
         HostSettings(
+            repo = prefs.getString(REPO, null)?.let(Repo::parse),
+            updates = UpdateMode.entries.firstOrNull { it.name == prefs.getString(UPDATES, null) } ?: UpdateMode.AUTOMATIC,
             port = prefs.getInt(PORT, HostSettings.DEFAULT_PORT),
             localNetwork = prefs.getBoolean(LOCAL_NETWORK, false),
             singlePageApp = prefs.getBoolean(SINGLE_PAGE_APP, false),
@@ -34,6 +41,8 @@ class SettingsStore(context: Context) {
 
     fun save(settings: HostSettings) {
         prefs.edit {
+            putString(REPO, settings.repo?.toString())
+            putString(UPDATES, settings.updates.name)
             putInt(PORT, settings.port)
             putBoolean(LOCAL_NETWORK, settings.localNetwork)
             putBoolean(SINGLE_PAGE_APP, settings.singlePageApp)
@@ -42,6 +51,8 @@ class SettingsStore(context: Context) {
     }
 
     private companion object {
+        const val REPO = "repo"
+        const val UPDATES = "updates"
         const val PORT = "port"
         const val LOCAL_NETWORK = "local_network"
         const val SINGLE_PAGE_APP = "single_page_app"

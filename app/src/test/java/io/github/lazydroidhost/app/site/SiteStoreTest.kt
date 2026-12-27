@@ -10,26 +10,34 @@ import java.io.File
 class SiteStoreTest {
     @get:Rule val temp = TemporaryFolder()
     private val store by lazy { SiteStore(temp.root) }
-    private val home by lazy { File(temp.root, "sites/main").apply { mkdirs() } }
 
-    @Test fun `serves the welcome page until a version is live`() {
-        assertNull(store.currentVersion())
-        assertEquals(store.welcome, store.currentRoot())
+    private fun install(tag: String, sha: String): SiteVersion {
+        File(store.startInstall(), "index.html").writeText(tag)
+        return store.finishInstall("me/site", tag, sha.repeat(64), now = 1)
     }
 
-    @Test fun `serves the version the pointer names`() {
-        File(home, "v1.2.0").mkdir()
-        File(home, "v1.2.0/index.html").writeText("hi")
-        File(home, "current").writeText("v1.2.0\n")
-        assertEquals("v1.2.0", store.currentVersion())
-        assertEquals(File(home, "v1.2.0"), store.currentRoot())
+    @Test fun `serves the welcome page until a version is live`() {
+        assertEquals(store.welcome, store.currentRoot())
+        val version = install("v1", "a")
+        assertNull(store.current())
+        store.activate(version)
+        assertEquals(version, store.current())
+        assertEquals("v1", File(store.currentRoot(), "index.html").readText())
     }
 
     @Test fun `ignores a pointer to nothing, or out of the folder`() {
+        store.home.mkdirs()
         File(temp.root, "index.html").writeText("no")
         listOf("v9", "", "..", "../..", "a/b", ".hidden").forEach {
-            File(home, "current").writeText(it)
+            File(store.home, "current").writeText(it)
             assertEquals(it, store.welcome, store.currentRoot())
         }
+    }
+
+    @Test fun `ignores damaged records`() {
+        val good = install("v1", "a")
+        File(store.home, "broken.json").writeText("{")
+        File(store.home, "evil.json").writeText("""{"folder":"../..","repo":"","tag":"","sha256":"","installedAt":9}""")
+        assertEquals(listOf(good), store.versions())
     }
 }

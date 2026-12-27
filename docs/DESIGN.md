@@ -63,8 +63,14 @@ The default is one check every 15 minutes, plus a **Check now** button.
 4. Point the web server at the new folder, in one step.
 5. Delete the oldest version beyond the last three, but never the one that is online.
 
+The server has to be running for the regular checks.
+
 If a step fails, the old version stays online and the app shows why. It remembers the failed version by
 tag **and** checksum, so it doesn't retry it forever, but does pick up a corrected file under the same tag.
+
+The app also remembers which release it installed last, apart from which version is online. That way a rollback
+stays: the next check only installs something newer. If you delete a release on GitHub, the one before it is the
+latest again, and the phone goes back to it.
 
 Folders are kept per site from the start (`sites/<id>/<version>/`), so several sites can come later without
 moving anything.
