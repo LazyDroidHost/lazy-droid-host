@@ -1,3 +1,4 @@
 <resources>
     <string name="app_name">LazyDroidHost</string>
+    <string name="notification_channel">Web server</string>
 </resources>
