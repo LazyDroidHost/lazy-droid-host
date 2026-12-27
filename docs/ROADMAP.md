@@ -7,7 +7,7 @@ Nothing is released yet. Versions are in order, without dates.
 **Goal:** paste `owner/repo` and a tunnel token, and the site is online. Publish a release, and the phone
 updates itself.
 
-1. **App skeleton.** Project, CI with a debug APK, and signed releases from a tag.
+1. **App skeleton** (done). Project, CI with a debug APK, and signed releases from a tag.
 2. **Serve a folder.** Web server and foreground service, following the
    [serving rules](SITE-PACKAGE.md#how-files-are-served).
 3. **Install releases.** Check, download, verify, unpack, switch. Keep three versions, with rollback.

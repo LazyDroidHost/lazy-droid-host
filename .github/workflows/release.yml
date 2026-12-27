@@ -7,7 +7,6 @@ name: Release
 on:
   push:
     tags: ["v*"]
-    branches: [feat/app-skeleton] # TEMPORARY: proves the signing before the first tag
   workflow_dispatch:
 
 permissions:
