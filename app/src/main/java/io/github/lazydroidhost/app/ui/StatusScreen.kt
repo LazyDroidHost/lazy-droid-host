@@ -50,6 +50,7 @@ import io.github.lazydroidhost.app.service.HostService
 import io.github.lazydroidhost.app.service.HostState
 import io.github.lazydroidhost.app.service.localAddresses
 import io.github.lazydroidhost.app.site.SiteVersion
+import io.github.lazydroidhost.app.tunnel.TunnelState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -61,6 +62,7 @@ fun StatusScreen(app: HostApp) {
     val context = LocalContext.current
     val state by HostService.state.collectAsStateWithLifecycle()
     val settings by app.settings.values.collectAsStateWithLifecycle()
+    val tunnel by app.tunnel.state.collectAsStateWithLifecycle()
     val deploy by app.deployer.status.collectAsStateWithLifecycle()
 
     fun apply(changed: HostSettings) {
@@ -79,8 +81,9 @@ fun StatusScreen(app: HostApp) {
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            ServerCard(state, deploy.live)
+            ServerCard(state, deploy.live, (tunnel as? TunnelState.Connected)?.url)
             SiteCard(app.deployer, deploy, settings, ::apply)
+            PublicCard(app.tunnel, tunnel, state is HostState.Running, settings, ::apply)
             SettingsCard(settings, ::apply)
             Text(
                 "Version ${BuildConfig.VERSION_NAME}",
@@ -92,7 +95,7 @@ fun StatusScreen(app: HostApp) {
 }
 
 @Composable
-private fun ServerCard(state: HostState, live: SiteVersion?) {
+private fun ServerCard(state: HostState, live: SiteVersion?, publicUrl: String?) {
     val context = LocalContext.current
     val links = LocalUriHandler.current
     // The server also runs without the permission; only its notification stays hidden.
@@ -114,7 +117,7 @@ private fun ServerCard(state: HostState, live: SiteVersion?) {
             when (state) {
                 is HostState.Running -> {
                     Muted(if (live == null) "Serving the welcome page." else "Serving ${live.tag} of ${live.repo}.")
-                    Addresses(state)
+                    Addresses(state, publicUrl)
                 }
                 is HostState.Failed -> Text(state.message, color = MaterialTheme.colorScheme.error)
                 else -> Muted("Start the web server to serve your site from this phone.")
@@ -122,7 +125,7 @@ private fun ServerCard(state: HostState, live: SiteVersion?) {
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (state is HostState.Running) {
                     // runCatching: a phone without a browser would otherwise crash the app.
-                    Button(onClick = { runCatching { links.openUri("http://127.0.0.1:${state.port}/") } }) { Text("Open") }
+                    Button(onClick = { runCatching { links.openUri(publicUrl ?: "http://127.0.0.1:${state.port}/") } }) { Text("Open") }
                     OutlinedButton(onClick = { HostService.stop(context) }) { Text("Stop") }
                 } else {
                     Button(
@@ -142,7 +145,7 @@ private fun ServerCard(state: HostState, live: SiteVersion?) {
 }
 
 @Composable
-private fun Addresses(state: HostState.Running) {
+private fun Addresses(state: HostState.Running, publicUrl: String?) {
     val context = LocalContext.current
     // Looked up again now and then, because the address changes with the Wi-Fi network.
     val addresses by produceState(emptyList<String>(), state) {
@@ -153,11 +156,12 @@ private fun Addresses(state: HostState.Running) {
     }
     SelectionContainer {
         Column {
+            publicUrl?.let { Text(it, style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.primary) }
             Text("http://127.0.0.1:${state.port}", style = MaterialTheme.typography.bodyLarge)
             addresses.forEach { Text("http://$it:${state.port}", style = MaterialTheme.typography.bodyLarge) }
         }
     }
-    if (!state.localNetwork) Muted("Only this phone can open it.")
+    if (!state.localNetwork && publicUrl == null) Muted("Only this phone can open it.")
 }
 
 @Composable

@@ -11,7 +11,7 @@ updates itself.
 2. **Serve a folder** (done). Web server and foreground service, following the
    [serving rules](SITE-PACKAGE.md#how-files-are-served).
 3. **Install releases** (done). Check, download, verify, unpack, switch. Keep three versions, with rollback.
-4. **Go public.** Cloudflare Tunnel with your own domain or a temporary address.
+4. **Go public** (done, not yet tested with a real domain). Cloudflare Tunnel with your own domain or a temporary address.
 5. **Run unattended.** Start at boot, survive network changes, show the live version, the last check and the
    last error.
 6. **Ship it.** Setup guide, app updates, and backup of the settings.
