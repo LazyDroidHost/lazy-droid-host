@@ -20,10 +20,11 @@ next check. Workflows that upload to an existing release need that time.
 - `index.html` is at the top of the zip, not inside a folder.
 - It has only files and folders. A zip with symbolic links, absolute paths, `..` in a path, or encryption
   is refused.
-- File names are UTF-8.
+- File names are UTF-8, and no path is there twice.
 - Limits: 500 MB zipped, 1 GB unpacked, 20,000 files.
 
-A refused package never replaces the version that is online.
+A refused package never replaces the version that is online. The app shows the reason, and doesn't download the
+same file again unless you tap **Check now**.
 
 ## The checksum
 

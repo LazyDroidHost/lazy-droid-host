@@ -49,6 +49,7 @@ import io.github.lazydroidhost.app.HostSettings
 import io.github.lazydroidhost.app.service.HostService
 import io.github.lazydroidhost.app.service.HostState
 import io.github.lazydroidhost.app.service.localAddresses
+import io.github.lazydroidhost.app.site.SiteVersion
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -60,6 +61,7 @@ fun StatusScreen(app: HostApp) {
     val context = LocalContext.current
     val state by HostService.state.collectAsStateWithLifecycle()
     val settings by app.settings.values.collectAsStateWithLifecycle()
+    val deploy by app.deployer.status.collectAsStateWithLifecycle()
 
     fun apply(changed: HostSettings) {
         val reopen = changed.port != settings.port || changed.localNetwork != settings.localNetwork
@@ -77,7 +79,8 @@ fun StatusScreen(app: HostApp) {
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
-            ServerCard(app, state)
+            ServerCard(state, deploy.live)
+            SiteCard(app.deployer, deploy, settings, ::apply)
             SettingsCard(settings, ::apply)
             Text(
                 "Version ${BuildConfig.VERSION_NAME}",
@@ -89,7 +92,7 @@ fun StatusScreen(app: HostApp) {
 }
 
 @Composable
-private fun ServerCard(app: HostApp, state: HostState) {
+private fun ServerCard(state: HostState, live: SiteVersion?) {
     val context = LocalContext.current
     val links = LocalUriHandler.current
     // The server also runs without the permission; only its notification stays hidden.
@@ -110,12 +113,11 @@ private fun ServerCard(app: HostApp, state: HostState) {
             )
             when (state) {
                 is HostState.Running -> {
-                    val version = app.sites.currentVersion()
-                    Muted(if (version == null) "Serving the welcome page. Installing your own site comes in a later version." else "Serving $version.")
+                    Muted(if (live == null) "Serving the welcome page." else "Serving ${live.tag} of ${live.repo}.")
                     Addresses(state)
                 }
                 is HostState.Failed -> Text(state.message, color = MaterialTheme.colorScheme.error)
-                else -> Muted("Start the web server to serve a page from this phone.")
+                else -> Muted("Start the web server to serve your site from this phone.")
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (state is HostState.Running) {
@@ -216,5 +218,5 @@ private fun SwitchRow(title: String, detail: String, checked: Boolean, onChange:
 }
 
 @Composable
-private fun Muted(text: String) =
+internal fun Muted(text: String) =
     Text(text, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

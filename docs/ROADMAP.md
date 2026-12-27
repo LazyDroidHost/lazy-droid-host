@@ -10,7 +10,7 @@ updates itself.
 1. **App skeleton** (done). Project, CI with a debug APK, and signed releases from a tag.
 2. **Serve a folder** (done). Web server and foreground service, following the
    [serving rules](SITE-PACKAGE.md#how-files-are-served).
-3. **Install releases.** Check, download, verify, unpack, switch. Keep three versions, with rollback.
+3. **Install releases** (done). Check, download, verify, unpack, switch. Keep three versions, with rollback.
 4. **Go public.** Cloudflare Tunnel with your own domain or a temporary address.
 5. **Run unattended.** Start at boot, survive network changes, show the live version, the last check and the
    last error.

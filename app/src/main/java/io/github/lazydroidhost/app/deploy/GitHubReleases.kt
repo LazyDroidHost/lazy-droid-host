@@ -1,0 +1,192 @@
+package io.github.lazydroidhost.app.deploy
+
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.json.Json
+import java.io.File
+import java.io.IOException
+import java.io.InputStream
+import java.net.HttpURLConnection
+import java.net.URI
+import java.net.URLEncoder
+import java.security.MessageDigest
+
+/**
+ * Reads releases of public repositories.
+ *
+ * GitHub's API allows 60 requests an hour per IP address, and on mobile data many phones share one.
+ * So the regular check only looks at where github.com/<repo>/releases/latest redirects to, and the API
+ * is asked once per new release, for the checksum.
+ */
+class GitHubReleases(
+    private val userAgent: String,
+    private val web: String = "https://github.com",
+    private val api: String = "https://api.github.com",
+    private val trusted: (URI) -> Boolean = ::isGitHub,
+) : ReleaseSource {
+    private val json = Json { ignoreUnknownKeys = true }
+
+    override fun latestTag(repo: Repo): String? {
+        var url = "$web/$repo/releases/latest"
+        repeat(MAX_REDIRECTS) {
+            val connection = open(url)
+            val (code, location) = try {
+                connection.responseCode to connection.getHeaderField("Location")
+            } finally {
+                connection.disconnect()
+            }
+            when {
+                code == 404 -> throw NotNowException("GitHub has no public repository named $repo.")
+                code !in REDIRECTS || location == null -> throw IOException("GitHub answered HTTP $code")
+            }
+            val next = URI(url).resolve(location)
+            val path = next.path
+            when {
+                TAG_PATH in path -> return path.substringAfter(TAG_PATH)
+                // A renamed repository redirects to the same page of its new name.
+                path.endsWith("/releases/latest") -> url = next.toString()
+                else -> return null
+            }
+        }
+        throw IOException("GitHub redirected too often")
+    }
+
+    override fun siteAsset(repo: Repo, tag: String): SiteAsset {
+        val release = releaseFromApi(repo, tag)
+        val asset = release?.assets?.firstOrNull { it.name == SITE_ZIP && it.state == "uploaded" }
+        if (release != null && asset == null) throw NotNowException("$tag has no $SITE_ZIP yet.")
+        val sha256 = asset?.digest?.removePrefix("sha256:")?.takeIf(SHA256::matches)
+            ?: checksumFile(repo, tag)
+            ?: throw NotNowException("$tag has no checksum for $SITE_ZIP yet.")
+        return SiteAsset(sha256.lowercase(), asset?.size)
+    }
+
+    /** Null if the API doesn't answer, most likely because of its limit. SHA256SUMS.txt is the way around it. */
+    private fun releaseFromApi(repo: Repo, tag: String): Release? = try {
+        get("$api/repos/$repo/releases/tags/${encode(tag)}") { json.decodeFromString<Release>(it.readText(MAX_JSON)) }
+    } catch (_: IOException) {
+        null
+    } catch (_: SerializationException) {
+        null
+    }
+
+    /** The checksum in the release's SHA256SUMS.txt, whose lines look like `<hash>  <file name>`. */
+    private fun checksumFile(repo: Repo, tag: String): String? {
+        val text = get(assetUrl(repo, tag, "SHA256SUMS.txt")) { it.readText(MAX_JSON) } ?: return null
+        return text.lineSequence().map { it.trim().split(Regex("\\s+\\*?"), limit = 2) }
+            .firstOrNull { it.size == 2 && it[1] == SITE_ZIP && SHA256.matches(it[0]) }?.first()
+    }
+
+    override fun download(repo: Repo, tag: String, target: File, onProgress: (Long, Long?) -> Unit): String {
+        val connection = follow(assetUrl(repo, tag, SITE_ZIP))
+        try {
+            if (connection.responseCode == 404) throw NotNowException("$tag has no $SITE_ZIP yet.")
+            if (connection.responseCode != 200) throw IOException("GitHub answered HTTP ${connection.responseCode}")
+            val total = connection.contentLengthLong.takeIf { it >= 0 }
+            if (total != null && total > MAX_ZIP) throw RefusedException(TOO_BIG)
+            val digest = MessageDigest.getInstance("SHA-256")
+            var bytes = 0L
+            connection.inputStream.use { input ->
+                target.outputStream().use { output ->
+                    val buffer = ByteArray(64 * 1024)
+                    while (true) {
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        bytes += read
+                        if (bytes > MAX_ZIP) throw RefusedException(TOO_BIG)
+                        output.write(buffer, 0, read)
+                        digest.update(buffer, 0, read)
+                        onProgress(bytes, total)
+                    }
+                }
+            }
+            // A cut-off download is a network problem, not a bad package.
+            if (total != null && bytes != total) throw IOException("The download stopped early")
+            return digest.digest().joinToString("") { "%02x".format(it) }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    /** Null on 404. */
+    private fun <T> get(url: String, read: (InputStream) -> T): T? {
+        val connection = follow(url)
+        return try {
+            when (val code = connection.responseCode) {
+                200 -> connection.inputStream.use(read)
+                404 -> null
+                else -> throw IOException("GitHub answered HTTP $code")
+            }
+        } finally {
+            connection.disconnect()
+        }
+    }
+
+    private fun follow(start: String): HttpURLConnection {
+        var url = start
+        repeat(MAX_REDIRECTS) {
+            val connection = open(url)
+            val location = connection.getHeaderField("Location")
+            if (connection.responseCode !in REDIRECTS || location == null) return connection
+            connection.disconnect()
+            url = URI(url).resolve(location).toString()
+        }
+        throw IOException("GitHub redirected too often")
+    }
+
+    private fun open(url: String): HttpURLConnection {
+        val uri = URI(url)
+        if (!trusted(uri)) throw IOException("Refusing to leave GitHub for ${uri.host}")
+        return (uri.toURL().openConnection() as HttpURLConnection).apply {
+            instanceFollowRedirects = false
+            connectTimeout = 15_000
+            readTimeout = 30_000
+            setRequestProperty("User-Agent", userAgent)
+        }
+    }
+
+    private fun assetUrl(repo: Repo, tag: String, name: String) = "$web/$repo/releases/download/${encode(tag)}/$name"
+
+    private fun encode(tag: String) = URLEncoder.encode(tag, "UTF-8").replace("+", "%20")
+
+    private fun InputStream.readText(limit: Int): String {
+        val bytes = readUpTo(limit + 1)
+        if (bytes.size > limit) throw IOException("GitHub's answer is too long")
+        return bytes.decodeToString()
+    }
+
+    /** InputStream.readNBytes, which Android has only since version 13. */
+    private fun InputStream.readUpTo(count: Int): ByteArray {
+        val buffer = ByteArray(count)
+        var filled = 0
+        while (filled < count) {
+            val read = read(buffer, filled, count - filled)
+            if (read < 0) break
+            filled += read
+        }
+        return buffer.copyOf(filled)
+    }
+
+    @Serializable
+    private data class Release(val assets: List<Asset> = emptyList())
+
+    @Serializable
+    private data class Asset(val name: String, val size: Long? = null, val digest: String? = null, val state: String = "uploaded")
+
+    companion object {
+        const val SITE_ZIP = "site.zip"
+        const val MAX_ZIP = 500L * 1024 * 1024
+        private const val TOO_BIG = "$SITE_ZIP is larger than 500 MB."
+        private const val TAG_PATH = "/releases/tag/"
+        private const val MAX_REDIRECTS = 5
+        private const val MAX_JSON = 4 * 1024 * 1024
+        private val REDIRECTS = setOf(301, 302, 303, 307, 308)
+        private val SHA256 = Regex("[0-9a-fA-F]{64}")
+
+        internal fun isGitHub(uri: URI): Boolean {
+            val host = uri.host?.lowercase() ?: return false
+            return uri.scheme == "https" &&
+                (host == "github.com" || host == "api.github.com" || host.endsWith(".githubusercontent.com"))
+        }
+    }
+}

@@ -1,0 +1,119 @@
+package io.github.lazydroidhost.app.deploy
+
+import okhttp3.mockwebserver.Dispatcher
+import okhttp3.mockwebserver.MockResponse
+import okhttp3.mockwebserver.MockWebServer
+import okhttp3.mockwebserver.RecordedRequest
+import okhttp3.mockwebserver.SocketPolicy
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertThrows
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Rule
+import org.junit.Test
+import org.junit.rules.TemporaryFolder
+import java.io.File
+import java.io.IOException
+import java.net.URI
+
+/** Plays GitHub, with answers copied from the real one in December 2026. */
+class GitHubReleasesTest {
+    @get:Rule val temp = TemporaryFolder()
+    private val server = MockWebServer()
+    private val answers = mutableMapOf<String, MockResponse>()
+    private val repo = Repo("me", "site")
+    private val hash = "ab".repeat(32)
+    private lateinit var github: GitHubReleases
+
+    @Before fun start() {
+        server.dispatcher = object : Dispatcher() {
+            override fun dispatch(request: RecordedRequest) = answers[request.path] ?: MockResponse().setResponseCode(404)
+        }
+        server.start()
+        val base = server.url("/").toString().trimEnd('/')
+        github = GitHubReleases("test", web = base, api = "$base/api", trusted = { true })
+    }
+
+    @After fun stop() = server.shutdown()
+
+    private fun redirect(to: String, code: Int = 302) = MockResponse().setResponseCode(code).setHeader("Location", to)
+    private fun api(tag: String, json: String) { answers["/api/repos/me/site/releases/tags/$tag"] = MockResponse().setBody(json) }
+
+    @Test fun `reads the latest tag from the redirect, without the API`() {
+        answers["/me/site/releases/latest"] = redirect("/me/site/releases/tag/v1.2.0")
+        assertEquals("v1.2.0", github.latestTag(repo))
+        assertEquals(1, server.requestCount)
+    }
+
+    @Test fun `follows a renamed repository`() {
+        answers["/me/site/releases/latest"] = redirect("/me/new/releases/latest", 301)
+        answers["/me/new/releases/latest"] = redirect("/me/new/releases/tag/release%2F1%20a")
+        assertEquals("release/1 a", github.latestTag(repo))
+    }
+
+    @Test fun `tells no release, no repository and trouble apart`() {
+        answers["/me/site/releases/latest"] = redirect("/me/site/releases")
+        assertNull(github.latestTag(repo))
+        answers.clear()
+        assertThrows(NotNowException::class.java) { github.latestTag(repo) }
+        answers["/me/site/releases/latest"] = MockResponse().setResponseCode(429)
+        assertThrows(IOException::class.java) { github.latestTag(repo) }
+        answers["/me/site/releases/latest"] = redirect("/me/site/releases/latest")
+        assertThrows(IOException::class.java) { github.latestTag(repo) }
+    }
+
+    @Test fun `takes the checksum from the API`() {
+        api("v1", """{"tag_name":"v1","assets":[{"name":"other.zip"},{"name":"site.zip","size":7561,"digest":"sha256:$hash","state":"uploaded"}]}""")
+        assertEquals(SiteAsset(hash, 7561), github.siteAsset(repo, "v1"))
+    }
+
+    @Test fun `falls back to SHA256SUMS when the API refuses or has no digest`() {
+        val sums = "${"cd".repeat(32)}  other.zip\n$hash *site.zip\n"
+        answers["/me/site/releases/download/v1/SHA256SUMS.txt"] = MockResponse().setBody(sums)
+        answers["/api/repos/me/site/releases/tags/v1"] = MockResponse().setResponseCode(403)
+        assertEquals(SiteAsset(hash, null), github.siteAsset(repo, "v1"))
+        api("v1", """{"assets":[{"name":"site.zip","size":5,"digest":null}]}""")
+        assertEquals(SiteAsset(hash, 5), github.siteAsset(repo, "v1"))
+    }
+
+    @Test fun `waits for a file that isn't there yet`() {
+        api("v1", """{"assets":[]}""")
+        assertThrows(NotNowException::class.java) { github.siteAsset(repo, "v1") }
+        api("v1", """{"assets":[{"name":"site.zip","state":"starter","digest":"sha256:$hash"}]}""")
+        assertThrows(NotNowException::class.java) { github.siteAsset(repo, "v1") }
+        assertThrows(NotNowException::class.java) { github.siteAsset(repo, "v2") }
+        assertThrows(NotNowException::class.java) { github.download(repo, "v2", File(temp.root, "x")) { _, _ -> } }
+    }
+
+    @Test fun `downloads through the redirect and returns the checksum`() {
+        answers["/me/site/releases/download/release%2F1/site.zip"] = redirect("/storage/abc?sig=1")
+        answers["/storage/abc?sig=1"] = MockResponse().setBody("hello")
+        val file = File(temp.root, "site.zip")
+        var last: Pair<Long, Long?>? = null
+        val sha = github.download(repo, "release/1", file) { bytes, total -> last = bytes to total }
+        assertEquals("2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824", sha)
+        assertEquals("hello", file.readText())
+        assertEquals(5L to 5L, last)
+    }
+
+    @Test fun `a cut-off or huge download fails`() {
+        val path = "/me/site/releases/download/v1/site.zip"
+        answers[path] = MockResponse().setBody("x".repeat(200_000)).setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY)
+        assertThrows(IOException::class.java) { github.download(repo, "v1", File(temp.root, "x")) { _, _ -> } }
+        answers[path] = MockResponse().setHeader("Content-Length", GitHubReleases.MAX_ZIP + 1)
+        assertThrows(RefusedException::class.java) { github.download(repo, "v1", File(temp.root, "x")) { _, _ -> } }
+    }
+
+    @Test fun `only talks to GitHub, and only over HTTPS`() {
+        listOf("https://github.com/a", "https://api.github.com/a", "https://release-assets.githubusercontent.com/a")
+            .forEach { assertTrue(it, GitHubReleases.isGitHub(URI(it))) }
+        listOf("http://github.com/a", "https://github.com.evil.com/a", "https://evilgithubusercontent.com/a", "https://localhost/a")
+            .forEach { assertFalse(it, GitHubReleases.isGitHub(URI(it))) }
+        val strict = GitHubReleases("test", web = server.url("/").toString().trimEnd('/'))
+        assertThrows(IOException::class.java) { strict.latestTag(repo) }
+        assertEquals(0, server.requestCount)
+    }
+}
