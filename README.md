@@ -1,0 +1,60 @@
+<p align="center"><img src="site/logo.svg" alt="" width="120"></p>
+
+<h1 align="center">LazyDroidHost</h1>
+
+**Publish a GitHub release, and the Android phone in your drawer updates your website.** LazyDroidHost
+serves a static site from a phone, puts it online through a built-in Cloudflare Tunnel, and installs each
+new release by itself.
+
+> **In development.** There is no app to download yet. This repository holds the plan and the
+> [website](https://lazydroidhost.github.io/lazy-droid-hosting/). The
+> [demo site](https://github.com/LazyDroidHost/lazy-droid-hosting-demo) and its release workflow are
+> ready to look at.
+
+## How it will work
+
+1. **Your repository** builds the site and attaches it to a release as `site.zip`.
+2. **The phone** notices the new release, checks its SHA-256, unpacks it, and switches over. If anything
+   is wrong with it, the old version stays online.
+3. **Cloudflare Tunnel** gives it a public HTTPS address. The phone only connects out, so there are no
+   ports to open, and it works on mobile data.
+
+## Planned for v0.1
+
+- One static site from a public GitHub repository
+- Updates that are automatic, ask first, or stay on one version
+- The last three versions kept on the phone, with one-tap rollback
+- Your own domain through Cloudflare Tunnel, or a temporary address to try it out
+- Starts with the phone, and reconnects when the network changes
+- Android 9 or newer, no root
+
+Server code (Go and Rust programs first, then perhaps Node.js and Python) comes later. See the
+[roadmap](docs/ROADMAP.md).
+
+## Is it for you?
+
+It's meant for small sites that can live with a phone's uptime: personal pages, demos, docs, homelab
+pages. If the phone is off, so is the site.
+
+If you want something that works today, look at these:
+
+- [Homedroid](https://github.com/sudiptacmd/homedroid): a full home server on a phone, with many apps, and
+  deployments built on the phone from a Git branch
+- [PocketHost](https://github.com/PrivyXe/PocketHost): static sites from a ZIP on the phone, with
+  Cloudflare Tunnel
+- [GitHub Pages](https://pages.github.com): static sites with no phone involved
+
+## Documentation
+
+- [Roadmap](docs/ROADMAP.md): what comes in which version, and when v0.1 is done
+- [Design](docs/DESIGN.md): how the app is put together, and why
+- [Site package format](docs/SITE-PACKAGE.md): what a release needs, so the app can install it
+
+## Related
+
+LazyDroidHost grew out of [SMS Gateway for Android](https://github.com/jpbaking/sms-gateway-android), which
+already runs Cloudflare Tunnel inside an Android app.
+
+## License
+
+[BSD 3-Clause](LICENSE) © Joseph Baking
