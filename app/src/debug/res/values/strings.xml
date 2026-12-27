@@ -1,0 +1,4 @@
+<resources>
+    <!-- Tells the two apart in the app list when a release build is installed as well. -->
+    <string name="app_name">LazyDroidHost Debug</string>
+</resources>
