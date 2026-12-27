@@ -1,6 +1,7 @@
 package io.github.lazydroidhost.app.tunnel
 
 import android.content.Context
+import android.os.SystemClock
 import android.util.Log
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineExceptionHandler
@@ -62,12 +63,19 @@ internal fun connectedState(target: TunnelTarget, temporaryUrl: String?, routes:
 }
 
 /**
+ * Whether the network change at [changedAt] still calls for a restart. [startedAt] is when cloudflared was
+ * started, or null while it isn't running. One started after the change already uses the new network.
+ */
+internal fun needsRestart(changedAt: Long, startedAt: Long?, connected: Boolean): Boolean =
+    startedAt == null || (!connected && startedAt < changedAt)
+
+/**
  * Runs the cloudflared program that ships in the APK, and keeps it connected.
  *
  * - If it stops or crashes, it's started again after 2s, 4s, 8s, ... up to a minute.
- * - When the phone gets a network back or changes to another one, it's restarted right away, instead of
- *   waiting for cloudflared's own retries. For temporary addresses a restart means a new address, so
- *   there cloudflared first gets [RECONNECT_GRACE_MS] to reconnect by itself.
+ * - When the phone gets a network back or changes to another one, cloudflared gets [RECONNECT_GRACE_MS]
+ *   to reconnect by itself. Only if it can't, it's restarted. A restart takes the site offline for a
+ *   moment, and a temporary address is replaced by a new one.
  */
 class CloudflaredTunnel(private val context: Context) {
     // A bug in here shouldn't take the web server down with it.
@@ -111,11 +119,20 @@ class CloudflaredTunnel(private val context: Context) {
         targets.trySend(target)
     }
 
+    /** The cloudflared that runs now. */
+    private class Run {
+        /** Null while none is running. */
+        @Volatile var startedAt: Long? = null
+
+        /** What to show while it has a connection to Cloudflare. Null while it has none. */
+        @Volatile var connected: TunnelState.Connected? = null
+    }
+
     private suspend fun supervise(target: TunnelTarget) {
         val watcher = NetworkWatcher(context)
         watcher.start()
         val restarts = Channel<String>(Channel.CONFLATED)
-        val registeredAt = MutableStateFlow(0L)
+        val run = Run()
         try {
             killLeftovers()
             coroutineScope {
@@ -127,16 +144,20 @@ class CloudflaredTunnel(private val context: Context) {
                             _state.value = TunnelState.WaitingForNetwork
                         } else if (network != previous) {
                             note("Network available")
-                            val changedAt = System.currentTimeMillis()
+                            // The connection can outlive a short interruption. Then nothing else says so.
+                            run.connected?.let { _state.value = it }
+                            val changedAt = SystemClock.elapsedRealtime()
                             launch {
-                                if (target.token == null) delay(RECONNECT_GRACE_MS)
-                                if (registeredAt.value < changedAt) restarts.trySend("Network changed")
+                                if (run.startedAt != null) delay(RECONNECT_GRACE_MS)
+                                if (needsRestart(changedAt, run.startedAt, run.connected != null)) {
+                                    restarts.trySend("Network changed")
+                                }
                             }
                         }
                         previous = network
                     }
                 }
-                runLoop(target, watcher, restarts, registeredAt)
+                runLoop(target, watcher, restarts, run)
             }
         } finally {
             watcher.stop()
@@ -147,7 +168,7 @@ class CloudflaredTunnel(private val context: Context) {
         target: TunnelTarget,
         watcher: NetworkWatcher,
         restarts: Channel<String>,
-        registeredAt: MutableStateFlow<Long>,
+        run: Run,
     ) = coroutineScope {
         var failures = 0
         while (isActive) {
@@ -155,11 +176,13 @@ class CloudflaredTunnel(private val context: Context) {
                 _state.value = TunnelState.WaitingForNetwork
                 watcher.network.first { it != null }
             }
+            run.startedAt = SystemClock.elapsedRealtime()
             restarts.tryReceive() // This start covers anything asked for before it.
             _state.value = TunnelState.Connecting
             val process = try {
                 spawn(target)
             } catch (e: IOException) {
+                run.startedAt = null
                 note("Could not start cloudflared: ${e.message}")
                 failures++
                 _state.value = TunnelState.Reconnecting("Could not start cloudflared")
@@ -174,7 +197,10 @@ class CloudflaredTunnel(private val context: Context) {
                 var temporaryUrl: String? = null
                 var routes: List<Route>? = null
                 fun showConnected() {
-                    if (connections.isNotEmpty()) _state.value = connectedState(target, temporaryUrl, routes)
+                    if (connections.isEmpty()) return
+                    val state = connectedState(target, temporaryUrl, routes)
+                    run.connected = state
+                    _state.value = state
                 }
                 try {
                     process.inputStream.bufferedReader().forEachLine { line ->
@@ -183,11 +209,11 @@ class CloudflaredTunnel(private val context: Context) {
                             is LogEvent.Registered -> {
                                 connections += event.connection
                                 connected = true
-                                registeredAt.value = System.currentTimeMillis()
                                 showConnected()
                             }
                             is LogEvent.Dropped -> {
                                 event.connection?.let { connections -= it }
+                                if (connections.isEmpty()) run.connected = null
                                 if (connections.isEmpty() && watcher.network.value != null) {
                                     _state.value = TunnelState.Reconnecting(lastError ?: "Lost the connection to Cloudflare")
                                 }
@@ -221,11 +247,14 @@ class CloudflaredTunnel(private val context: Context) {
                 withContext(NonCancellable) { kill(process) }
                 exit.await()
                 reader.join()
+                run.connected = null
                 failures = 0
                 continue
             }
 
             reader.join()
+            run.connected = null
+            run.startedAt = null
             note("cloudflared stopped with code ${exit.await()}")
             failures = if (connected) 1 else failures + 1
             _state.value = TunnelState.Reconnecting(lastError ?: "cloudflared stopped")
