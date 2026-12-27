@@ -30,7 +30,7 @@ flowchart LR
 
 | Part | Notes |
 | --- | --- |
-| Web server | Ktor with the CIO engine, inside the app. Listens on `127.0.0.1` by default, or on the local network if turned on |
+| Web server | Ktor with the CIO engine, inside the app. Listens on `127.0.0.1:8090` by default, or on the local network if turned on |
 | Tunnel | cloudflared, built from source and shipped in the APK, run as a child process |
 | Deployer | Finds, downloads, checks and unpacks releases, and switches versions |
 | Service | Foreground service with wake and Wi-Fi locks; starts at boot |
@@ -40,6 +40,8 @@ The tunnel, service, updater and backup code starts as a copy from
 [SMS Gateway for Android](https://github.com/jpbaking/sms-gateway-android), where it already runs. It becomes
 a shared library only once both apps have shipped with it, because until then we don't know which parts
 are really common.
+
+Until the first site is installed, the web server shows a welcome page that ships with the app.
 
 ## Finding new releases
 

@@ -6,8 +6,8 @@
 serves a static site from a phone, puts it online through a built-in Cloudflare Tunnel, and installs each
 new release by itself.
 
-> **In development.** There is no app to download yet. This repository holds the plan, the
-> first lines of the app, and the [website](https://lazydroidhost.lazyway.io/). The
+> **In development.** There are early [test builds](https://github.com/LazyDroidHost/lazy-droid-hosting/releases),
+> but they can't install your website yet. The
 > [demo site](https://github.com/LazyDroidHost/lazy-droid-hosting-demo) and its release workflow are
 > ready to look at.
 

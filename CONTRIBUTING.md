@@ -16,7 +16,15 @@ You need **JDK 25** and the **Android SDK**. Android Studio installs both.
 No Android SDK? Push a branch and open a pull request. CI builds it and attaches the APK to the run, as
 `lazydroidhost-debug-apk`.
 
-Debug builds install as a separate app, next to a release build.
+Debug builds install as a separate app, "LazyDroidHost Debug", next to a release build.
+
+To test the web server, start it in the app and forward its port to your computer. The
+[demo site](https://github.com/LazyDroidHost/lazy-droid-hosting-demo) has checks for it:
+
+```sh
+adb forward tcp:8090 tcp:8090
+npm run check-host -- http://127.0.0.1:8090    # in the demo's folder, with the demo installed
+```
 
 ## Guidelines
 

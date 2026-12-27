@@ -46,4 +46,5 @@ in your repository. Signed releases are [planned](ROADMAP.md#v03-signed-releases
 | Hidden files, such as `/.env` | 404, except below `/.well-known/` |
 
 Sites are served from the root of their own hostname, so links that start with `/` work.
-Files are sent with an `ETag`, and pages are checked for changes on every visit.
+Files are sent with an `ETag` and `Cache-Control: no-cache`: browsers keep a copy, but ask on every visit whether
+it is still current. Only `GET` and `HEAD` requests are answered.

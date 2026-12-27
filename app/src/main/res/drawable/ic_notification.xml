@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The droid's head from site/logo.svg. The eyes are cut out, because Android shows only the shape. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="64"
+    android:viewportHeight="64">
+    <path
+        android:pathData="M22,12v8M42,12v8"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="5"
+        android:strokeLineCap="round" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M14,18h36a10,10 0,0 1,10 10v16a10,10 0,0 1,-10 10h-36a10,10 0,0 1,-10 -10v-16a10,10 0,0 1,10 -10zM15,33h12v5h-12zM37,33h12v5h-12z" />
+</vector>
