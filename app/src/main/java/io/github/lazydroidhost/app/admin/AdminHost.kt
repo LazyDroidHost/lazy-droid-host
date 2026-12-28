@@ -1,0 +1,99 @@
+package io.github.lazydroidhost.app.admin
+
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.os.Build
+import android.os.StatFs
+import io.github.lazydroidhost.app.BuildConfig
+import io.github.lazydroidhost.app.HostApp
+import io.github.lazydroidhost.app.HostSettings
+import io.github.lazydroidhost.app.Problem
+import io.github.lazydroidhost.app.deploy.DeployStatus
+import io.github.lazydroidhost.app.deploy.Repo
+import io.github.lazydroidhost.app.service.HostService
+import io.github.lazydroidhost.app.service.HostState
+import io.github.lazydroidhost.app.service.ServerState
+import io.github.lazydroidhost.app.service.localAddresses
+import io.github.lazydroidhost.app.tunnel.TunnelState
+import io.github.lazydroidhost.app.update.AppUpdateStatus
+
+/** The parts of the app that the API works with. Apart from it, so the API can be tested without a phone. */
+interface AdminHost {
+    val version: String
+    val settings: HostSettings
+    val problems: List<Problem>
+    val domain: TunnelState
+    val appUpdate: AppUpdateStatus
+
+    /** Whether the app can update itself without anybody at the phone. */
+    val updatesAlone: Boolean
+
+    fun change(edit: (HostSettings) -> HostSettings)
+    fun phone(): PhoneJson
+    /** The phone's own addresses on the local network. */
+    fun localAddresses(): List<String>
+
+    /** Null if there is no such website. */
+    fun site(id: String): SiteStatus?
+    fun addSite(): String
+    fun removeSite(id: String)
+    fun install(id: String, repo: Repo)
+    fun check(id: String, repo: Repo, install: Boolean)
+    fun activate(id: String, versionId: String)
+
+    fun restore(backup: HostSettings)
+    fun checkApp()
+    fun installApp()
+}
+
+class SiteStatus(val deploy: DeployStatus, val server: ServerState?, val temporary: TunnelState)
+
+class AppAdminHost(private val app: HostApp) : AdminHost {
+    override val version get() = BuildConfig.VERSION_NAME
+    override val settings get() = app.settings.values.value
+    override val problems get() = app.problems.problems.value
+    override val domain get() = app.domainTunnel.state.value
+    override val appUpdate get() = app.updater.status.value
+    override val updatesAlone get() = app.installer.worksAlone
+
+    override fun change(edit: (HostSettings) -> HostSettings) = app.settings.update(edit)
+
+    override fun phone(): PhoneJson {
+        // Android keeps the last one, so this only reads it.
+        val battery = app.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        fun value(name: String) = battery?.getIntExtra(name, -1)?.takeIf { it >= 0 }
+        val level = value(BatteryManager.EXTRA_LEVEL)
+        val scale = value(BatteryManager.EXTRA_SCALE)?.takeIf { it > 0 }
+        return PhoneJson(
+            model = Build.MODEL,
+            android = Build.VERSION.RELEASE,
+            batteryPercent = if (level != null && scale != null) level * 100 / scale else null,
+            charging = value(BatteryManager.EXTRA_PLUGGED)?.let { it > 0 },
+            batteryCelsius = value(BatteryManager.EXTRA_TEMPERATURE)?.let { it / 10.0 },
+            freeBytes = StatFs(app.filesDir.path).availableBytes,
+        )
+    }
+
+    override fun localAddresses() = localAddresses(app)
+
+    override fun site(id: String) = app.sites[id]?.let {
+        SiteStatus(it.deployer.status.value, (HostService.state.value as? HostState.Running)?.servers?.get(id), it.tunnel.state.value)
+    }
+
+    override fun addSite() = app.sites.add()
+    override fun removeSite(id: String) = app.sites.remove(id)
+    override fun install(id: String, repo: Repo) = app.sites.install(id, repo)
+    override fun check(id: String, repo: Repo, install: Boolean) {
+        app.sites[id]?.deployer?.check(repo, install, retry = install)
+    }
+
+    override fun activate(id: String, versionId: String) {
+        val deployer = app.sites[id]?.deployer ?: return
+        deployer.status.value.versions.firstOrNull { it.folder == versionId }?.let(deployer::switchTo)
+    }
+
+    override fun restore(backup: HostSettings) = app.sites.restore(backup)
+    override fun checkApp() { app.updater.check(install = false) }
+    override fun installApp() { app.updater.install() }
+}

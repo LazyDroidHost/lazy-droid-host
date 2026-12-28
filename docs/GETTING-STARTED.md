@@ -12,7 +12,8 @@ You don't need your own website yet. This guide starts with a demo.
 ## 1. Install the app
 
 1. On the phone, open the [Releases page](https://github.com/LazyDroidHost/lazy-droid-hosting/releases).
-2. In the newest release at the top, under **Assets**, tap the file that ends in **`.apk`**. An APK is the installer of an Android app.
+2. Find the release with the highest number. It isn't always at the top: GitHub may list `beta.10` below `beta.9`.
+   Under **Assets**, tap its file that ends in **`.apk`**. An APK is the installer of an Android app.
 3. Open the downloaded file. Android asks whether your browser may install apps: allow it, go back, and tap
    **Install**.
 
@@ -75,6 +76,7 @@ about 15 minutes.
 - **After a restart**, the websites come back by themselves. If the phone has a screen lock, unlock it once first.
 - **You can swipe the notification away.** The websites stay online. It comes back with the next start.
 - **To check on it**, open the app. It shows the last problems, also those that solved themselves.
+- **To manage it from your computer**, switch on the [admin page](ADMIN.md).
 
 ## Update the app
 

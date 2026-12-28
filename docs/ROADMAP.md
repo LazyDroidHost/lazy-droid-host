@@ -18,6 +18,9 @@ updates itself.
    to the local network by itself. One tunnel for your own domain leads to all of them.
 7. **Ship it** (done). A [setup guide](GETTING-STARTED.md), updates of the app itself, and a backup of the settings.
 
+8. **Manage it from elsewhere** (done). An [admin page](ADMIN.md) in the browser, an [API](API.md), and `ldh` for the
+   command line.
+
 **Done when** the [demo site](https://github.com/LazyDroidHost/lazy-droid-hosting-demo) runs on a spare phone
 for 7 days, and in that time:
 

@@ -1,0 +1,109 @@
+package io.github.lazydroidhost.app.admin
+
+import kotlinx.serialization.Serializable
+
+// What the API answers. Documented in docs/API.md: programs of other people read this, so fields are only added.
+
+@Serializable
+data class StatusJson(
+    /** The phone's clock, to tell how old the times below are. All times are in milliseconds since 1970. */
+    val time: Long,
+    val app: AppJson,
+    val phone: PhoneJson,
+    val connection: ConnectionJson,
+    val domain: DomainJson,
+    val settings: SettingsJson,
+    val sites: List<SiteJson>,
+    val problems: List<ProblemJson>,
+)
+
+@Serializable
+data class AppJson(val version: String, val update: AppUpdateJson)
+
+@Serializable
+data class AppUpdateJson(
+    val available: String?,
+    /** Whether it can be installed without anybody at the phone. */
+    val alone: Boolean,
+    /** idle, checking, downloading or installing */
+    val activity: String,
+    val percent: Int?,
+    val problem: String?,
+    val checkedAt: Long?,
+)
+
+@Serializable
+data class PhoneJson(
+    val model: String,
+    val android: String,
+    val batteryPercent: Int?,
+    val charging: Boolean?,
+    val batteryCelsius: Double?,
+    val freeBytes: Long,
+)
+
+/** How this request got here. */
+@Serializable
+data class ConnectionJson(
+    /** Through the tunnel, so from anywhere on the internet. */
+    val cloudflare: Boolean,
+    /** With Cloudflare Access in front, which lets only certain people through. */
+    val access: Boolean,
+)
+
+@Serializable
+data class DomainJson(
+    /** off, connecting, connected or problem */
+    val state: String,
+    val problem: String?,
+    val routes: List<RouteJson>,
+)
+
+@Serializable
+data class RouteJson(val address: String, val service: String, val site: String?)
+
+@Serializable
+data class SettingsJson(
+    val startWithPhone: Boolean,
+    val appUpdates: String,
+    val ownDomain: Boolean,
+    val hasTunnelToken: Boolean,
+)
+
+@Serializable
+data class SiteJson(
+    val id: String,
+    val name: String,
+    val repo: String?,
+    val port: Int,
+    /** automatic, ask or off */
+    val updates: String,
+    val singlePageApp: Boolean,
+    val localNetwork: Boolean,
+    val temporaryAddress: Boolean,
+    /** The tag of the version that visitors see. Null while it's the welcome page. */
+    val live: String?,
+    /** A newer release that waits for a yes. */
+    val available: String?,
+    val versions: List<VersionJson>,
+    val addresses: List<AddressJson>,
+    /** idle, checking, downloading or unpacking */
+    val activity: String,
+    val percent: Int?,
+    val checkedAt: Long?,
+    /** What needs a look: the web server, the last check, or the temporary address. */
+    val problems: List<String>,
+)
+
+@Serializable
+data class VersionJson(val id: String, val tag: String, val repo: String, val installedAt: Long, val live: Boolean)
+
+/** [kind] is domain, temporary or local. */
+@Serializable
+data class AddressJson(val kind: String, val url: String)
+
+@Serializable
+data class ProblemJson(val source: String, val site: String?, val message: String, val since: Long, val until: Long?)
+
+@Serializable
+data class ErrorJson(val error: String)

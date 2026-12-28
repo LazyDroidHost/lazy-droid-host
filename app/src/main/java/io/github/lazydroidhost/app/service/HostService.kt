@@ -17,11 +17,16 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import io.github.lazydroidhost.app.HostApp
+import io.github.lazydroidhost.app.HostSettings
 import io.github.lazydroidhost.app.R
 import io.github.lazydroidhost.app.UpdateMode
+import io.github.lazydroidhost.app.admin.AdminApi
+import io.github.lazydroidhost.app.admin.AdminServer
+import io.github.lazydroidhost.app.admin.AppAdminHost
 import io.github.lazydroidhost.app.site.SiteStore
 import io.github.lazydroidhost.app.ui.MainActivity
 import io.github.lazydroidhost.app.update.AppUpdateStep
+import io.github.lazydroidhost.app.web.HttpServer
 import io.github.lazydroidhost.app.web.SiteFiles
 import io.github.lazydroidhost.app.web.WebServer
 import kotlinx.coroutines.CoroutineScope
@@ -44,7 +49,7 @@ sealed interface HostState {
     data object Stopped : HostState
     data object Starting : HostState
     /** [servers] has one entry for each website, by its ID. */
-    data class Running(val servers: Map<String, ServerState>) : HostState
+    data class Running(val servers: Map<String, ServerState>, val admin: ServerState? = null) : HostState
 }
 
 sealed interface ServerState {
@@ -59,7 +64,7 @@ sealed interface ServerState {
 class HostService : Service() {
     private val app get() = application as HostApp
 
-    /** The open ones, by website. Only used on [work]. */
+    /** The open ones, by website, and the admin page as [HostSettings.ADMIN]. Only used on [work]. */
     private val servers = mutableMapOf<String, OpenServer>()
     private var jobs: Job? = null
     private var destroyed = false
@@ -83,7 +88,7 @@ class HostService : Service() {
         return START_STICKY
     }
 
-    private class OpenServer(val server: WebServer, val state: ServerState.Running)
+    private class OpenServer(val server: HttpServer, val state: ServerState.Running)
 
     private fun start() {
         if (destroyed || jobs != null) return
@@ -107,17 +112,32 @@ class HostService : Service() {
     private fun openAndClose() {
         if (destroyed) return
         val settings = app.settings.values.value
-        val wanted = settings.sites.associate { it.id to ServerState.Running(it.port, it.localNetwork) }
+        val wanted = settings.wantedServers()
         // First all that closes: another website may be waiting for the port.
         servers.entries.removeAll { (id, open) -> (wanted[id] != open.state).also { if (it) open.server.stop() } }
-        _state.value = HostState.Running(wanted.mapValues { (id, state) -> if (id in servers) state else open(id, state) })
+        val states = wanted.mapValues { (id, state) -> if (id in servers) state else open(id, state) }
+        _state.value = HostState.Running(states - HostSettings.ADMIN, states[HostSettings.ADMIN])
+    }
+
+    private fun HostSettings.wantedServers(): Map<String, ServerState.Running> {
+        val all = sites.associate { it.id to ServerState.Running(it.port, it.localNetwork) }
+        val open = admin.enabled && admin.keyHash != null
+        return if (open) all + (HostSettings.ADMIN to ServerState.Running(admin.port, admin.localNetwork)) else all
+    }
+
+    /** Null while the website is being removed. */
+    private fun server(id: String): HttpServer? {
+        if (id == HostSettings.ADMIN) {
+            return AdminServer(AdminApi(AppAdminHost(app)), keyHash = { app.settings.values.value.admin.keyHash }) { name ->
+                runCatching { assets.open("admin/$name").use { it.readBytes() } }.getOrNull()
+            }
+        }
+        val site = app.sites[id] ?: return null
+        return WebServer { SiteFiles(site.store.currentRoot(), app.settings.values.value.site(id)?.singlePageApp == true) }
     }
 
     private fun open(id: String, state: ServerState.Running): ServerState {
-        val site = app.sites[id] ?: return ServerState.Failed("This website is being removed.")
-        val server = WebServer {
-            SiteFiles(site.store.currentRoot(), app.settings.values.value.site(id)?.singlePageApp == true)
-        }
+        val server = server(id) ?: return ServerState.Failed("This website is being removed.")
         return try {
             server.start(state.port, if (state.localNetwork) "0.0.0.0" else "127.0.0.1")
             servers[id] = OpenServer(server, state)
@@ -129,7 +149,7 @@ class HostService : Service() {
     }
 
     private suspend fun followSettings() =
-        app.settings.values.map { all -> all.sites.map { Triple(it.id, it.port, it.localNetwork) } }.distinctUntilChanged()
+        app.settings.values.map { it.wantedServers() }.distinctUntilChanged()
             .collect { work.launch { openAndClose() } }
 
     /** Another app can hold a port for a moment, for example while the phone starts. */
@@ -137,7 +157,7 @@ class HostService : Service() {
         while (true) {
             delay(RETRY_EVERY_MS)
             val running = _state.value as? HostState.Running ?: continue
-            if (running.servers.values.any { it is ServerState.Failed }) work.launch { openAndClose() }
+            if ((running.servers.values + running.admin).any { it is ServerState.Failed }) work.launch { openAndClose() }
         }
     }
 

@@ -122,6 +122,7 @@ private fun HomeScreen(app: HostApp, sites: List<HostedSite>, settings: HostSett
         }
         OutlinedButton(onClick = { open(app.sites.add()) }, Modifier.fillMaxWidth()) { Text("Add a website") }
         DomainCard(app.domainTunnel, domain, state is HostState.Running, settings, app.settings::update)
+        AdminCard(settings, state, domain, app.settings::update)
         ProblemsCard(problems) { id -> settings.site(id)?.name ?: "Website" }
         SettingsCard(settings, app.settings::update)
         BackupCard(app, settings)

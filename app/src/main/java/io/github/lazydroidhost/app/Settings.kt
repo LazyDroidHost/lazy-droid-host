@@ -35,6 +35,16 @@ data class SiteSettings(
     }
 }
 
+/** The admin page, for managing this phone from a browser or the command line. */
+data class AdminSettings(
+    val enabled: Boolean = false,
+    /** Below the ports of the websites, which count up from [HostSettings.DEFAULT_PORT]. */
+    val port: Int = 8089,
+    val localNetwork: Boolean = false,
+    /** Of the key that opens it. Nobody can read the key itself from here. */
+    val keyHash: String? = null,
+)
+
 data class HostSettings(
     val sites: List<SiteSettings> = listOf(SiteSettings(SiteSettings.FIRST, DEFAULT_PORT)),
     /** Whether the tunnel for the user's own domain is on. All websites share it. */
@@ -43,6 +53,7 @@ data class HostSettings(
     val startWithPhone: Boolean = true,
     /** For new versions of this app. Not automatic at first: that needs a permission, and changes temporary addresses. */
     val appUpdates: UpdateMode = UpdateMode.ASK,
+    val admin: AdminSettings = AdminSettings(),
 ) {
     fun site(id: String) = sites.firstOrNull { it.id == id }
 
@@ -50,7 +61,20 @@ data class HostSettings(
         copy(sites = sites.map { if (it.id == id) change(it) else it })
 
     /** The first port from [DEFAULT_PORT] up that no website has yet. */
-    fun freePort(): Int = (DEFAULT_PORT..PORTS.last).first { port -> sites.none { it.port == port } }
+    fun freePort(): Int = (DEFAULT_PORT..PORTS.last).first { portProblem(it, null) == null }
+
+    /** Why the website with the ID [site] can't have [port], or null if it can. */
+    fun portProblem(port: Int?, site: String?): String? {
+        if (port == null || port !in PORTS) return "A port is a number from ${PORTS.first} to ${PORTS.last}."
+        sites.firstOrNull { it.id != site && it.port == port }?.let { return "${it.name} uses this port." }
+        return if (site != ADMIN && admin.enabled && admin.port == port) "The admin page uses this port." else null
+    }
+
+    /** Why [backup] can't be restored here, or null if it can. The admin page stays as it is, so its port has to be free. */
+    fun restoreProblem(backup: HostSettings): String? = backup.copy(admin = admin).run {
+        sites.firstOrNull { portProblem(it.port, it.id) != null }
+            ?.let { "In this backup, ${it.name} has port ${it.port}, which the admin page uses here. Change the port of the admin page first." }
+    }
 
     /** The generated one would put the token in any log that prints the settings. */
     override fun toString() = "HostSettings(sites=$sites, ownDomain=$ownDomain)"
@@ -61,6 +85,9 @@ data class HostSettings(
 
         /** Android doesn't let apps open the ports below 1024. */
         val PORTS = 1024..65535
+
+        /** Stands for the admin page where otherwise the ID of a website goes. No ID has a slash. */
+        const val ADMIN = "/admin"
     }
 }
 
@@ -101,6 +128,12 @@ class SettingsStore(context: Context) {
             ownDomain = prefs.getBoolean(OWN_DOMAIN, prefs.getString("public", null) == "OWN_DOMAIN"),
             tunnelToken = prefs.getString(TUNNEL_TOKEN, null)?.let(SecretBox::decrypt),
             startWithPhone = prefs.getBoolean(START_WITH_PHONE, true),
+            admin = AdminSettings(
+                enabled = prefs.getBoolean(ADMIN, false),
+                port = prefs.getInt(ADMIN_PORT, AdminSettings().port),
+                localNetwork = prefs.getBoolean(ADMIN_LOCAL_NETWORK, false),
+                keyHash = prefs.getString(ADMIN_KEY_HASH, null),
+            ),
             appUpdates = prefs.getString(APP_UPDATES, null).let { stored ->
                 UpdateMode.entries.firstOrNull { it.name == stored } ?: UpdateMode.ASK
             },
@@ -127,6 +160,10 @@ class SettingsStore(context: Context) {
             remove(OLD_LOCAL_NETWORK) // Now stored with each website.
             putBoolean(START_WITH_PHONE, settings.startWithPhone)
             putString(APP_UPDATES, settings.appUpdates.name)
+            putBoolean(ADMIN, settings.admin.enabled)
+            putInt(ADMIN_PORT, settings.admin.port)
+            putBoolean(ADMIN_LOCAL_NETWORK, settings.admin.localNetwork)
+            putString(ADMIN_KEY_HASH, settings.admin.keyHash)
         }
         _values.value = settings
     }
@@ -141,6 +178,10 @@ class SettingsStore(context: Context) {
 
         const val START_WITH_PHONE = "start_with_phone"
         const val APP_UPDATES = "app_updates"
+        const val ADMIN = "admin"
+        const val ADMIN_PORT = "admin_port"
+        const val ADMIN_LOCAL_NETWORK = "admin_local_network"
+        const val ADMIN_KEY_HASH = "admin_key_hash"
         const val SWITCHED_ON = "switched_on"
     }
 }

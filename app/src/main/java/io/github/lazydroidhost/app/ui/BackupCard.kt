@@ -61,7 +61,9 @@ internal fun BackupCard(app: HostApp, settings: HostSettings) {
         if (file != null) scope.launch {
             result = null
             try {
-                restoring = Backup.read(withContext(Dispatchers.IO) { read(context, file) })
+                val backup = Backup.read(withContext(Dispatchers.IO) { read(context, file) })
+                app.settings.values.value.restoreProblem(backup)?.let { throw BackupException(it) }
+                restoring = backup
             } catch (e: BackupException) {
                 result = Result(e.message.orEmpty(), good = false)
             } catch (e: Exception) {
@@ -75,7 +77,7 @@ internal fun BackupCard(app: HostApp, settings: HostSettings) {
             Text("Backup", style = MaterialTheme.typography.titleLarge)
             Muted(
                 "A file with your websites, their ports and all settings, for example to move to another phone. " +
-                    "The token for your own domain isn't in it.",
+                    "The token for your own domain and the admin page aren't in it.",
             )
             result?.let { Text(it.text, color = if (it.good) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
