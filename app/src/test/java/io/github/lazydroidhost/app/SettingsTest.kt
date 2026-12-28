@@ -16,6 +16,8 @@ class SettingsTest {
 
     @Test fun `stores the websites`() {
         assertEquals(listOf(blog, shop), SitesCodec.decode(SitesCodec.encode(listOf(blog, shop))))
+        val started = SiteSettings("x", 8092, typedRepo = "me/pa")
+        assertEquals(listOf(started), SitesCodec.decode(SitesCodec.encode(listOf(started))))
         assertEquals(emptyList<SiteSettings>(), SitesCodec.decode("[]"))
         assertNull(SitesCodec.decode("[{broken"))
     }

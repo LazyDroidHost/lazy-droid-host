@@ -8,6 +8,7 @@ import io.github.lazydroidhost.app.SettingsStore
 import io.github.lazydroidhost.app.SiteSettings
 import io.github.lazydroidhost.app.deploy.Deployer
 import io.github.lazydroidhost.app.deploy.ReleaseSource
+import io.github.lazydroidhost.app.deploy.Repo
 import io.github.lazydroidhost.app.reportTunnel
 import io.github.lazydroidhost.app.service.HostService
 import io.github.lazydroidhost.app.service.HostState
@@ -61,6 +62,12 @@ class HostedSites(
         _all.value += create(id)
         settings.update { it.copy(sites = it.sites + SiteSettings(id, it.freePort())) }
         return id
+    }
+
+    /** Makes [repo] the source of a website. That's also a yes to its current release, even with "Ask first". */
+    fun install(id: String, repo: Repo) {
+        settings.update { all -> all.withSite(id) { it.copy(repo = repo, typedRepo = "") } }
+        get(id)?.deployer?.check(repo, install = true, retry = true)
     }
 
     /** Removes a website with all its versions from this phone. */

@@ -51,6 +51,7 @@ import io.github.lazydroidhost.app.HostApp
 import io.github.lazydroidhost.app.HostSettings
 import io.github.lazydroidhost.app.R
 import io.github.lazydroidhost.app.SiteSettings
+import io.github.lazydroidhost.app.deploy.Repo
 import io.github.lazydroidhost.app.service.HostService
 import io.github.lazydroidhost.app.service.HostState
 import io.github.lazydroidhost.app.service.ServerState
@@ -111,7 +112,7 @@ private fun HomeScreen(app: HostApp, sites: List<HostedSite>, settings: HostSett
         if (state is HostState.Running) BatteryCard()
         for (site in sites) {
             val siteSettings = settings.site(site.id) ?: continue
-            key(site.id) { SiteSummary(site, siteSettings, state, domain) { open(site.id) } }
+            key(site.id) { SiteSummary(site, siteSettings, state, domain, install = { app.sites.install(site.id, it) }) { open(site.id) } }
         }
         OutlinedButton(onClick = { open(app.sites.add()) }, Modifier.fillMaxWidth()) { Text("Add a website") }
         DomainCard(app.domainTunnel, domain, state is HostState.Running, settings, app.settings::update)
@@ -173,7 +174,16 @@ private fun websites(count: Int) = if (count == 1) "1 website" else "$count webs
 
 /** One website on the home screen: what it serves, where, and whether something needs a look. */
 @Composable
-private fun SiteSummary(site: HostedSite, settings: SiteSettings, state: HostState, domain: TunnelState, open: () -> Unit) {
+private fun SiteSummary(
+    site: HostedSite,
+    settings: SiteSettings,
+    state: HostState,
+    domain: TunnelState,
+    install: (Repo) -> Unit,
+    open: () -> Unit,
+) {
+    // Only typed so far. Not installed by itself: it may be half a name, and the address may be public.
+    val typed = if (settings.repo == null) Repo.parse(settings.typedRepo) else null
     val links = LocalUriHandler.current
     val deploy by site.deployer.status.collectAsStateWithLifecycle()
     val tunnel by site.tunnel.state.collectAsStateWithLifecycle()
@@ -195,8 +205,10 @@ private fun SiteSummary(site: HostedSite, settings: SiteSettings, state: HostSta
             val record = deploy.record.takeIf { it.repo == settings.repo?.toString() }
             record?.problem?.let { Text(it, color = error) }
             record?.available?.let { Text("$it is ready to install.") }
+            typed?.let { Text("$it isn't installed yet.") }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                if (settings.repo == null) Button(onClick = open) { Text("Set up") }
+                if (typed != null) Button(onClick = { install(typed) }) { Text("Install") }
+                if (settings.repo == null && typed == null) Button(onClick = open) { Text("Set up") }
                 else OutlinedButton(onClick = open) { Text("Settings") }
                 if (server is ServerState.Running) {
                     // runCatching: a phone without a browser would otherwise crash the app.
