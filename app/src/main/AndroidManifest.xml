@@ -44,6 +44,14 @@
                 android:value="Web server that serves the user's own website from this phone" />
         </service>
 
+        <service
+            android:name=".service.WatchdogJob"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+        <receiver
+            android:name=".service.WatchdogAlarm"
+            android:exported="false" />
+
         <!-- Not exported: these come from Android itself, which reaches it anyway. -->
         <receiver
             android:name=".service.BootReceiver"

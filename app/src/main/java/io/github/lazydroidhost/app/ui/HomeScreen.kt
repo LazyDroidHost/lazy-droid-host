@@ -6,6 +6,7 @@ import android.os.Build
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
@@ -76,7 +77,12 @@ fun AppScreen(app: HostApp) {
 /** A scrolling page of cards. With [back], the title has an arrow. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-internal fun Page(title: String, back: (() -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+internal fun Page(
+    title: String,
+    back: (() -> Unit)? = null,
+    scroll: ScrollState = rememberScrollState(),
+    content: @Composable ColumnScope.() -> Unit,
+) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -92,7 +98,7 @@ internal fun Page(title: String, back: (() -> Unit)? = null, content: @Composabl
                 .fillMaxSize()
                 .padding(padding)
                 .imePadding()
-                .verticalScroll(rememberScrollState())
+                .verticalScroll(scroll)
                 .padding(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
             content = content,
@@ -112,7 +118,8 @@ private fun HomeScreen(app: HostApp, sites: List<HostedSite>, settings: HostSett
         onPauseOrDispose { }
     }
 
-    Page("LazyDroidHost") {
+    val scroll = rememberScrollState()
+    Page("LazyDroidHost", scroll = scroll) {
         AppUpdateCard(app)
         ServerCard(state, sites.size, new = settings.sites.all { it.repo == null })
         if (state is HostState.Running) BatteryCard()
@@ -126,7 +133,7 @@ private fun HomeScreen(app: HostApp, sites: List<HostedSite>, settings: HostSett
         ProblemsCard(problems) { id -> settings.site(id)?.name ?: "Website" }
         SettingsCard(settings, app.settings::update)
         BackupCard(app, settings)
-        AboutCard(app, settings)
+        AboutCard(app, settings, showUpdate = { scroll.animateScrollTo(0) })
     }
 }
 

@@ -4,6 +4,7 @@ import android.app.Application
 import io.github.lazydroidhost.app.deploy.GitHubReleases
 import io.github.lazydroidhost.app.service.HostService
 import io.github.lazydroidhost.app.service.HostState
+import io.github.lazydroidhost.app.service.Watchdog
 import io.github.lazydroidhost.app.site.HostedSites
 import io.github.lazydroidhost.app.tunnel.CloudflaredTunnel
 import io.github.lazydroidhost.app.tunnel.TunnelState
@@ -61,7 +62,10 @@ class HostApp : Application() {
             recordFile = File(filesDir, "app-update.json"),
             cacheDir = File(cacheDir, "app-update"),
             scope = scope,
-            install = installer::install,
+            install = { apk, asked ->
+                Watchdog.lookSoon(this)
+                installer.install(apk, asked)
+            },
         )
         scope.launch {
             combine(HostService.state.filter { it != HostState.Starting }, settings.values, ::domainTarget)

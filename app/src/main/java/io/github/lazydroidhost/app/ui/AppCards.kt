@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -31,6 +32,7 @@ import io.github.lazydroidhost.app.UpdateMode
 import io.github.lazydroidhost.app.update.ApkInstaller
 import io.github.lazydroidhost.app.update.AppUpdateStep
 import io.github.lazydroidhost.app.update.GitHubAppReleases
+import kotlinx.coroutines.launch
 
 /** On `main`, so it can be corrected without a new app. */
 private const val SETUP_GUIDE = "https://github.com/LazyDroidHost/lazy-droid-hosting/blob/main/docs/GETTING-STARTED.md"
@@ -88,10 +90,11 @@ internal fun AppUpdateCard(app: HostApp) {
 
 private const val DURING_UPDATE = "The websites are offline for a few seconds, and temporary addresses change."
 
-/** Which version this is, and how the next one gets here. */
+/** Which version this is, and how the next one gets here. [showUpdate] brings [AppUpdateCard] into view. */
 @Composable
-internal fun AboutCard(app: HostApp, settings: HostSettings) {
+internal fun AboutCard(app: HostApp, settings: HostSettings, showUpdate: suspend () -> Unit) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val status by app.updater.status.collectAsStateWithLifecycle()
     var allowed by remember { mutableStateOf(true) }
     LifecycleResumeEffect(Unit) {
@@ -133,7 +136,15 @@ internal fun AboutCard(app: HostApp, settings: HostSettings) {
                         } else {
                             Muted("${record.available} is ready to install, see the top of this screen.")
                         }
-                        OutlinedButton(onClick = { app.updater.check(install = false) }) { Text("Check now") }
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    app.updater.check(install = false).join()
+                                    // Only after a tap. The regular checks must not move the screen under somebody's finger.
+                                    if (app.updater.status.value.record.available != null) showUpdate()
+                                }
+                            },
+                        ) { Text("Check now") }
                     }
                     else -> Unit
                 }

@@ -68,6 +68,9 @@ class HostService : Service() {
     private val servers = mutableMapOf<String, OpenServer>()
     private var jobs: Job? = null
     private var destroyed = false
+
+    /** Whether this service was asked to run, and not to stop since. Only used on the main thread. */
+    private var shouldRun = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
 
@@ -75,13 +78,23 @@ class HostService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
-            app.settings.switchedOn = false
+            shouldRun = false
+            app.settings.switched(on = false)
+            Watchdog.rest(this)
             // Only if nothing asked for a start since.
             stopSelf(startId)
             return START_NOT_STICKY
         }
-        app.settings.switchedOn = true
+        if (intent?.action == ACTION_SHOW) {
+            // A swipe can arrive just after a stop, and must not start anything.
+            if (shouldRun) goForeground() else stopSelf(startId)
+            return if (shouldRun) START_STICKY else START_NOT_STICKY
+        }
+        shouldRun = true
+        app.settings.switched(on = true)
         goForeground()
+        Watchdog.watch(this)
+        AppNotice.STOPPED.cancel(this)
         // Opening and closing ports can block, which the main thread must not do.
         work.launch { start() }
         // After Android kills the app for memory, it starts the service again without an intent.
@@ -246,12 +259,17 @@ class HostService : Service() {
         val stop = PendingIntent.getService(
             this, 1, Intent(this, HostService::class.java).setAction(ACTION_STOP), PendingIntent.FLAG_IMMUTABLE,
         )
+        // Since Android 14, people can swipe it away, and an app can't prevent that. So it comes back.
+        val show = PendingIntent.getService(
+            this, 2, Intent(this, HostService::class.java).setAction(ACTION_SHOW), PendingIntent.FLAG_IMMUTABLE,
+        )
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(ContextCompat.getColor(this, R.color.brand_violet))
             .setContentTitle("LazyDroidHost is awake")
             .setContentText("Your websites are served from this phone")
             .setOngoing(true)
+            .setDeleteIntent(show)
             .setContentIntent(openApp())
             .addAction(0, "Stop", stop)
             .build()
@@ -294,6 +312,7 @@ class HostService : Service() {
         private const val RETRY_EVERY_MS = 60 * 1000L
         private const val WELCOME = "welcome"
         private const val ACTION_STOP = "io.github.lazydroidhost.app.STOP"
+        private const val ACTION_SHOW = "io.github.lazydroidhost.app.SHOW"
 
         /**
          * Starts and stops run here, strictly one after the other. Shared by all instances: after a
