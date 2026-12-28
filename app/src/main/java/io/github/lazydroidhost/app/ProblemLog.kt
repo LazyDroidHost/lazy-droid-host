@@ -10,9 +10,18 @@ import java.io.File
 
 enum class ProblemSource { SERVER, TUNNEL, UPDATES }
 
-/** Something that went wrong at [since]. [until] is null while it goes on. */
+/**
+ * Something that went wrong at [since]. [until] is null while it goes on. [site] is the ID of the website,
+ * or null for the tunnel that all of them share.
+ */
 @Serializable
-data class Problem(val source: ProblemSource, val message: String, val since: Long, val until: Long? = null)
+data class Problem(
+    val source: ProblemSource,
+    val message: String,
+    val since: Long,
+    val until: Long? = null,
+    val site: String? = null,
+)
 
 /**
  * Remembers the last problems, also across restarts. Nobody watches a phone in a drawer, so by the time
@@ -21,23 +30,26 @@ data class Problem(val source: ProblemSource, val message: String, val since: Lo
 class ProblemLog(private val file: File, private val now: () -> Long = System::currentTimeMillis) {
     private val json = Json { ignoreUnknownKeys = true }
     private val _problems = MutableStateFlow(
-        runCatching { json.decodeFromString<List<Problem>>(file.readText()) }.getOrDefault(emptyList()),
+        runCatching { json.decodeFromString<List<Problem>>(file.readText()) }.getOrDefault(emptyList()).map {
+            // From before there could be several websites.
+            if (it.site == null && it.source != ProblemSource.TUNNEL) it.copy(site = SiteSettings.FIRST) else it
+        },
     )
 
     /** Newest first. */
     val problems: StateFlow<List<Problem>> = _problems.asStateFlow()
 
     /**
-     * Says how [source] is doing. A null [message] means that all is well. With [vague], the message
+     * Says how [source] of [site] is doing. A null [message] means that all is well. With [vague], the message
      * doesn't replace a better one of the same problem.
      */
     @Synchronized
-    fun report(source: ProblemSource, message: String?, vague: Boolean = false) {
+    fun report(source: ProblemSource, message: String?, vague: Boolean = false, site: String? = null) {
         val before = _problems.value
-        val open = before.firstOrNull { it.source == source && it.until == null }
+        val open = before.firstOrNull { it.source == source && it.site == site && it.until == null }
         val after = when {
             open == null && message == null -> return
-            open == null -> listOf(Problem(source, message!!, now())) + before
+            open == null -> listOf(Problem(source, message!!, now(), site = site)) + before
             message == null -> {
                 val end = now()
                 // A phone that changes networks is offline for a moment. That's not worth remembering.
@@ -47,6 +59,14 @@ class ProblemLog(private val file: File, private val now: () -> Long = System::c
             vague || message == open.message -> return
             else -> before.map { if (it === open) it.copy(message = message) else it }
         }.take(KEEP)
+        save(after)
+    }
+
+    /** For a website that was removed. */
+    @Synchronized
+    fun forget(site: String) = save(_problems.value.filter { it.site != site })
+
+    private fun save(after: List<Problem>) {
         _problems.value = after
         // Not worth stopping anything for, if this fails.
         runCatching {

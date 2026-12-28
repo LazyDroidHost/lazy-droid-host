@@ -1,6 +1,9 @@
 package io.github.lazydroidhost.app.deploy
 
+import kotlinx.serialization.Serializable
+
 /** A GitHub repository. */
+@Serializable
 data class Repo(val owner: String, val name: String) {
     override fun toString() = "$owner/$name"
 

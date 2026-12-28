@@ -41,7 +41,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
-import io.github.lazydroidhost.app.HostSettings
+import io.github.lazydroidhost.app.SiteSettings
 import io.github.lazydroidhost.app.UpdateMode
 import io.github.lazydroidhost.app.deploy.Activity
 import io.github.lazydroidhost.app.deploy.DeployStatus
@@ -51,7 +51,12 @@ import kotlinx.coroutines.delay
 
 /** Which repository the site comes from, how it's updated, and the versions on this phone. */
 @Composable
-internal fun SiteCard(deployer: Deployer, status: DeployStatus, settings: HostSettings, apply: (HostSettings) -> Unit) {
+internal fun SiteCard(
+    deployer: Deployer,
+    status: DeployStatus,
+    settings: SiteSettings,
+    change: ((SiteSettings) -> SiteSettings) -> Unit,
+) {
     var editing by rememberSaveable { mutableStateOf(false) }
     val repo = settings.repo
     Card(Modifier.fillMaxWidth()) {
@@ -60,7 +65,7 @@ internal fun SiteCard(deployer: Deployer, status: DeployStatus, settings: HostSe
             if (repo == null || editing) {
                 RepoField(repo, onCancel = { editing = false }.takeIf { repo != null }) { chosen ->
                     editing = false
-                    apply(settings.copy(repo = chosen))
+                    change { it.copy(repo = chosen) }
                     // Entering a repository is a yes to its current release, also with "Ask first".
                     deployer.check(chosen, install = true, retry = true)
                 }
@@ -73,7 +78,7 @@ internal fun SiteCard(deployer: Deployer, status: DeployStatus, settings: HostSe
                 CheckRow(deployer, status, repo, settings.updates)
                 HorizontalDivider()
                 Modes(settings.updates) { mode ->
-                    apply(settings.copy(updates = mode))
+                    change { it.copy(updates = mode) }
                     if (mode != UpdateMode.OFF) deployer.check(repo, install = mode == UpdateMode.AUTOMATIC)
                 }
             }

@@ -3,7 +3,7 @@
 <h1 align="center">LazyDroidHost</h1>
 
 **Publish a GitHub release, and the Android phone in your drawer updates your website.** LazyDroidHost
-serves a static site from a phone, puts it online through a built-in Cloudflare Tunnel, and installs each
+serves static websites from a phone, puts them online through a built-in Cloudflare Tunnel, and installs each
 new release by itself.
 
 > **In development.** There are early [test builds](https://github.com/LazyDroidHost/lazy-droid-hosting/releases).
@@ -21,10 +21,10 @@ new release by itself.
 
 ## Planned for v0.1
 
-- One static site from a public GitHub repository
+- Several static sites, each from its own public GitHub repository
 - Updates that are automatic, ask first, or stay on one version
 - The last three versions kept on the phone, with one-tap rollback
-- Your own domain through Cloudflare Tunnel, or a temporary address to try it out
+- Your own domain through one Cloudflare Tunnel for all sites, or a temporary address for each to try it out
 - Starts with the phone, and reconnects when the network changes
 - Android 9 or newer, no root
 

@@ -1,0 +1,65 @@
+package io.github.lazydroidhost.app
+
+import io.github.lazydroidhost.app.deploy.Repo
+import io.github.lazydroidhost.app.service.HostState
+import io.github.lazydroidhost.app.service.ServerState
+import io.github.lazydroidhost.app.site.temporaryTarget
+import io.github.lazydroidhost.app.tunnel.TunnelTarget
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class SettingsTest {
+    private val blog = SiteSettings("main", 8090, Repo("me", "blog"))
+    private val shop = SiteSettings("a1b2c3d4", 8091, Repo("me", "shop"), UpdateMode.ASK, singlePageApp = true, temporary = true)
+
+    @Test fun `stores the websites`() {
+        assertEquals(listOf(blog, shop), SitesCodec.decode(SitesCodec.encode(listOf(blog, shop))))
+        assertEquals(emptyList<SiteSettings>(), SitesCodec.decode("[]"))
+        assertNull(SitesCodec.decode("[{broken"))
+    }
+
+    @Test fun `reads settings of other versions`() {
+        assertEquals(
+            listOf(SiteSettings("x", 8095)),
+            SitesCodec.decode("""[{"id":"x","port":8095,"updates":"SOMETHING_NEW","later":true}]"""),
+        )
+    }
+
+    @Test fun `takes over the only website of beta 6`() {
+        assertEquals(
+            SiteSettings("main", 9000, Repo("me", "blog"), UpdateMode.OFF, singlePageApp = true, temporary = true),
+            SitesCodec.legacy("me/blog", "OFF", "TEMPORARY", 9000, true),
+        )
+        assertEquals(SiteSettings("main", 8090), SitesCodec.legacy(null, null, "OWN_DOMAIN", 8090, false))
+    }
+
+    @Test fun `gives a new website the first free port`() {
+        assertEquals(8092, HostSettings(listOf(blog, shop)).freePort())
+        assertEquals(8090, HostSettings(listOf(shop)).freePort())
+        assertEquals(8090, HostSettings(emptyList()).freePort())
+    }
+
+    @Test fun `changes one website only`() {
+        assertEquals(listOf(blog, shop.copy(port = 9000)), HostSettings(listOf(blog, shop)).withSite(shop.id) { it.copy(port = 9000) }.sites)
+    }
+
+    @Test fun `each temporary address follows its own server`() {
+        val settings = HostSettings(listOf(blog, shop))
+        val running = HostState.Running(mapOf("main" to ServerState.Running(8090, false), shop.id to ServerState.Running(8091, false)))
+        assertNull(temporaryTarget("main", running, settings))
+        assertEquals(TunnelTarget.Temporary(8091), temporaryTarget(shop.id, running, settings))
+        assertNull(temporaryTarget(shop.id, HostState.Stopped, settings))
+        assertNull(temporaryTarget(shop.id, HostState.Running(mapOf(shop.id to ServerState.Failed("taken"))), settings))
+    }
+
+    @Test fun `the tunnel for the own domain doesn't depend on the websites`() {
+        val on = HostSettings(listOf(blog, shop), ownDomain = true, tunnelToken = "secret")
+        assertEquals(TunnelTarget.OwnDomain("secret"), domainTarget(HostState.Running(emptyMap()), on))
+        assertNull(domainTarget(HostState.Stopped, on))
+        assertNull(domainTarget(HostState.Running(emptyMap()), on.copy(ownDomain = false)))
+        assertNull(domainTarget(HostState.Running(emptyMap()), on.copy(tunnelToken = null)))
+        assertFalse(on.toString().contains("secret"))
+    }
+}

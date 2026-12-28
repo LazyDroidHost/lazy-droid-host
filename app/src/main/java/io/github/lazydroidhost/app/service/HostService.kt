@@ -19,6 +19,7 @@ import androidx.core.content.ContextCompat
 import io.github.lazydroidhost.app.HostApp
 import io.github.lazydroidhost.app.R
 import io.github.lazydroidhost.app.UpdateMode
+import io.github.lazydroidhost.app.site.SiteStore
 import io.github.lazydroidhost.app.ui.MainActivity
 import io.github.lazydroidhost.app.web.SiteFiles
 import io.github.lazydroidhost.app.web.WebServer
@@ -27,10 +28,12 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
@@ -39,20 +42,26 @@ import java.io.File
 sealed interface HostState {
     data object Stopped : HostState
     data object Starting : HostState
-    data class Running(val port: Int, val localNetwork: Boolean) : HostState
-    data class Failed(val message: String) : HostState
+    /** [servers] has one entry for each website, by its ID. */
+    data class Running(val servers: Map<String, ServerState>) : HostState
+}
+
+sealed interface ServerState {
+    data class Running(val port: Int, val localNetwork: Boolean) : ServerState
+    data class Failed(val message: String) : ServerState
 }
 
 /**
- * Keeps the web server alive. A foreground service with a permanent notification, which holds wake
+ * Keeps the web servers alive, one for each website. A foreground service with a permanent notification, which holds wake
  * and Wi-Fi locks so the phone keeps answering with its screen off.
  */
 class HostService : Service() {
     private val app get() = application as HostApp
-    private val server = WebServer {
-        SiteFiles(app.sites.currentRoot(), app.settings.values.value.singlePageApp)
-    }
-    private var checks: Job? = null
+
+    /** The open ones, by website. Only used on [work]. */
+    private val servers = mutableMapOf<String, OpenServer>()
+    private var jobs: Job? = null
+    private var destroyed = false
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
 
@@ -68,35 +77,71 @@ class HostService : Service() {
         app.settings.switchedOn = true
         goForeground()
         // Opening and closing ports can block, which the main thread must not do.
-        work.launch { startServer() }
+        work.launch { start() }
         // After Android kills the app for memory, it starts the service again without an intent.
         return START_STICKY
     }
 
-    /** Starts the server, or restarts it with the current settings. */
-    private fun startServer() {
-        val settings = app.settings.values.value
+    private class OpenServer(val server: WebServer, val state: ServerState.Running)
+
+    private fun start() {
+        if (destroyed || jobs != null) return
         _state.value = HostState.Starting
-        try {
-            server.stop()
-            unpackWelcomePage()
-            server.start(settings.port, if (settings.localNetwork) "0.0.0.0" else "127.0.0.1")
-            holdLocks()
-            if (checks == null) checks = checking.launch {
-                launch { notifyAvailable() }
-                checkForReleases()
-            }
-            _state.value = HostState.Running(settings.port, settings.localNetwork)
+        runCatching { unpackWelcomePage() }.onFailure { Log.e(TAG, "Could not unpack the welcome page", it) }
+        holdLocks()
+        openAndClose()
+        jobs = background.launch {
+            launch { followSettings() }
+            launch { retryFailed() }
+            launch { notifyAvailable() }
+            checkForReleases()
+        }
+    }
+
+    /**
+     * Brings the web servers in line with the settings. Leaves alone what hasn't changed, so work on one
+     * website never interrupts another.
+     */
+    private fun openAndClose() {
+        if (destroyed) return
+        val settings = app.settings.values.value
+        val wanted = settings.sites.associate { it.id to ServerState.Running(it.port, settings.localNetwork) }
+        // First all that closes: another website may be waiting for the port.
+        servers.entries.removeAll { (id, open) -> (wanted[id] != open.state).also { if (it) open.server.stop() } }
+        _state.value = HostState.Running(wanted.mapValues { (id, state) -> if (id in servers) state else open(id, state) })
+    }
+
+    private fun open(id: String, state: ServerState.Running): ServerState {
+        val site = app.sites[id] ?: return ServerState.Failed("This website is being removed.")
+        val server = WebServer {
+            SiteFiles(site.store.currentRoot(), app.settings.values.value.site(id)?.singlePageApp == true)
+        }
+        return try {
+            server.start(state.port, if (state.localNetwork) "0.0.0.0" else "127.0.0.1")
+            servers[id] = OpenServer(server, state)
+            state
         } catch (e: Exception) {
-            Log.e(TAG, "Could not start the web server", e)
-            _state.value = HostState.Failed("Port ${settings.port} can't be opened. Another app may be using it.")
-            stopSelf()
+            Log.e(TAG, "Could not open port ${state.port}", e)
+            ServerState.Failed("Port ${state.port} can't be opened. Another app may be using it.")
+        }
+    }
+
+    private suspend fun followSettings() =
+        app.settings.values.map { all -> all.localNetwork to all.sites.map { it.id to it.port } }.distinctUntilChanged()
+            .collect { work.launch { openAndClose() } }
+
+    /** Another app can hold a port for a moment, for example while the phone starts. */
+    private suspend fun retryFailed() {
+        while (true) {
+            delay(RETRY_EVERY_MS)
+            val running = _state.value as? HostState.Running ?: continue
+            if (running.servers.values.any { it is ServerState.Failed }) work.launch { openAndClose() }
         }
     }
 
     /** The web server reads plain files, so the page that ships in the APK is copied out first. */
     private fun unpackWelcomePage() {
-        val target = app.sites.welcome.apply { mkdirs() }
+        val target = File(filesDir, SiteStore.WELCOME).apply { mkdirs() }
         assets.list(WELCOME)?.forEach { name ->
             assets.open("$WELCOME/$name").use { input ->
                 File(target, name).outputStream().use { input.copyTo(it) }
@@ -107,34 +152,43 @@ class HostService : Service() {
     /** Runs as long as the server does. The wake lock keeps the waits from stretching. */
     private suspend fun checkForReleases() {
         while (true) {
-            val settings = app.settings.values.value
-            if (settings.repo != null && settings.updates != UpdateMode.OFF) {
-                app.deployer.check(settings.repo, install = settings.updates == UpdateMode.AUTOMATIC).join()
+            for (settings in app.settings.values.value.sites) {
+                if (settings.repo == null || settings.updates == UpdateMode.OFF) continue
+                app.sites[settings.id]?.deployer?.check(settings.repo, install = settings.updates == UpdateMode.AUTOMATIC)?.join()
             }
             delay(CHECK_EVERY_MS)
         }
     }
 
     /** With "Ask first", somebody has to be asked. Goes away again once the release is installed. */
-    private suspend fun notifyAvailable() =
-        app.deployer.status.map { it.record.available }.distinctUntilChanged().collect(::showAvailable)
+    private suspend fun notifyAvailable(): Unit = app.sites.all.collectLatest { sites ->
+        coroutineScope {
+            for (site in sites) launch {
+                try {
+                    site.deployer.status.map { it.record.available }.distinctUntilChanged().collect { showAvailable(site.id, it) }
+                } finally {
+                    if (app.sites[site.id] == null) showAvailable(site.id, null)
+                }
+            }
+        }
+    }
 
-    private fun showAvailable(tag: String?) {
+    private fun showAvailable(id: String, tag: String?) {
         val manager = getSystemService(NotificationManager::class.java)
-        if (tag == null) return manager.cancel(NOTIFICATION_UPDATE)
+        if (tag == null) return manager.cancel(id, NOTIFICATION_UPDATE)
         manager.createNotificationChannel(
             NotificationChannel(CHANNEL_UPDATES, getString(R.string.notification_channel_updates), NotificationManager.IMPORTANCE_DEFAULT),
         )
         val notification = NotificationCompat.Builder(this, CHANNEL_UPDATES)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(ContextCompat.getColor(this, R.color.brand_violet))
-            .setContentTitle("New version of your website")
+            .setContentTitle("New version of ${app.settings.values.value.site(id)?.name ?: "your website"}")
             .setContentText("$tag is ready to install.")
             .setContentIntent(openApp())
             .setAutoCancel(true)
             .setOnlyAlertOnce(true)
             .build()
-        manager.notify(NOTIFICATION_UPDATE, notification)
+        manager.notify(id, NOTIFICATION_UPDATE, notification)
     }
 
     private fun openApp() =
@@ -142,11 +196,12 @@ class HostService : Service() {
 
     override fun onDestroy() {
         work.launch {
-            checks?.cancel()
-            checks = null
-            server.stop()
+            destroyed = true
+            jobs?.cancel()
+            servers.values.forEach { it.server.stop() }
+            servers.clear()
             releaseLocks()
-            if (_state.value !is HostState.Failed) _state.value = HostState.Stopped
+            _state.value = HostState.Stopped
         }
         super.onDestroy()
     }
@@ -162,8 +217,8 @@ class HostService : Service() {
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(ContextCompat.getColor(this, R.color.brand_violet))
-            .setContentTitle("Your website is awake")
-            .setContentText("Served from this phone")
+            .setContentTitle("LazyDroidHost is awake")
+            .setContentText("Your websites are served from this phone")
             .setOngoing(true)
             .setContentIntent(openApp())
             .addAction(0, "Stop", stop)
@@ -204,6 +259,7 @@ class HostService : Service() {
         private const val CHANNEL_UPDATES = "updates"
         private const val NOTIFICATION_UPDATE = 2
         private const val CHECK_EVERY_MS = 15 * 60 * 1000L
+        private const val RETRY_EVERY_MS = 60 * 1000L
         private const val WELCOME = "welcome"
         private const val ACTION_STOP = "io.github.lazydroidhost.app.STOP"
 
@@ -214,13 +270,13 @@ class HostService : Service() {
         @OptIn(ExperimentalCoroutinesApi::class)
         private val work = CoroutineScope(SupervisorJob() + Dispatchers.IO.limitedParallelism(1))
 
-        /** The checks mostly wait, so they need their own place, or no stop would ever get its turn. */
-        private val checking = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+        /** What runs along with the servers mostly waits. It needs its own place, or no stop would get its turn. */
+        private val background = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
         private val _state = MutableStateFlow<HostState>(HostState.Stopped)
         val state: StateFlow<HostState> = _state.asStateFlow()
 
-        /** Starts the server. If it's running, restarts it with the current settings. */
+        /** Starts the web servers. If they're running, nothing changes: they follow the settings by themselves. */
         fun start(context: Context) =
             ContextCompat.startForegroundService(context, Intent(context, HostService::class.java))
 

@@ -1,0 +1,123 @@
+package io.github.lazydroidhost.app.site
+
+import android.content.Context
+import io.github.lazydroidhost.app.HostSettings
+import io.github.lazydroidhost.app.ProblemLog
+import io.github.lazydroidhost.app.ProblemSource
+import io.github.lazydroidhost.app.SettingsStore
+import io.github.lazydroidhost.app.SiteSettings
+import io.github.lazydroidhost.app.deploy.Deployer
+import io.github.lazydroidhost.app.deploy.ReleaseSource
+import io.github.lazydroidhost.app.reportTunnel
+import io.github.lazydroidhost.app.service.HostService
+import io.github.lazydroidhost.app.service.HostState
+import io.github.lazydroidhost.app.service.ServerState
+import io.github.lazydroidhost.app.tunnel.CloudflaredTunnel
+import io.github.lazydroidhost.app.tunnel.TunnelTarget
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
+import java.io.File
+import java.util.UUID
+
+/** The working parts of one website. What the user chose for it is in [SiteSettings]. */
+class HostedSite internal constructor(
+    val id: String,
+    val store: SiteStore,
+    val deployer: Deployer,
+    /** For its temporary address. The tunnel for the user's own domain is shared by all websites. */
+    val tunnel: CloudflaredTunnel,
+    internal val scope: CoroutineScope,
+)
+
+/** All websites on this phone, in the order of the settings. */
+class HostedSites(
+    private val context: Context,
+    private val settings: SettingsStore,
+    private val problems: ProblemLog,
+    private val source: ReleaseSource,
+    private val scope: CoroutineScope,
+) {
+    private val _all = MutableStateFlow(settings.values.value.sites.map { create(it.id) })
+    val all: StateFlow<List<HostedSite>> = _all.asStateFlow()
+
+    operator fun get(id: String): HostedSite? = _all.value.firstOrNull { it.id == id }
+
+    /** Adds an empty website on a free port, and returns its ID. */
+    @Synchronized
+    fun add(): String {
+        val id = UUID.randomUUID().toString().take(8)
+        // First the working parts, so nobody finds settings without them.
+        _all.value += create(id)
+        settings.update { it.copy(sites = it.sites + SiteSettings(id, it.freePort())) }
+        return id
+    }
+
+    /** Removes a website with all its versions from this phone. */
+    @Synchronized
+    fun remove(id: String) {
+        val site = get(id) ?: return
+        settings.update { all -> all.copy(sites = all.sites.filter { it.id != id }) }
+        _all.value -= site
+        site.scope.cancel()
+        site.tunnel.close()
+        site.deployer.delete()
+        problems.forget(id)
+    }
+
+    private fun create(id: String): HostedSite {
+        val store = SiteStore(context.filesDir, id)
+        val site = HostedSite(
+            id = id,
+            store = store,
+            deployer = Deployer(store, source, File(context.cacheDir, "deploy-$id"), scope),
+            tunnel = CloudflaredTunnel(context),
+            scope = CoroutineScope(SupervisorJob(scope.coroutineContext[Job]) + Dispatchers.Default),
+        )
+        connect(site)
+        watch(site)
+        return site
+    }
+
+    private fun connect(site: HostedSite) = site.scope.launch {
+        // A restart of the server on the same port leaves the tunnel alone, because its address would change.
+        combine(HostService.state.filter { it != HostState.Starting }, settings.values) { state, settings ->
+            temporaryTarget(site.id, state, settings)
+        }.distinctUntilChanged().collect(site.tunnel::connect)
+    }
+
+    private fun watch(site: HostedSite) {
+        site.scope.launch {
+            HostService.state.map { (it as? HostState.Running)?.servers?.get(site.id) }.distinctUntilChanged().collect {
+                // Null also means "not started yet", which doesn't solve anything.
+                if (it != null) problems.report(ProblemSource.SERVER, (it as? ServerState.Failed)?.message, site = site.id)
+            }
+        }
+        site.scope.launch {
+            // Before the first check there is nothing to say, also not that all is well.
+            site.deployer.status.filter { it.record.checkedAt != null }.map { it.record.problem }.distinctUntilChanged()
+                .collect { problems.report(ProblemSource.UPDATES, it, site = site.id) }
+        }
+        site.scope.launch { problems.reportTunnel(site.tunnel, site.id) }
+        site.scope.launch {
+            settings.values.map { it.site(site.id)?.temporary == true }.distinctUntilChanged()
+                .collect { wanted -> if (!wanted) problems.report(ProblemSource.TUNNEL, null, site = site.id) }
+        }
+    }
+}
+
+/** A tunnel follows its web server: without one, there is nothing to connect. */
+internal fun temporaryTarget(id: String, state: HostState, settings: HostSettings): TunnelTarget? {
+    val server = (state as? HostState.Running)?.servers?.get(id) as? ServerState.Running ?: return null
+    return if (settings.site(id)?.temporary == true) TunnelTarget.Temporary(server.port) else null
+}

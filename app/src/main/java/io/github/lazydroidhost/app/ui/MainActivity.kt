@@ -18,7 +18,7 @@ class MainActivity : ComponentActivity() {
         )
         val app = application as HostApp
         setContent {
-            LazyDroidTheme { StatusScreen(app) }
+            LazyDroidTheme { AppScreen(app) }
         }
     }
 }
