@@ -41,6 +41,8 @@ data class HostSettings(
     val ownDomain: Boolean = false,
     val tunnelToken: String? = null,
     val startWithPhone: Boolean = true,
+    /** For new versions of this app. Not automatic at first: that needs a permission, and changes temporary addresses. */
+    val appUpdates: UpdateMode = UpdateMode.ASK,
 ) {
     fun site(id: String) = sites.firstOrNull { it.id == id }
 
@@ -99,6 +101,9 @@ class SettingsStore(context: Context) {
             ownDomain = prefs.getBoolean(OWN_DOMAIN, prefs.getString("public", null) == "OWN_DOMAIN"),
             tunnelToken = prefs.getString(TUNNEL_TOKEN, null)?.let(SecretBox::decrypt),
             startWithPhone = prefs.getBoolean(START_WITH_PHONE, true),
+            appUpdates = prefs.getString(APP_UPDATES, null).let { stored ->
+                UpdateMode.entries.firstOrNull { it.name == stored } ?: UpdateMode.ASK
+            },
         ),
     )
     val values: StateFlow<HostSettings> = _values.asStateFlow()
@@ -121,6 +126,7 @@ class SettingsStore(context: Context) {
             }
             remove(OLD_LOCAL_NETWORK) // Now stored with each website.
             putBoolean(START_WITH_PHONE, settings.startWithPhone)
+            putString(APP_UPDATES, settings.appUpdates.name)
         }
         _values.value = settings
     }
@@ -134,6 +140,7 @@ class SettingsStore(context: Context) {
         const val OLD_LOCAL_NETWORK = "local_network"
 
         const val START_WITH_PHONE = "start_with_phone"
+        const val APP_UPDATES = "app_updates"
         const val SWITCHED_ON = "switched_on"
     }
 }

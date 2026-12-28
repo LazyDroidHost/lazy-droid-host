@@ -7,9 +7,7 @@ serves static websites from a phone, puts them online through a built-in Cloudfl
 new release by itself.
 
 > **In development.** There are early [test builds](https://github.com/LazyDroidHost/lazy-droid-hosting/releases).
-> They aren't tested for days on end yet. The
-> [demo site](https://github.com/LazyDroidHost/lazy-droid-hosting-demo) and its release workflow are
-> ready to look at.
+> They aren't tested for days on end yet. The [setup guide](docs/GETTING-STARTED.md) shows how to try one.
 
 ## How it will work
 
@@ -26,6 +24,7 @@ new release by itself.
 - The last three versions kept on the phone, with one-tap rollback
 - Your own domain through one Cloudflare Tunnel for all sites, or a temporary address for each to try it out
 - Starts with the phone, and reconnects when the network changes
+- Updates of the app itself, and a backup of the settings for the next phone
 - Android 9 or newer, no root
 
 Server code (Go and Rust programs first, then perhaps Node.js and Python) comes later. See the
@@ -46,6 +45,7 @@ If you want something that works today, look at these:
 
 ## Documentation
 
+- [Setup guide](docs/GETTING-STARTED.md): from an empty phone to your first website
 - [Use your own domain](docs/OWN-DOMAIN.md): the Cloudflare part, step by step
 - [Roadmap](docs/ROADMAP.md): what comes in which version, and when v0.1 is done
 - [Design](docs/DESIGN.md): how the app is put together, and why

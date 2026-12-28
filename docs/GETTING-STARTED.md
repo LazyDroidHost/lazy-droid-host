@@ -1,0 +1,112 @@
+# Setup guide
+
+From an empty phone to your first website online. It takes about fifteen minutes.
+
+**You need:**
+
+- An Android phone with **Android 9 or newer**. An old one is fine. It doesn't need root or a SIM card.
+- Wi-Fi or mobile data, and a charger.
+
+You don't need your own website yet. This guide starts with a demo.
+
+## 1. Install the app
+
+1. On the phone, open the [Releases page](https://github.com/LazyDroidHost/lazy-droid-hosting/releases).
+2. In the newest release at the top, under **Assets**, tap the file that ends in **`.apk`**. An APK is the installer of an Android app.
+3. Open the downloaded file. Android asks whether your browser may install apps: allow it, go back, and tap
+   **Install**.
+
+The app isn't on Google Play, so Google Play Protect may show a warning about an unknown app. If you want to go on, tap
+**More details**, then **Install anyway**.
+
+## 2. Start it
+
+1. Open **LazyDroidHost** and tap **Start**.
+2. Allow notifications. A permanent one shows that the app is awake.
+3. If a card says **Battery saving is on**, tap **Allow**. Without this, Android may cut the websites off after a while
+   with the screen off.
+
+Some brands, such as Xiaomi, Huawei, Oppo and Samsung, have battery settings of their own on top.
+[dontkillmyapp.com](https://dontkillmyapp.com) shows where to find them for your phone.
+
+## 3. Install a website
+
+A website comes from a **repository** on GitHub, which is the place where its files are kept. Its name has two parts, like
+`owner/repo`. Start with the demo:
+
+1. On the card **New website**, tap **Set up**.
+2. Under **Repository**, enter `LazyDroidHost/lazy-droid-hosting-demo` and tap **Install**.
+3. After a few seconds, its version shows up under **On this phone**, marked **Live**.
+
+Go back to the home screen and tap **Open**. The phone now shows the website that it serves itself.
+
+## 4. Put it online
+
+**To try it out**, tap **Settings** on the website's card, and turn on **Temporary address**. After up to half a minute, an
+address appears that ends in `trycloudflare.com`. Open it on another device. Anyone who has the address can see the
+website. The address changes with every start.
+
+**For good**, use an address on your own domain: [Use your own domain](OWN-DOMAIN.md).
+
+**Only at home?** Turn on **Local network** instead. Devices on the same Wi-Fi can then open the address that appears
+below it.
+
+## 5. Use your own website
+
+The phone doesn't build websites. It installs finished ones from GitHub **releases**, which are versions that you publish.
+Your repository has to be public, and each release needs a file named `site.zip` with the website in it.
+
+- **Starting from zero?** With a GitHub account, open the
+  [demo](https://github.com/LazyDroidHost/lazy-droid-hosting-demo) and select **Fork** to get your own copy. On its
+  **Actions** tab, allow the workflows, which are the steps that build the website. Its
+  [README](https://github.com/LazyDroidHost/lazy-droid-hosting-demo#readme) says how to publish a release and what to
+  change for your own pages.
+- **You have a website already?** The [site package format](SITE-PACKAGE.md) says what goes into the zip.
+
+Then enter your repository in the app, as in step 3. From now on, publish a new release, and the phone installs it within
+about 15 minutes.
+
+**More than one website?** Tap **Add a website**. Each one gets its own port, which is its door number on the phone.
+
+## 6. Leave the phone alone
+
+- **Keep it plugged in**, somewhere cool. A battery that is always full ages faster and can swell, so look at the phone
+  now and then. If it can limit charging to 80%, turn that on.
+- **After a restart**, the websites come back by themselves. If the phone has a screen lock, unlock it once first.
+- **You can swipe the notification away.** The websites stay online. It comes back with the next start.
+- **To check on it**, open the app. It shows the last problems, also those that solved themselves.
+
+## Update the app
+
+The app looks for new versions of itself and shows a notification. Tap **Update** at the top of the home screen. The first
+time, Android asks you to allow the app to install apps. It only installs its own updates.
+
+With Android 12 or newer, the phone can do this alone: under **This app**, select **Install automatically**. During an
+update, the websites are offline for a few seconds, and temporary addresses change.
+
+## Move to another phone
+
+1. On the old phone, under **Backup**, tap **Save to a file**. Send the file to the new phone, for example by email. There
+   are no passwords in it.
+2. Tap **Stop** on the old phone.
+3. On the new phone, do steps 1 and 2 of this guide. Then tap **Restore** and choose the file. The websites that were on
+   the new phone are replaced, and the ones from the backup are downloaded again.
+4. If you use your own domain, enter the [token](OWN-DOMAIN.md#step-1-get-a-token) again. Your addresses stay the same.
+
+It's worth saving a backup even if you don't plan to move. Phones break.
+
+## If something is stuck
+
+| What you see | What to do |
+| --- | --- |
+| Android doesn't install the app: "App not installed" | Check that the phone has Android 9 or newer, and some free space |
+| "... has no full release yet" | On GitHub, publish a release that isn't a draft or a pre-release |
+| "... has no site.zip yet" | The release needs a file with exactly that name. If GitHub is still building it, wait a few minutes |
+| The temporary address doesn't open | Some networks and ad blockers block `trycloudflare.com`. Try it on mobile data |
+| The temporary address is gone | It changes with every start. For one that stays, use [your own domain](OWN-DOMAIN.md) |
+| The website goes offline at night | Look at the battery settings in step 2 |
+| "Port ... can't be opened" | Another app uses it. Change the port on the website's screen |
+| "Android didn't install it" during an update | Download the APK from the [Releases page](https://github.com/LazyDroidHost/lazy-droid-hosting/releases) and open it. Your settings stay |
+
+Still stuck? Open an [issue](https://github.com/LazyDroidHost/lazy-droid-hosting/issues), with the version from **This
+app** and what the app says.

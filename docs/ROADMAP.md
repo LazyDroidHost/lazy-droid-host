@@ -16,7 +16,7 @@ updates itself.
    live version, the last check and the last error.
 6. **Several websites** (done). Each has its own repository, versions, port and temporary address, and can be opened
    to the local network by itself. One tunnel for your own domain leads to all of them.
-7. **Ship it.** Setup guide (so far: [your own domain](OWN-DOMAIN.md)), app updates, and backup of the settings.
+7. **Ship it** (done). A [setup guide](GETTING-STARTED.md), updates of the app itself, and a backup of the settings.
 
 **Done when** the [demo site](https://github.com/LazyDroidHost/lazy-droid-hosting-demo) runs on a spare phone
 for 7 days, and in that time:

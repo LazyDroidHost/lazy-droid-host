@@ -65,6 +65,31 @@ class GitHubReleasesTest {
         assertThrows(IOException::class.java) { github.latestTag(repo) }
     }
 
+    @Test fun `reads the feed, which has pre-releases too`() {
+        answers["/me/site/releases.atom"] = MockResponse().setBody(
+            """
+            <feed><link type="text/html" rel="alternate" href="https://github.com/me/site/releases"/>
+            <entry><link rel="alternate" type="text/html" href="https://github.com/me/site/releases/tag/v0.1.0-beta.9"/>
+            <content type="html">&lt;a href=&quot;https://github.com/me/site/releases/tag/v9&quot;&gt;</content></entry>
+            <entry><link rel="alternate" type="text/html" href="https://github.com/me/site/releases/tag/release%2F1%20a"/></entry></feed>
+            """,
+        )
+        assertEquals(listOf("v0.1.0-beta.9", "release/1 a"), github.recentTags(repo))
+        assertThrows(NotNowException::class.java) { github.recentTags(Repo("me", "nothing")) }
+    }
+
+    @Test fun `finds other files than the website`() {
+        api("v1", """{"assets":[{"name":"site.zip","digest":"sha256:${"cd".repeat(32)}"},{"name":"app.apk","size":3,"digest":"sha256:$hash"}]}""")
+        assertEquals(SiteAsset(hash, 3), github.asset(repo, "v1", "app.apk"))
+        answers["/me/site/releases/download/v2/SHA256SUMS.txt"] = MockResponse().setBody("${"cd".repeat(32)}  site.zip\n$hash  app.apk\n")
+        assertEquals(SiteAsset(hash, null), github.asset(repo, "v2", "app.apk"))
+        assertThrows(NotNowException::class.java) { github.asset(repo, "v1", "other.apk") }
+        answers["/me/site/releases/download/v1/app.apk"] = MockResponse().setBody("hello")
+        val file = File(temp.root, "app.apk")
+        github.download(repo, "v1", "app.apk", file) { _, _ -> }
+        assertEquals("hello", file.readText())
+    }
+
     @Test fun `takes the checksum from the API`() {
         api("v1", """{"tag_name":"v1","assets":[{"name":"other.zip"},{"name":"site.zip","size":7561,"digest":"sha256:$hash","state":"uploaded"}]}""")
         assertEquals(SiteAsset(hash, 7561), github.siteAsset(repo, "v1"))

@@ -2,7 +2,7 @@ package io.github.lazydroidhost.app.deploy
 
 import java.io.File
 
-/** The `site.zip` of a release. */
+/** A file of a release, usually its `site.zip`. */
 data class SiteAsset(val sha256: String, val size: Long?)
 
 /** Something is wrong with the package itself, so trying the same file again is pointless. */

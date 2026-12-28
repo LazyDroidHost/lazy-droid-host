@@ -21,6 +21,7 @@ import io.github.lazydroidhost.app.R
 import io.github.lazydroidhost.app.UpdateMode
 import io.github.lazydroidhost.app.site.SiteStore
 import io.github.lazydroidhost.app.ui.MainActivity
+import io.github.lazydroidhost.app.update.AppUpdateStep
 import io.github.lazydroidhost.app.web.SiteFiles
 import io.github.lazydroidhost.app.web.WebServer
 import kotlinx.coroutines.CoroutineScope
@@ -94,6 +95,7 @@ class HostService : Service() {
             launch { followSettings() }
             launch { retryFailed() }
             launch { notifyAvailable() }
+            launch { notifyAppUpdate() }
             checkForReleases()
         }
     }
@@ -156,6 +158,8 @@ class HostService : Service() {
                 if (settings.repo == null || settings.updates == UpdateMode.OFF) continue
                 app.sites[settings.id]?.deployer?.check(settings.repo, install = settings.updates == UpdateMode.AUTOMATIC)?.join()
             }
+            // Last, because an update ends the app.
+            app.checkForAppUpdate(alone = true)
             delay(CHECK_EVERY_MS)
         }
     }
@@ -172,6 +176,14 @@ class HostService : Service() {
             }
         }
     }
+
+    /** Also when it should have installed by itself, but Android wants to ask first. */
+    private suspend fun notifyAppUpdate(): Unit = app.updater.status
+        .map { status -> status.record.available.takeIf { status.step == AppUpdateStep.Idle } }.distinctUntilChanged()
+        .collect {
+            if (it == null) AppNotice.AVAILABLE.cancel(this)
+            else AppNotice.AVAILABLE.show(this, "New version of LazyDroidHost", "$it is ready to install.")
+        }
 
     private fun showAvailable(id: String, tag: String?) {
         val manager = getSystemService(NotificationManager::class.java)

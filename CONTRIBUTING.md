@@ -51,6 +51,10 @@ with its checksum.
 | `v0.1.0-dev.1`, `v0.1.0-beta.1` | Pre-release |
 | `v0.1.0` | Full release |
 
+**Installed apps find the release by themselves**, by its tag and by the name of its APK. Don't change
+`lazydroidhost-<tag>.apk`, and don't publish a tag that isn't meant for everybody on that channel: test versions get
+every newer version, full versions only full ones.
+
 To test the signing without publishing, start the workflow by hand:
 `gh workflow run release.yml`.
 

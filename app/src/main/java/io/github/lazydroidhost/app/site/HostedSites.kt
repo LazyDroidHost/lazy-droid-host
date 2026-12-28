@@ -76,10 +76,34 @@ class HostedSites(
         val site = get(id) ?: return
         settings.update { all -> all.copy(sites = all.sites.filter { it.id != id }) }
         _all.value -= site
+        discard(site)
+    }
+
+    /**
+     * Replaces all websites and settings with those of a backup, and installs what isn't on this phone yet.
+     * The tunnel token stays as it is, because no backup has one.
+     */
+    @Synchronized
+    fun restore(backup: HostSettings) {
+        val before = _all.value
+        val after = backup.sites.map { site -> before.firstOrNull { it.id == site.id } ?: create(site.id) }
+        // As in add and remove: nobody may find settings without the working parts.
+        _all.value = after + (before - after.toSet())
+        settings.update { backup.copy(tunnelToken = it.tunnelToken) }
+        _all.value = after
+        (before - after.toSet()).forEach(::discard)
+        for (site in backup.sites) {
+            val repo = site.repo ?: continue
+            val hosted = get(site.id) ?: continue
+            if (hosted.store.versions().none { it.repo == "$repo" }) hosted.deployer.check(repo, install = true)
+        }
+    }
+
+    private fun discard(site: HostedSite) {
         site.scope.cancel()
         site.tunnel.close()
         site.deployer.delete()
-        problems.forget(id)
+        problems.forget(site.id)
     }
 
     private fun create(id: String): HostedSite {

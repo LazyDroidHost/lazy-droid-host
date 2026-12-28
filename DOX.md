@@ -225,6 +225,7 @@ When the owning doc lies inside a nested root, make the update there — but say
 
 - **Release as deployment** — the phone finds a GitHub release, checks it, and serves it. Start: `docs/DESIGN.md`. Files: `docs/SITE-PACKAGE.md`, `app/`. Detail in ./app.
 - **Site package format** — the contract between a site's repository and the app. The demo site and other people's workflows depend on it. Start: `docs/SITE-PACKAGE.md`. Files: `app/src/main/java/io/github/lazydroidhost/app/deploy/`, `app/src/main/java/io/github/lazydroidhost/app/web/SiteFiles.kt`.
+- **Setup guide** — from an empty phone to the first website, moving to another phone, and what to do when something is stuck. The app links to this file on `main`, so don't move it. Its words for buttons must match the app. Start: `docs/GETTING-STARTED.md`. Files: `app/src/main/java/io/github/lazydroidhost/app/ui/AppCards.kt`.
 - **Own-domain guide** — the Cloudflare steps, in detail here and in short in the app. Keep both the same; the app links to this file on `main`, so don't move it. Start: `docs/OWN-DOMAIN.md`. Files: `app/src/main/java/io/github/lazydroidhost/app/ui/DomainGuide.kt`.
 - **Bundled cloudflared** — builds Cloudflare's tunnel program from source into `app/src/main/jniLibs/`, which Git ignores. Start: `scripts/build-cloudflared.sh`. Files: `scripts/cloudflared-version.txt`.
 - **Checks and signed releases** — tests, lint and a debug APK for each pull request; a signed APK for each tag. Start: `.github/workflows/release.yml`. Files: `.github/workflows/ci.yml`, `CONTRIBUTING.md`.

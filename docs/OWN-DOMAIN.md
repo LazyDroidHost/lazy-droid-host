@@ -1,7 +1,8 @@
 # Use your own domain
 
 Puts your websites at addresses like `https://www.example.com`, through a Cloudflare Tunnel. It takes about ten
-minutes. The app shows the same steps in short.
+minutes. The app shows the same steps in short. If the app isn't on your phone yet, start with the
+[setup guide](GETTING-STARTED.md).
 
 **All websites on the phone share one tunnel.** You do step 1 once, and step 2 for each website.
 

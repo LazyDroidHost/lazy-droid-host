@@ -81,10 +81,12 @@ internal fun SiteCard(
                 // A record of another repository is history until the first check of this one is done.
                 CheckRow(deployer, status, repo, settings.updates)
                 HorizontalDivider()
+                Text("New releases", style = MaterialTheme.typography.titleMedium)
                 Modes(settings.updates) { mode ->
                     change { it.copy(updates = mode) }
                     if (mode != UpdateMode.OFF) deployer.check(repo, install = mode == UpdateMode.AUTOMATIC)
                 }
+                if (settings.updates != UpdateMode.OFF) Muted("Checks every 15 minutes while the server runs.")
             }
             if (status.versions.isNotEmpty()) {
                 HorizontalDivider()
@@ -166,7 +168,7 @@ private fun CheckRow(deployer: Deployer, status: DeployStatus, repo: Repo, mode:
 }
 
 @Composable
-private fun Working(text: String, percent: Int?) {
+internal fun Working(text: String, percent: Int?) {
     Muted(text)
     if (percent == null) {
         LinearProgressIndicator(Modifier.fillMaxWidth())
@@ -176,10 +178,9 @@ private fun Working(text: String, percent: Int?) {
 }
 
 @Composable
-private fun Modes(selected: UpdateMode, onSelect: (UpdateMode) -> Unit) {
+internal fun Modes(selected: UpdateMode, modes: List<UpdateMode> = UpdateMode.entries, onSelect: (UpdateMode) -> Unit) {
     Column(Modifier.selectableGroup()) {
-        Text("New releases", style = MaterialTheme.typography.titleMedium)
-        for (mode in UpdateMode.entries) {
+        for (mode in modes) {
             Choice(
                 when (mode) {
                     UpdateMode.AUTOMATIC -> "Install automatically"
@@ -189,7 +190,6 @@ private fun Modes(selected: UpdateMode, onSelect: (UpdateMode) -> Unit) {
                 selected = mode == selected,
             ) { if (mode != selected) onSelect(mode) }
         }
-        if (selected != UpdateMode.OFF) Muted("Checks every 15 minutes while the server runs.")
     }
 }
 

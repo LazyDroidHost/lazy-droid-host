@@ -46,7 +46,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import io.github.lazydroidhost.app.BuildConfig
 import io.github.lazydroidhost.app.HostApp
 import io.github.lazydroidhost.app.HostSettings
 import io.github.lazydroidhost.app.R
@@ -107,8 +106,15 @@ private fun HomeScreen(app: HostApp, sites: List<HostedSite>, settings: HostSett
     val domain by app.domainTunnel.state.collectAsStateWithLifecycle()
     val problems by app.problems.problems.collectAsStateWithLifecycle()
 
+    // While the server runs, it does this by itself.
+    LifecycleResumeEffect(state) {
+        if (state == HostState.Stopped) app.checkForAppUpdate(alone = false)
+        onPauseOrDispose { }
+    }
+
     Page("LazyDroidHost") {
-        ServerCard(state, sites.size)
+        AppUpdateCard(app)
+        ServerCard(state, sites.size, new = settings.sites.all { it.repo == null })
         if (state is HostState.Running) BatteryCard()
         for (site in sites) {
             val siteSettings = settings.site(site.id) ?: continue
@@ -118,16 +124,13 @@ private fun HomeScreen(app: HostApp, sites: List<HostedSite>, settings: HostSett
         DomainCard(app.domainTunnel, domain, state is HostState.Running, settings, app.settings::update)
         ProblemsCard(problems) { id -> settings.site(id)?.name ?: "Website" }
         SettingsCard(settings, app.settings::update)
-        Text(
-            "Version ${BuildConfig.VERSION_NAME}",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
+        BackupCard(app, settings)
+        AboutCard(app, settings)
     }
 }
 
 @Composable
-private fun ServerCard(state: HostState, sites: Int) {
+private fun ServerCard(state: HostState, sites: Int, new: Boolean) {
     val context = LocalContext.current
     // The server also runs without the permission; only its notification stays hidden.
     val askThenStart = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -165,6 +168,10 @@ private fun ServerCard(state: HostState, sites: Int) {
                         }
                     },
                 ) { Text("Start") }
+            }
+            if (new) {
+                Muted("New here? The setup guide leads from an empty phone to your first website.")
+                SetupGuideButton()
             }
         }
     }

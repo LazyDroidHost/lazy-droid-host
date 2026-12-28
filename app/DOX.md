@@ -19,6 +19,8 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - Text from cloudflared's log is a contract with one version of cloudflared. When `../scripts/cloudflared-version.txt` changes, check `tunnel/TunnelLog.kt` and its tests against the new log lines.
 - Don't restart a tunnel that is connected: a temporary address would change.
 - Settings that an older version stored must still be read. `SitesCodec` has the format, and `SettingsTest.kt` the examples.
+- Backups that an older version wrote must still be read, forever. `Backup.kt` has the format, and `BackupTest.kt` the examples. The tunnel token never goes into one.
+- The app finds its own updates by the tag and the APK's file name, which `../.github/workflows/release.yml` sets.
 - Anything that has to survive a restart of the phone goes through `SettingsStore`, `SiteStore` or `ProblemLog`. Memory is lost whenever Android ends the app.
 
 ## Work Guidance
@@ -39,6 +41,8 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - **Public address** — runs cloudflared, follows its log, and reconnects after network changes. Start: `tunnel/CloudflaredTunnel.kt`. Files: `tunnel/`, `ui/DomainCard.kt`, `ui/SiteScreen.kt`.
 - **Own-domain steps** — where to get the token, and how to add the route. Start: `ui/DomainGuide.kt`. Files: `ui/DomainCard.kt`, `../docs/OWN-DOMAIN.md`.
 - **Keep running** — foreground service with its notification and locks, the regular checks, the start with the phone, and the battery question. Start: `service/HostService.kt`. Files: `service/BootReceiver.kt`, `ui/HealthCards.kt`, `src/main/AndroidManifest.xml`.
+- **App updates** — finds new versions of the app itself, downloads and checks them, and hands them to Android. Start: `update/AppUpdater.kt`. Files: `update/`, `ui/AppCards.kt`, `service/AppNotice.kt`, `service/BootReceiver.kt`.
+- **Backup** — the settings as a file, and back. Start: `Backup.kt`. Files: `ui/BackupCard.kt`, `site/HostedSites.kt`.
 - **Last problems** — remembers what went wrong, and for how long. Start: `ProblemLog.kt`. Files: `HostApp.kt`, `ui/HealthCards.kt`.
 - **Settings** — what the user chose, with the token encrypted. Start: `Settings.kt`. Files: `SecretBox.kt`, `ui/HomeScreen.kt`, `ui/SiteScreen.kt`.
 - **Screens** — the home screen with all websites, and one screen per website, made of cards. Start: `ui/HomeScreen.kt`. Files: `ui/`.
