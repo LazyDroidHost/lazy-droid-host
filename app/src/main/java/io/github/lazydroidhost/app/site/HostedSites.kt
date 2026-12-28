@@ -41,7 +41,7 @@ class HostedSite internal constructor(
     internal val scope: CoroutineScope,
 )
 
-/** All websites on this phone, in the order of the settings. */
+/** All websites on this phone. Their order is in the settings: here, a new one would look like a change to the websites. */
 class HostedSites(
     private val context: Context,
     private val settings: SettingsStore,

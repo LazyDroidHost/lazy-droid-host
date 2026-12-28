@@ -36,6 +36,7 @@ curl -H "Authorization: Bearer ldh-7k3m-..." http://192.168.1.50:8089/api/v1/sta
 {
   "id": "main",
   "name": "blog",
+  "position": 1,
   "repo": "me/blog",
   "port": 8090,
   "updates": "automatic",
@@ -57,8 +58,9 @@ curl -H "Authorization: Bearer ldh-7k3m-..." http://192.168.1.50:8089/api/v1/sta
 }
 ```
 
-- `PATCH` takes `repo`, `port`, `updates` (`automatic`, `ask` or `off`), `singlePageApp`, `localNetwork` and
-  `temporaryAddress`. A request with a mistake changes nothing.
+- `PATCH` takes `repo`, `port`, `updates` (`automatic`, `ask` or `off`), `singlePageApp`, `localNetwork`,
+  `temporaryAddress` and `position`. A request with a mistake changes nothing.
+- `position` is the website's place in the list, from 1. The ones between its old and its new place move by one.
 - `kind` is `domain`, `temporary` or `local`.
 - `activity` is `idle`, `checking`, `downloading` or `unpacking`.
 

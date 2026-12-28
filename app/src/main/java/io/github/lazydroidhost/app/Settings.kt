@@ -50,6 +50,7 @@ data class AdminSettings(
 )
 
 data class HostSettings(
+    /** In the order the user wants to see them. */
     val sites: List<SiteSettings> = listOf(SiteSettings(SiteSettings.FIRST, DEFAULT_PORT)),
     /** Whether the tunnel for the user's own domain is on. All websites share it. */
     val ownDomain: Boolean = false,
@@ -65,6 +66,13 @@ data class HostSettings(
 
     fun withSite(id: String, change: (SiteSettings) -> SiteSettings) =
         copy(sites = sites.map { if (it.id == id) change(it) else it })
+
+    /** Moves a website to [index], and the ones between by one place. Beyond the ends, it's the first or the last. */
+    fun moved(id: String, index: Int): HostSettings {
+        val site = site(id) ?: return this
+        val others = sites - site
+        return copy(sites = others.toMutableList().apply { add(index.coerceIn(0, others.size), site) })
+    }
 
     /** The first port from [DEFAULT_PORT] up that no website has yet. */
     fun freePort(): Int = (DEFAULT_PORT..PORTS.last).first { portProblem(it, null) == null }

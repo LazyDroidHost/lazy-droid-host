@@ -79,6 +79,8 @@ data class SettingsJson(
 data class SiteJson(
     val id: String,
     val name: String,
+    /** Its place among all websites, from 1. */
+    val position: Int,
     val repo: String?,
     val port: Int,
     /** automatic, ask or off */

@@ -82,6 +82,10 @@ latest again, and the phone goes back to it.
   there could be several keeps the ID `main`, so nothing had to move.
 - **A change to one website never interrupts another.** The service compares what runs with the settings, and only
   opens and closes what differs.
+- **The order is only for people.** It's the order of the list in the settings, so it's also in a backup. Moving a website
+  restarts nothing.
+- **Looking and changing are apart.** A website's **Overview** shows what is online and has what one does with it: check,
+  install, go back to a version. Everything that stays switched is under **Settings**.
 
 Ports tell the websites apart, not hostnames or paths. The app then needs to know nothing about domains, and each
 website also works without one. A path prefix would break links that start with `/`.

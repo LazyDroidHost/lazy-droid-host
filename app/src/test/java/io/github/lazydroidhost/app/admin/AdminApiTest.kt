@@ -95,6 +95,23 @@ class AdminApiTest {
         assertEquals(shop, host.settings.site("a1"))
     }
 
+    @Test fun `changes the order of the websites`() {
+        assertEquals(listOf(1, 2), call("GET", "sites").read<List<SiteJson>>().map { it.position })
+        val site = call("PATCH", "sites/a1", """{"position":1,"port":9000}""").read<SiteJson>()
+        assertEquals(1 to 9000, site.position to site.port)
+        assertEquals(listOf(shop.copy(port = 9000), blog), host.settings.sites)
+        assertEquals(listOf("a1", "main"), call("GET", "status").read<StatusJson>().sites.map { it.id })
+        // A new one can go anywhere, also behind the last.
+        assertEquals(3, call("POST", "sites", """{"repo":"me/new","position":3}""").read<SiteJson>(201).position)
+        call("PATCH", "sites/new", """{"position":2}""").read<SiteJson>()
+        assertEquals(listOf("a1", "new", "main"), host.settings.sites.map { it.id })
+        val order = host.settings
+        listOf("0", "4", "-1", "1.5", "\"1\"", "null").forEach { wrong ->
+            assertEquals("\"position\" has to be a number from 1 to 3.", call("PATCH", "sites/a1", """{"port":9001,"position":$wrong}""").error(400))
+        }
+        assertEquals(order, host.settings)
+    }
+
     @Test fun `a request with a mistake changes nothing`() {
         listOf(
             """{"singlePageApp":true,"port":8091}""" to "shop uses this port.",

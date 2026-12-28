@@ -193,6 +193,7 @@ function render() {
   $('notices').replaceChildren(...notices());
   $('phone').replaceChildren(...tiles());
   $('sites').replaceChildren(...(status.sites.length ? status.sites.map(siteCard) : [el('p', { class: 'muted' }, 'No websites yet.')]));
+  $('order').hidden = status.sites.length < 2;
   $('settings').replaceChildren(domainCard(), appCard(), backupCard());
   $('problems-section').hidden = !status.problems.length;
   $('problems').replaceChildren(...status.problems.map(problem));
@@ -382,6 +383,67 @@ $('add').addEventListener('click', () => {
     el('p', { class: 'small muted' }, 'A public GitHub repository whose releases have a site.zip.'),
   ], 'Install', () => send('POST', 'sites', { repo: $('repo').value }));
 });
+
+/** All websites as short rows, to drag them into another order. Each change is saved at once. */
+function editOrder(focused) {
+  const { sites } = status;
+  let saving = false;
+
+  async function place(index, to) {
+    if (saving || to === index || to < 0 || to >= sites.length) return;
+    saving = true;
+    await send('PATCH', 'sites/' + sites[index].id, { position: to + 1 });
+    // From what the phone says now, unless somebody closed the list in the meantime.
+    if (list.isConnected && $('dialog').open && status) editOrder(sites[index].id);
+  }
+
+  /** Only moves what one sees. The list itself stays until the phone has the new order. */
+  function drag(index, event) {
+    if (saving || event.button) return;
+    const { target: handle, pointerId, clientY: start } = event;
+    const rows = [...list.children];
+    const height = rows[index].offsetHeight;
+    const by = (now) => Math.min(Math.max(now.clientY - start, -index * height), (rows.length - 1 - index) * height);
+    const target = (now) => index + Math.round(by(now) / height);
+    const put = (offsets) => rows.forEach((row, at) => { row.style.transform = offsets ? `translateY(${offsets(at)}px)` : ''; });
+    const move = (now) => put((at) => {
+      const to = target(now);
+      if (at === index) return by(now);
+      return at > index && at <= to ? -height : at < index && at >= to ? height : 0;
+    });
+    const end = (now) => {
+      handle.removeEventListener('pointermove', move);
+      handle.removeEventListener('pointerup', end);
+      handle.removeEventListener('pointercancel', end);
+      rows[index].classList.remove('moves');
+      const to = now.type === 'pointerup' ? target(now) : index;
+      if (to === index) put(null);
+      else place(index, to);
+    };
+    handle.setPointerCapture(pointerId);
+    rows[index].classList.add('moves');
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', end);
+    handle.addEventListener('pointercancel', end);
+  }
+
+  const list = el('ul', { class: 'order' }, sites.map((site, index) => el('li', {},
+    el('div', {}, site.name, el('div', { class: 'small muted' }, `Port ${site.port}`)),
+    el('button', {
+      class: 'quiet handle', 'data-focus': 'order-' + site.id, 'aria-label': `Move ${site.name}, now ${index + 1} of ${sites.length}. Use the up and down arrow keys.`,
+      onpointerdown: (event) => drag(index, event),
+      onkeydown: (event) => {
+        const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+        if (!step) return;
+        event.preventDefault();
+        place(index, index + step);
+      },
+    }, '\u2261'))));
+  open(el('h2', {}, 'Order of the websites'), el('p', { class: 'muted' }, 'Drag a website by its handle, or use the arrow keys.'), list,
+    el('div', { class: 'row' }, el('button', { class: 'primary', onclick: close }, 'Done')));
+  if (focused) list.querySelector(`[data-focus="order-${CSS.escape(focused)}"]`)?.focus();
+}
+$('order').addEventListener('click', () => editOrder());
 
 function editToken() {
   form('Tunnel token', [

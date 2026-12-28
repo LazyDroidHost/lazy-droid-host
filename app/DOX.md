@@ -13,6 +13,7 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - The live website must survive every failure. A version's folder never changes after the install, and switching versions is one step.
 - Each website has a port, a web server, a `SiteStore`, a `Deployer` and a tunnel for its temporary address, all under one ID. The ID never changes, and `main` is the website from before there could be several.
 - A change to one website never interrupts another. The tunnel for the user's own domain is shared, so it must not depend on the list of websites or their ports.
+- The order of the websites is only in the settings. A change of it must not restart or reconnect anything.
 - `HostApp.kt` holds the app-wide objects. `HostedSites` creates and removes the parts of a website. A tunnel follows its web server: no server, no tunnel.
 - `HostService` follows the settings and opens and closes ports strictly one after the other. Don't do that anywhere else.
 - The tunnel token is stored only through `SecretBox.kt`. It never goes into logs, program arguments, or the saved state of a screen.
@@ -34,6 +35,7 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 ## Work Guidance
 - Text in the app is English, written directly in the Kotlin code. `src/main/res/values/strings.xml` only has what Android itself shows.
 - The app is always dark. Colors come from `ui/Theme.kt`.
+- A website's Overview has no settings. It shows how things are, with actions such as "Check now". Switches and fields go under Settings, which may repeat what the Overview shows.
 - A chart shows one thing in one color, `ChartColor`, which is checked against the dark and the light background. Its numbers are also there as text.
 
 ## Verification
@@ -43,7 +45,7 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - Without `src/main/jniLibs/`, the app builds but has no tunnel. See `../CONTRIBUTING.md`.
 
 ## Feature Map
-- **Several websites** — adds and removes websites, and keeps the parts of each together. Start: `site/HostedSites.kt`. Files: `Settings.kt`, `ui/HomeScreen.kt`, `ui/SiteScreen.kt`.
+- **Several websites** — adds, removes and orders websites, and keeps the parts of each together. Start: `site/HostedSites.kt`. Files: `Settings.kt`, `ui/HomeScreen.kt`, `ui/OrderScreen.kt`, `ui/SiteScreen.kt`.
 - **Web server** — serves the live version of one website by the rules of the package format. Start: `web/WebServer.kt`. Files: `web/SiteFiles.kt`, `web/MimeTypes.kt`, `src/main/assets/welcome/`.
 - **Install releases** — finds, downloads, checks, unpacks and activates a release, or refuses it. Start: `deploy/Deployer.kt`. Files: `deploy/`, `site/SiteStore.kt`.
 - **Versions and rollback** — keeps three versions on the phone and switches between them. Start: `site/SiteStore.kt`. Files: `deploy/Deployer.kt`, `ui/SiteCard.kt`.
