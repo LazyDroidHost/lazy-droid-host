@@ -73,6 +73,7 @@ internal fun ProblemsCard(problems: List<Problem>, siteName: (String) -> String)
                             ProblemSource.SERVER -> "Web server"
                             ProblemSource.TUNNEL -> if (problem.site == null) "Your own domain" else "Temporary address"
                             ProblemSource.UPDATES -> "New releases"
+                            ProblemSource.PROGRAM -> "Program"
                         } + (problem.site?.let { " of ${siteName(it)}" } ?: "") + ", ${ago(problem.since)}. " +
                             (problem.until?.let { "Solved after ${duration(it - problem.since)}." } ?: "Not solved yet."),
                     )

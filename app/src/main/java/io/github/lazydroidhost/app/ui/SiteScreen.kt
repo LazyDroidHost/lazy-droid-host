@@ -38,6 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.lazydroidhost.app.HostApp
 import io.github.lazydroidhost.app.HostSettings
 import io.github.lazydroidhost.app.SiteSettings
+import io.github.lazydroidhost.app.program.ProgramState
 import io.github.lazydroidhost.app.service.HostService
 import io.github.lazydroidhost.app.service.HostState
 import io.github.lazydroidhost.app.service.ServerState
@@ -79,11 +80,16 @@ internal fun SiteScreen(
         if (server is ServerState.Failed) Text(server.message, color = MaterialTheme.colorScheme.error)
         when (tab) {
             SiteTab.OVERVIEW -> {
+                val program by site.program.state.collectAsStateWithLifecycle()
+                val hasProgram = deploy.live?.isProgram == true
+                // First what somebody has to do.
+                if (hasProgram && program is ProgramState.NeedsRunner) ProgramCard(app, site, settings, all)
                 SiteCard(site.deployer, deploy, settings) { onTab(SiteTab.SETTINGS) }
+                if (hasProgram && program !is ProgramState.NeedsRunner) ProgramCard(app, site, settings, all)
                 AddressCard(site, settings, all, server, domain)
             }
             SiteTab.STATISTICS -> StatsView(app, all, site.id)
-            SiteTab.LOG -> LogView(app, all, site.id, scroll)
+            SiteTab.LOG -> LogView(app, all, site.id, scroll, printed = deploy.live?.isProgram == true)
             SiteTab.SETTINGS -> {
                 SourceCard(site.deployer, settings, ::change) {
                     app.sites.install(site.id, it)
@@ -91,8 +97,8 @@ internal fun SiteScreen(
                     onTab(SiteTab.OVERVIEW)
                 }
                 AddressSettingsCard(site, settings, all, server, domain, ::change)
-                ServerSettingsCard(settings, all, ::change)
-                Remove(settings) {
+                ServerSettingsCard(settings, all, program = deploy.live?.isProgram == true, ::change)
+                Remove(settings, program = deploy.live?.isProgram == true) {
                     back()
                     app.sites.remove(site.id)
                 }
@@ -197,11 +203,12 @@ internal fun LocalAddresses(port: Int, localNetwork: Boolean) {
 }
 
 @Composable
-private fun ServerSettingsCard(settings: SiteSettings, all: HostSettings, change: ((SiteSettings) -> SiteSettings) -> Unit) {
+private fun ServerSettingsCard(settings: SiteSettings, all: HostSettings, program: Boolean, change: ((SiteSettings) -> SiteSettings) -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Web server", style = MaterialTheme.typography.titleLarge)
-            SwitchRow(
+            // A program decides by itself what it answers.
+            if (!program) SwitchRow(
                 "Single-page app",
                 "Unknown addresses show the start page instead of \"not found\".",
                 settings.singlePageApp,
@@ -244,14 +251,14 @@ internal fun PortField(port: Int, problem: (Int?) -> String?, warning: String? =
 }
 
 @Composable
-private fun Remove(settings: SiteSettings, onRemove: () -> Unit) {
+private fun Remove(settings: SiteSettings, program: Boolean, onRemove: () -> Unit) {
     var asking by rememberSaveable { mutableStateOf(false) }
     TextButton(onClick = { asking = true }) { Text("Remove this website", color = MaterialTheme.colorScheme.error) }
     if (!asking) return
     AlertDialog(
         onDismissRequest = { asking = false },
         title = { Text("Remove ${settings.name}?") },
-        text = { Text("It goes offline, and its versions are deleted from this phone. The repository on GitHub stays as it is.") },
+        text = { Text("It goes offline, and its versions are deleted from this phone" + (if (program) ", with all the data it has stored" else "") + ". The repository on GitHub stays as it is.") },
         confirmButton = { TextButton(onClick = { asking = false; onRemove() }) { Text("Remove") } },
         dismissButton = { TextButton(onClick = { asking = false }) { Text("Cancel") } },
     )

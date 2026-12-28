@@ -37,8 +37,11 @@ That is the time, the status, what was asked for, how much was sent, how long it
 through Cloudflare, and `bot` if the visitor says so. **200** means that all went well, **304** that the browser still had it, and **404** that
 there is no such page.
 
-More than 600 requests in one minute aren't listed one by one. The log then says how many are missing. The
-[statistics](STATISTICS.md) count all of them.
+**A [web app](WEB-APPS.md)** also has a log of what its program prints: under **Printed by the program**, or with
+`ldh logs blog --output`. It's kept as long as the log of a website.
+
+More than 600 requests or lines in one minute aren't listed one by one. The log then says how many are missing. The
+[statistics](STATISTICS.md) count all requests.
 
 ## How long they are kept
 
@@ -56,6 +59,7 @@ You can also save a log as a text file, or delete it. Removing a website deletes
 
 - **The logs don't say who visited.** There are no internet addresses in them, also no scrambled ones.
 - What follows a `?` in an address isn't logged, because it can be personal.
+- **What a web app prints is up to that web app**, and so is everything else it stores.
 - The tunnel token and the key of the admin page are never logged.
 - Everything stays on your phone, and isn't in a [backup](GETTING-STARTED.md#move-to-another-phone).
 

@@ -13,7 +13,7 @@ import io.github.lazydroidhost.app.HostApp
 import java.io.File
 
 /**
- * Hands new versions of this app to Android, which only accepts them with the same signature.
+ * Hands new versions of this app and its Runners to Android, which only accepts them with the same signature.
  * [InstallReceiver] gets the answer.
  */
 class ApkInstaller(private val context: Context) {
@@ -25,13 +25,14 @@ class ApkInstaller(private val context: Context) {
 
     fun settings() = Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "package:${context.packageName}".toUri())
 
-    fun install(apk: File, asked: Boolean) {
+    /** Installs [apk], which has to be the app [name]. With [asked], somebody is watching. */
+    fun install(apk: File, asked: Boolean, name: String = context.packageName) {
         val installer = context.packageManager.packageInstaller
         // Left over from a question that nobody answered. Each one holds a copy of the app.
-        installer.mySessions.forEach { runCatching { installer.abandonSession(it.sessionId) } }
+        installer.mySessions.filter { it.appPackageName == name }.forEach { runCatching { installer.abandonSession(it.sessionId) } }
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             // Refuses the file if it's another app.
-            setAppPackageName(context.packageName)
+            setAppPackageName(name)
             setSize(apk.length())
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 setRequireUserAction(PackageInstaller.SessionParams.USER_ACTION_NOT_REQUIRED)
@@ -45,6 +46,7 @@ class ApkInstaller(private val context: Context) {
                     session.fsync(output)
                 }
                 val answer = Intent(context, InstallReceiver::class.java).putExtra(InstallReceiver.ASKED, asked)
+                    .putExtra(InstallReceiver.RUNNER, name != context.packageName)
                 // Mutable, because Android adds the result to it.
                 val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or mutable
@@ -65,18 +67,19 @@ class ApkInstaller(private val context: Context) {
 /** Android's answer. After a success this app no longer runs, so [HostApp] mostly hears about the rest. */
 class InstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        val updater = (context.applicationContext as HostApp).updater
+        val app = context.applicationContext as HostApp
+        val finished: (String?) -> Unit = if (intent.getBooleanExtra(RUNNER, false)) app.runners::finished else { problem -> app.updater.finished(problem) }
         when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
-            PackageInstaller.STATUS_SUCCESS, PackageInstaller.STATUS_FAILURE_ABORTED -> updater.finished(null)
+            PackageInstaller.STATUS_SUCCESS, PackageInstaller.STATUS_FAILURE_ABORTED -> finished(null)
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                updater.finished(null)
+                finished(null)
                 val question = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java) ?: return
                 // With nobody watching, the notification about the new version is enough.
                 if (intent.getBooleanExtra(ASKED, false)) {
                     runCatching { context.startActivity(question.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 }
             }
-            else -> updater.finished(explain(status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)))
+            else -> finished(explain(status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)))
         }
     }
 
@@ -90,5 +93,6 @@ class InstallReceiver : BroadcastReceiver() {
 
     companion object {
         const val ASKED = "asked"
+        const val RUNNER = "runner"
     }
 }

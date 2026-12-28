@@ -8,6 +8,7 @@ import io.github.lazydroidhost.app.deploy.Repo
 import io.github.lazydroidhost.app.logs.LogEntry
 import io.github.lazydroidhost.app.logs.LogPage
 import io.github.lazydroidhost.app.logs.LogQuery
+import io.github.lazydroidhost.app.program.ProgramState
 import io.github.lazydroidhost.app.service.ServerState
 import io.github.lazydroidhost.app.stats.Hit
 import io.github.lazydroidhost.app.stats.StatsJson
@@ -30,6 +31,9 @@ class FakeAdminHost(override var settings: HostSettings) : AdminHost {
     val servers = mutableMapOf<String, ServerState>()
     val temporary = mutableMapOf<String, TunnelState>()
     val sizes = mutableMapOf<String, Map<String, Long>>()
+    val programs = mutableMapOf<String, ProgramState>()
+    override var runners = mapOf<Int, Long>()
+    override fun chooseRunner(id: String, number: Int) { settings = settings.withSite(id) { it.copy(runner = number) } }
     val visits = mutableMapOf<String?, Int>()
     var usage: UsageJson? = null
     val done = mutableListOf<String>()
@@ -39,7 +43,7 @@ class FakeAdminHost(override var settings: HostSettings) : AdminHost {
     override fun localAddresses() = listOf("192.0.2.5")
 
     override fun site(id: String) = settings.site(id)?.let {
-        SiteStatus(deploys[id] ?: DeployStatus(), servers[id] ?: ServerState.Running(it.port, it.localNetwork), temporary[id] ?: TunnelState.Off)
+        SiteStatus(deploys[id] ?: DeployStatus(), servers[id] ?: ServerState.Running(it.port, it.localNetwork), temporary[id] ?: TunnelState.Off, programs[id] ?: ProgramState.Off)
     }
 
     override fun addSite(): String {
@@ -64,8 +68,8 @@ class FakeAdminHost(override var settings: HostSettings) : AdminHost {
 
     val logged = mutableListOf<LogEntry>()
     var asked: LogQuery? = null
-    override fun log(id: String?, query: LogQuery) = LogPage(logged.take(query.limit), more = logged.size > query.limit).also { asked = query; done += "log $id" }
-    override fun clearLog(id: String?) { done += "clear log $id" }
+    override fun log(id: String?, query: LogQuery, output: Boolean) = LogPage(logged.take(query.limit), more = logged.size > query.limit).also { asked = query; done += if (output) "output $id" else "log $id" }
+    override fun clearLog(id: String?, output: Boolean) { done += if (output) "clear output $id" else "clear log $id" }
     override fun clearStats(id: String?) { done += "clear $id" }
     override fun restore(backup: HostSettings) { done += "restore ${backup.sites.size}" }
     override fun checkApp() { done += "check app" }

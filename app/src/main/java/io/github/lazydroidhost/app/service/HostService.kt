@@ -23,11 +23,13 @@ import io.github.lazydroidhost.app.UpdateMode
 import io.github.lazydroidhost.app.admin.AdminApi
 import io.github.lazydroidhost.app.admin.AdminServer
 import io.github.lazydroidhost.app.admin.AppAdminHost
+import io.github.lazydroidhost.app.program.ProgramState
 import io.github.lazydroidhost.app.site.SiteStore
 import io.github.lazydroidhost.app.tunnel.NetworkWatcher
 import io.github.lazydroidhost.app.ui.MainActivity
 import io.github.lazydroidhost.app.update.AppUpdateStep
 import io.github.lazydroidhost.app.web.HttpServer
+import io.github.lazydroidhost.app.web.ProxyServer
 import io.github.lazydroidhost.app.web.SiteFiles
 import io.github.lazydroidhost.app.web.WebServer
 import kotlinx.coroutines.CoroutineScope
@@ -41,8 +43,11 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.launch
 import java.io.File
 
@@ -54,7 +59,8 @@ sealed interface HostState {
 }
 
 sealed interface ServerState {
-    data class Running(val port: Int, val localNetwork: Boolean) : ServerState
+    /** With [program], the program of a web app answers, not the files of a website. */
+    data class Running(val port: Int, val localNetwork: Boolean, val program: Boolean = false) : ServerState
     data class Failed(val message: String) : ServerState
 }
 
@@ -115,6 +121,7 @@ class HostService : Service() {
         app.statistics.serving = true
         jobs = background.launch {
             launch { followSettings() }
+            launch { app.runners.updateAlone() }
             launch { retryFailed() }
             launch { notifyAvailable() }
             launch { notifyAppUpdate() }
@@ -139,13 +146,13 @@ class HostService : Service() {
     }
 
     private fun HostSettings.wantedServers(): Map<String, ServerState.Running> {
-        val all = sites.associate { it.id to ServerState.Running(it.port, it.localNetwork) }
+        val all = sites.associate { it.id to ServerState.Running(it.port, it.localNetwork, app.sites[it.id]?.deployer?.status?.value?.live?.isProgram == true) }
         val open = admin.enabled && admin.keyHash != null
         return if (open) all + (HostSettings.ADMIN to ServerState.Running(admin.port, admin.localNetwork)) else all
     }
 
     /** Null while the website is being removed. */
-    private fun server(id: String): HttpServer? {
+    private fun server(id: String, program: Boolean): HttpServer? {
         if (id == HostSettings.ADMIN) {
             return AdminServer(
                 AdminApi(AppAdminHost(app)),
@@ -156,11 +163,13 @@ class HostService : Service() {
             )
         }
         val site = app.sites[id] ?: return null
-        return WebServer(app.logs.watch(id, app.statistics.watch(id))) { SiteFiles(site.store.currentRoot(), app.settings.values.value.site(id)?.singlePageApp == true) }
+        val watch = app.logs.watch(id, app.statistics.watch(id))
+        if (program) return ProxyServer(watch) { (site.program.state.value as? ProgramState.Running)?.port }
+        return WebServer(watch) { SiteFiles(site.store.currentRoot(), app.settings.values.value.site(id)?.singlePageApp == true) }
     }
 
     private fun open(id: String, state: ServerState.Running): ServerState {
-        val server = server(id) ?: return ServerState.Failed("This website is being removed.")
+        val server = server(id, state.program) ?: return ServerState.Failed("This website is being removed.")
         return try {
             server.start(state.port, if (state.localNetwork) "0.0.0.0" else "127.0.0.1")
             servers[id] = OpenServer(server, state)
@@ -171,9 +180,12 @@ class HostService : Service() {
         }
     }
 
-    private suspend fun followSettings() =
-        app.settings.values.map { it.wantedServers() }.distinctUntilChanged()
+    private suspend fun followSettings() {
+        // A new release can turn a website into a web app with a program.
+        val live = app.sites.all.flatMapLatest { sites -> combine(sites.map { it.deployer.status }) { all -> all.map { it.live?.isProgram } }.onStart { emit(emptyList()) } }
+        combine(app.settings.values, live.distinctUntilChanged()) { settings, _ -> settings.wantedServers() }.distinctUntilChanged()
             .collect { work.launch { openAndClose() } }
+    }
 
     /** Another app can hold a port for a moment, for example while the phone starts. */
     private suspend fun retryFailed() {

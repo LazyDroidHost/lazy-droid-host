@@ -8,6 +8,7 @@ import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -53,12 +54,15 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 private enum class Filter(val title: String, val errors: Boolean, val bots: Boolean) {
-    ALL("Everything", false, true), ERRORS("Only errors", true, true), PEOPLE("Without bots", false, false)
+    ALL("Everything", false, true), ERRORS("Only errors", true, true), PEOPLE("Without bots", false, false),
+
+    /** Another log, but nobody needs to know that. */
+    PRINTED("Printed by the program", false, true)
 }
 
-/** The log of one website, or that of the app if [site] is null, from the newest entry to the oldest. */
+/** The log of one website, or that of the app if [site] is null, from the newest entry to the oldest. With [printed], it has a program. */
 @Composable
-internal fun LogView(app: HostApp, settings: HostSettings, site: String?, scroll: ScrollState) {
+internal fun LogView(app: HostApp, settings: HostSettings, site: String?, scroll: ScrollState, printed: Boolean = false) {
     if (site != null && settings.siteLogDays == 0) {
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -74,7 +78,7 @@ internal fun LogView(app: HostApp, settings: HostSettings, site: String?, scroll
     var page by remember(site, filter, cleared) { mutableStateOf<LogPage?>(null) }
 
     suspend fun read(before: Long? = null, after: Long = 0) = withContext(Dispatchers.IO) {
-        app.logs.read(site, LogQuery(filter.errors, filter.bots, before, after, PAGE))
+        app.logs.read(site, LogQuery(filter.errors, filter.bots, before, after, PAGE), filter == Filter.PRINTED)
     }
 
     val owner = LocalLifecycleOwner.current
@@ -96,9 +100,9 @@ internal fun LogView(app: HostApp, settings: HostSettings, site: String?, scroll
         }
     }
 
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         for (one in Filter.entries) {
-            if (site == null && one == Filter.PEOPLE) continue
+            if ((site == null && one == Filter.PEOPLE) || (!printed && one == Filter.PRINTED)) continue
             FilterChip(selected = one == filter, onClick = { filter = one }, label = { Text(one.title) })
         }
     }
@@ -133,9 +137,9 @@ internal fun LogView(app: HostApp, settings: HostSettings, site: String?, scroll
     }
     Muted(
         "Kept for ${days(if (site == null) settings.appLogDays else settings.siteLogDays)}, up to 2 MB." +
-            if (site == null) "" else " It doesn't say who visited.",
+            if (site == null) "" else if (filter == Filter.PRINTED) " What is in it is up to the web app." else " It doesn't say who visited.",
     )
-    SaveAndDelete(app, settings, site) { cleared++ }
+    SaveAndDelete(app, settings, site, filter == Filter.PRINTED) { cleared++ }
 }
 
 @Composable
@@ -149,14 +153,14 @@ private fun Entry(entry: LogEntry) {
 }
 
 @Composable
-private fun SaveAndDelete(app: HostApp, settings: HostSettings, site: String?, deleted: () -> Unit) {
+private fun SaveAndDelete(app: HostApp, settings: HostSettings, site: String?, printed: Boolean, deleted: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var problem by remember { mutableStateOf<String?>(null) }
     var asking by rememberSaveable { mutableStateOf(false) }
     val save = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/plain")) { file ->
         if (file != null) scope.launch {
-            problem = runCatching { withContext(Dispatchers.IO) { write(context, file, app, site) } }.exceptionOrNull()
+            problem = runCatching { withContext(Dispatchers.IO) { write(context, file, app, site, printed) } }.exceptionOrNull()
                 ?.let { "Couldn't save the file: ${it.message ?: it.javaClass.simpleName}" }
         }
     }
@@ -164,7 +168,7 @@ private fun SaveAndDelete(app: HostApp, settings: HostSettings, site: String?, d
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         val name = site?.let { settings.site(it)?.name?.replace(' ', '-') } ?: "app"
         // runCatching: a phone without a file picker would otherwise crash the app.
-        OutlinedButton(onClick = { runCatching { save.launch("log-$name-${LocalDate.now()}.txt") } }) { Text("Save to a file") }
+        OutlinedButton(onClick = { runCatching { save.launch("${if (printed) "output" else "log"}-$name-${LocalDate.now()}.txt") } }) { Text("Save to a file") }
         TextButton(onClick = { asking = true }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
     }
     if (!asking) return
@@ -177,7 +181,7 @@ private fun SaveAndDelete(app: HostApp, settings: HostSettings, site: String?, d
                 onClick = {
                     asking = false
                     scope.launch {
-                        withContext(Dispatchers.IO) { app.logs.clear(site) }
+                        withContext(Dispatchers.IO) { app.logs.clear(site, printed) }
                         deleted()
                     }
                 },
@@ -188,12 +192,12 @@ private fun SaveAndDelete(app: HostApp, settings: HostSettings, site: String?, d
 }
 
 /** All of it, from the newest to the oldest. */
-private fun write(context: Context, file: Uri, app: HostApp, site: String?) {
+private fun write(context: Context, file: Uri, app: HostApp, site: String?, printed: Boolean) {
     val output = context.contentResolver.openOutputStream(file, "wt") ?: throw IOException("Android gave no access to it.")
     output.bufferedWriter().use { writer ->
         var before: Long? = null
         while (true) {
-            val page = app.logs.read(site, LogQuery(before = before, limit = 1000))
+            val page = app.logs.read(site, LogQuery(before = before, limit = 1000), printed)
             page.entries.forEach { writer.appendLine(line(it, ZoneId.systemDefault())) }
             if (!page.more) return
             before = page.entries.last().n

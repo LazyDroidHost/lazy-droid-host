@@ -30,6 +30,8 @@ data class SiteSettings(
     val temporary: Boolean = false,
     /** What was typed as the repository, but not installed yet. */
     val typedRepo: String = "",
+    /** Which Runner a web app is in, from 1. It has the web app's data, so it stays the same. 0 until there is one. */
+    val runner: Int = 0,
 ) {
     val name get() = repo?.name ?: "New website"
 
@@ -87,6 +89,9 @@ data class HostSettings(
         sites.firstOrNull { it.id != site && it.port == port }?.let { return "${it.name} uses this port." }
         return if (site != ADMIN && admin.enabled && admin.port == port) "The admin page uses this port." else null
     }
+
+    /** The names of the web apps in the Runner with this [number]. */
+    fun inRunner(number: Int): List<String> = sites.filter { it.runner == number }.map { it.name }
 
     /** Why [backup] can't be restored here, or null if it can. The admin page stays as it is, so its port has to be free. */
     fun restoreProblem(backup: HostSettings): String? = backup.copy(admin = admin).run {

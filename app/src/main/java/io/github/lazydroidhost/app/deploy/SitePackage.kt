@@ -7,13 +7,13 @@ import java.nio.ByteOrder
 import java.util.zip.ZipException
 import java.util.zip.ZipFile
 
-/** Unpacks a `site.zip` by the rules in docs/SITE-PACKAGE.md. */
+/** Unpacks a `site.zip` or `ldh-app.zip` by the rules in docs/SITE-PACKAGE.md. */
 class SitePackage(
     private val maxFiles: Int = 20_000,
     private val maxBytes: Long = 1024L * 1024 * 1024,
 ) {
-    /** Unpacks [zip] into the empty folder [target]. Throws [RefusedException] if it breaks a rule. */
-    fun unpack(zip: File, target: File) {
+    /** Unpacks [zip] into the empty folder [target]. Throws [RefusedException] if it breaks a rule, or has no file [first] at the top. */
+    fun unpack(zip: File, target: File, first: String = "index.html") {
         try {
             refuseLinksAndEncryption(zip)
             ZipFile(zip).use { unpack(it, target) }
@@ -23,11 +23,11 @@ class SitePackage(
         } catch (_: IllegalArgumentException) {
             throw RefusedException("It has a file name that isn't UTF-8.")
         }
-        if (!File(target, "index.html").isFile) {
-            val folder = target.listFiles()?.singleOrNull()?.takeIf { File(it, "index.html").isFile }
+        if (!File(target, first).isFile) {
+            val folder = target.listFiles()?.singleOrNull()?.takeIf { File(it, first).isFile }
             throw RefusedException(
-                if (folder == null) "There is no index.html at the top of the zip."
-                else "index.html is inside the folder \"${folder.name}\". Zip the folder's contents instead.",
+                if (folder == null) "There is no $first at the top of the zip."
+                else "$first is inside the folder \"${folder.name}\". Zip the folder's contents instead.",
             )
         }
     }

@@ -6,12 +6,12 @@ import org.junit.Test
 
 class RepoTest {
     @Test fun `reads names and addresses`() {
-        val repo = Repo("LazyDroidHost", "lazy-droid-hosting-demo")
+        val repo = Repo("LazyDroidHost", "demo-static-generic")
         listOf(
-            "LazyDroidHost/lazy-droid-hosting-demo", " LazyDroidHost/lazy-droid-hosting-demo/ ",
-            "https://github.com/LazyDroidHost/lazy-droid-hosting-demo", "github.com/LazyDroidHost/lazy-droid-hosting-demo",
-            "https://github.com/LazyDroidHost/lazy-droid-hosting-demo.git", "git@github.com:LazyDroidHost/lazy-droid-hosting-demo.git",
-            "https://www.github.com/LazyDroidHost/lazy-droid-hosting-demo/releases/tag/v0.1.0?x=1#y",
+            "LazyDroidHost/demo-static-generic", " LazyDroidHost/demo-static-generic/ ",
+            "https://github.com/LazyDroidHost/demo-static-generic", "github.com/LazyDroidHost/demo-static-generic",
+            "https://github.com/LazyDroidHost/demo-static-generic.git", "git@github.com:LazyDroidHost/demo-static-generic.git",
+            "https://www.github.com/LazyDroidHost/demo-static-generic/releases/tag/v0.1.0?x=1#y",
         ).forEach { assertEquals(it, repo, Repo.parse(it)) }
     }
 

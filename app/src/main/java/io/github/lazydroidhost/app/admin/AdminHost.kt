@@ -14,6 +14,7 @@ import io.github.lazydroidhost.app.deploy.DeployStatus
 import io.github.lazydroidhost.app.deploy.Repo
 import io.github.lazydroidhost.app.logs.LogPage
 import io.github.lazydroidhost.app.logs.LogQuery
+import io.github.lazydroidhost.app.program.ProgramState
 import io.github.lazydroidhost.app.service.HostService
 import io.github.lazydroidhost.app.service.HostState
 import io.github.lazydroidhost.app.service.ServerState
@@ -56,16 +57,20 @@ interface AdminHost {
     fun stats(id: String?, range: StatsRange): StatsJson
     fun clearStats(id: String?)
 
-    /** The log of one website, or that of the app if [id] is null. */
-    fun log(id: String?, query: LogQuery): LogPage
-    fun clearLog(id: String?)
+    /** The log of one website, or that of the app if [id] is null. With [output], what the web app has printed. */
+    fun log(id: String?, query: LogQuery, output: Boolean = false): LogPage
+    fun clearLog(id: String?, output: Boolean = false)
+
+    /** The version of each Runner on the phone, by its number. */
+    val runners: Map<Int, Long>
+    fun chooseRunner(id: String, number: Int)
 
     fun restore(backup: HostSettings)
     fun checkApp()
     fun installApp()
 }
 
-class SiteStatus(val deploy: DeployStatus, val server: ServerState?, val temporary: TunnelState)
+class SiteStatus(val deploy: DeployStatus, val server: ServerState?, val temporary: TunnelState, val program: ProgramState = ProgramState.Off)
 
 class AppAdminHost(private val app: HostApp) : AdminHost {
     override val version get() = BuildConfig.VERSION_NAME
@@ -99,7 +104,7 @@ class AppAdminHost(private val app: HostApp) : AdminHost {
     override fun localAddresses() = localAddresses(app)
 
     override fun site(id: String) = app.sites[id]?.let {
-        SiteStatus(it.deployer.status.value, (HostService.state.value as? HostState.Running)?.servers?.get(id), it.tunnel.state.value)
+        SiteStatus(it.deployer.status.value, (HostService.state.value as? HostState.Running)?.servers?.get(id), it.tunnel.state.value, it.program.state.value)
     }
 
     override fun addSite() = remote { app.sites.add() }
@@ -118,8 +123,11 @@ class AppAdminHost(private val app: HostApp) : AdminHost {
     override fun versionSizes(id: String) = app.sites[id]?.let { app.meters.versions(it.store) }.orEmpty()
     override fun stats(id: String?, range: StatsRange) = app.statistics.report(id, range)
     override fun clearStats(id: String?) = app.statistics.clear(id)
-    override fun log(id: String?, query: LogQuery) = app.logs.read(id, query)
-    override fun clearLog(id: String?) = remote { app.logs.clear(id) }
+    override fun log(id: String?, query: LogQuery, output: Boolean) = app.logs.read(id, query, output)
+    override fun clearLog(id: String?, output: Boolean) = remote { app.logs.clear(id, output) }
+
+    override val runners get() = app.runners.installed.value
+    override fun chooseRunner(id: String, number: Int) = remote { app.sites.chooseRunner(id, number) }
 
     override fun restore(backup: HostSettings) = remote { app.sites.restore(backup) }
     override fun checkApp() { app.updater.check(install = false) }

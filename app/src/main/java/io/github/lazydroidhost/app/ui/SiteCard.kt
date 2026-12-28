@@ -132,7 +132,7 @@ private fun RepoField(initial: String, onType: (String) -> Unit, onCancel: (() -
         focus.clearFocus()
         onSave(repo)
     }
-    Muted("A public GitHub repository whose releases have a site.zip.")
+    Muted("A public GitHub repository whose releases have a site.zip, or for web apps with a program, an ldh-app.zip.")
     OutlinedTextField(
         value = text,
         onValueChange = {

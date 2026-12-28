@@ -38,7 +38,7 @@ A website comes from a **repository** on GitHub, which is the place where its fi
 `owner/repo`. Start with the demo:
 
 1. On the card **New website**, tap **Set up**.
-2. Under **Repository**, enter `LazyDroidHost/lazy-droid-hosting-demo` and tap **Install**.
+2. Under **Repository**, enter `LazyDroidHost/demo-static-generic` and tap **Install**.
 3. The app goes to **Overview**. After a few seconds, the version shows up under **On this phone**, marked **Live**.
 
 Go back to **Websites** and tap **Open**. The phone now shows the website that it serves itself.
@@ -60,9 +60,9 @@ The phone doesn't build websites. It installs finished ones from GitHub **releas
 Your repository has to be public, and each release needs a file named `site.zip` with the website in it.
 
 - **Starting from zero?** With a GitHub account, open the
-  [demo](https://github.com/LazyDroidHost/lazy-droid-hosting-demo) and select **Fork** to get your own copy. On its
+  [demo](https://github.com/LazyDroidHost/demo-static-generic) and select **Fork** to get your own copy. On its
   **Actions** tab, allow the workflows, which are the steps that build the website. Its
-  [README](https://github.com/LazyDroidHost/lazy-droid-hosting-demo#readme) says how to publish a release and what to
+  [README](https://github.com/LazyDroidHost/demo-static-generic#readme) says how to publish a release and what to
   change for your own pages.
 - **You have a website already?** The [site package format](SITE-PACKAGE.md) says what goes into the zip.
 

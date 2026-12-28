@@ -191,7 +191,7 @@ function usageCard(usage) {
       [el('strong', {}, 'All together'), percent(usage.cpuPercent), size(usage.memoryBytes), size(usage.diskBytes)],
       ['Free on the phone', '', `${size(usage.phoneFreeMemoryBytes)} of ${size(usage.phoneMemoryBytes)}`, `${size(usage.phoneFreeDiskBytes)} of ${size(usage.phoneDiskBytes)}`],
     ]),
-    el('p', { class: 'small muted' }, `The processor counts for all ${usage.cores} cores together. One program serves all websites. Its memory, and the work that can't be told apart, is under "Shared by all". A website only has memory of its own for its temporary address.`));
+    el('p', { class: 'small muted' }, `The processor counts for all ${usage.cores} cores together. One program serves all websites. Its memory, and the work that can't be told apart, is under "Shared by all". A website only has memory of its own for its temporary address, or if it has a program.`));
 }
 
 function siteUsageCard(usage) {
@@ -200,7 +200,7 @@ function siteUsageCard(usage) {
   return el('div', { class: 'card' }, el('h2', {}, 'What it needs'), table(['', ''], [
     ['Processor, right now', percent(part.cpuPercent || 0)],
     ['Processor, in the time above', millis(stats.total.cpuMs)],
-    ...(part.memoryBytes == null ? [] : [['Memory, for its temporary address', size(part.memoryBytes)]]),
+    ...(part.memoryBytes == null ? [] : [['Memory, for its temporary address and program', size(part.memoryBytes)]]),
     ['Storage, all versions', size(part.diskBytes || 0)],
   ]));
 }

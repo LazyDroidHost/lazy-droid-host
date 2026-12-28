@@ -272,6 +272,7 @@ function siteCard(site) {
     el('p', { class: 'muted' }, `${site.live || 'Welcome page'}, port ${site.port}`),
     site.addresses.map((address) => el('p', {}, link(address.url))),
     site.problems.map((text) => el('p', { class: 'bad' }, text)),
+    programLine(site),
     status.settings.statistics && site.last24h && site.repo && el('p', { class: 'small' },
       `Last 24 hours: ${many(site.last24h.visitors, 'visitor')}, ${many(site.last24h.requests, 'request')}, ${size(site.last24h.bytes)}`),
     site.available && el('p', {}, `${site.available} is ready to install.`),
@@ -280,10 +281,38 @@ function siteCard(site) {
     el('div', { class: 'row' },
       site.available && !busyText && button('Install', () => send('POST', `sites/${site.id}/install`), 'primary'),
       site.repo && !busyText && button('Check now', () => send('POST', `sites/${site.id}/${site.updates === 'automatic' ? 'install' : 'check'}`)),
+      site.program?.state === 'needs-runner' && button('Choose a Runner', () => chooseRunner(site.id)),
       button('Statistics', () => { location.hash = `statistics/${site.id}/24h`; }),
       button('Log', () => { location.hash = `logs/${site.id}`; }),
       button('Settings', () => editSite(site.id))),
   );
+}
+
+/** How the program of a web app is doing. Problems are listed above it. */
+function programLine(site) {
+  const { program } = site;
+  const texts = { starting: 'Its program is starting', running: 'Its program is running', resting: 'Its program is resting' };
+  if (!program || !texts[program.state]) return null;
+  return el('p', { class: 'small' }, `${texts[program.state]}, in Runner ${program.runner}.`);
+}
+
+/** The phone always asks before it installs something, so here one can only share a Runner that is already there. */
+function chooseRunner(id) {
+  const site = status.sites.find((one) => one.id === id);
+  if (!site?.program) return;
+  const names = Object.fromEntries(status.sites.map((one) => [one.id, one.name]));
+  const taken = status.runners.filter((runner) => runner.sites.length);
+  const { runner } = site.program;
+  const share = (number) => { close(); send('PATCH', 'sites/' + id, { runner: number }, 'Saved.'); };
+  open(el('h2', {}, `A Runner for ${site.name}`),
+    el('p', {}, 'A Runner is a small app on the phone that keeps web apps away from the rest of the phone, and from each other.'),
+    el('p', {}, runner ? `Best is one of its own: open LazyDroidHost on the phone, then this web app, and tap Install Runner ${runner}.` : 'All of them are taken.'),
+    site.program.canChooseRunner && taken.length > 0 && [
+      el('h3', {}, 'Or share one'),
+      el('p', { class: 'muted' }, "Web apps in the same Runner can read and change each other's data. Only do that with web apps you trust. You can't change it later."),
+      el('div', { class: 'row' }, taken.map((one) => el('button', { onclick: () => share(one.number) }, `Runner ${one.number}, with ${one.sites.map((of) => names[of]).join(', ')}`))),
+    ],
+    el('div', { class: 'row' }, el('button', { class: 'quiet', onclick: close }, 'Close')));
 }
 
 function check(text, checked, detail, onchange) {
@@ -364,7 +393,7 @@ function backupCard() {
 
 function problem(entry) {
   const site = entry.site && (status.sites.find((one) => one.id === entry.site)?.name || 'Website');
-  const what = { server: 'Web server', tunnel: site ? 'Temporary address' : 'Your own domain', updates: 'New releases' }[entry.source] || entry.source;
+  const what = { server: 'Web server', tunnel: site ? 'Temporary address' : 'Your own domain', updates: 'New releases', program: 'Program' }[entry.source] || entry.source;
   return el('li', {}, entry.message, el('div', { class: 'small muted' },
     `${what}${site ? ` of ${site}` : ''}, ${ago(entry.since)}. `, entry.until ? 'Solved.' : 'Not solved yet.'));
 }
@@ -397,7 +426,7 @@ $('add').addEventListener('click', () => {
   form('Add a website', [
     el('label', { for: 'repo' }, 'Repository'),
     el('input', { id: 'repo', placeholder: 'owner/repo', autocapitalize: 'none', autocomplete: 'off', spellcheck: 'false', required: true }),
-    el('p', { class: 'small muted' }, 'A public GitHub repository whose releases have a site.zip.'),
+    el('p', { class: 'small muted' }, 'A public GitHub repository whose releases have a site.zip, or for web apps with a program, an ldh-app.zip.'),
   ], 'Install', () => send('POST', 'sites', { repo: $('repo').value }));
 });
 
@@ -480,8 +509,9 @@ function editSite(id) {
   async function save() {
     const typed = {
       repo: $('site-repo').value.trim(), port: Number($('site-port').value), updates: $('site-updates').value,
-      temporaryAddress: $('site-temporaryAddress').checked, localNetwork: $('site-localNetwork').checked, singlePageApp: $('site-singlePageApp').checked,
+      temporaryAddress: $('site-temporaryAddress').checked, localNetwork: $('site-localNetwork').checked,
     };
+    if (!site.program) typed.singlePageApp = $('site-singlePageApp').checked;
     const changes = Object.fromEntries(Object.entries(typed).filter(([name, value]) => value !== (site[name] ?? '')));
     return !Object.keys(changes).length || send('PATCH', 'sites/' + id, changes, 'Saved.');
   }
@@ -493,7 +523,8 @@ function editSite(id) {
     select('site-updates', site.updates, MODES),
     box('temporaryAddress', 'Temporary address', 'Anyone with the address can open the website. It changes with every start.'),
     box('localNetwork', 'Local network', 'Devices on the same network can open the website.'),
-    box('singlePageApp', 'Single-page app', 'Unknown addresses show the start page.'),
+    // A program decides by itself what it answers.
+    !site.program && box('singlePageApp', 'Single-page app', 'Unknown addresses show the start page.'),
     el('label', { for: 'site-port' }, 'Port'),
     el('input', { id: 'site-port', type: 'number', min: 1024, max: 65535, value: site.port, required: true }),
     el('p', { class: 'small muted' }, 'If your domain leads to this website, change the port in Cloudflare too.'),
@@ -501,7 +532,7 @@ function editSite(id) {
 
   const activate = (version) => ask(`Go live with ${version.tag}?`, 'Visitors see it at once. The next new release is installed as usual.', 'Go live',
     () => send('POST', `sites/${id}/versions/${encodeURIComponent(version.id)}/activate`, undefined, `${version.tag} is live.`));
-  const remove = () => ask(`Remove ${site.name}?`, 'It goes offline, and its versions are deleted from the phone. The repository on GitHub stays as it is.', 'Remove',
+  const remove = () => ask(`Remove ${site.name}?`, `It goes offline, and its versions are deleted from the phone${site.program ? ', with all the data it has stored' : ''}. The repository on GitHub stays as it is.`, 'Remove',
     () => send('DELETE', 'sites/' + id, undefined, 'Removed.'), 'danger');
   // The repository is only worth its space when there is more than one.
   const mixed = new Set(site.versions.map((version) => version.repo)).size > 1;

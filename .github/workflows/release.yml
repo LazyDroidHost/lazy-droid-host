@@ -96,6 +96,14 @@ jobs:
           apksigner="$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)"
           "$apksigner" verify --print-certs dist/*.apk | tee certs.txt
           grep -q "certificate SHA-256 digest: $SIGNING_CERT_SHA256" certs.txt
+          # The Runners inside of the app talk only to an app with the same signature.
+          unzip -q dist/*.apk 'assets/runners/*' -d "$RUNNER_TEMP/inside"
+          count=0
+          for runner in "$RUNNER_TEMP"/inside/assets/runners/*.apk; do
+            "$apksigner" verify --print-certs "$runner" | grep "certificate SHA-256 digest: $SIGNING_CERT_SHA256"
+            count=$((count + 1))
+          done
+          test "$count" = "$(sed -n 's/^runners = "\(.*\)"/\1/p' gradle/libs.versions.toml)"
 
       - name: Publish the release
         if: github.ref_type == 'tag'

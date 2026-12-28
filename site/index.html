@@ -91,7 +91,7 @@
         <div class="section-head">
           <p class="eyebrow">First version</p>
           <h2>What v0.1 will do</h2>
-          <p>Static sites, done properly.</p>
+          <p>Your sites and small web apps, looked after by the phone.</p>
         </div>
         <ul class="features">
           <li class="feature"><span class="tile">UPDATE</span><h3>Automatic, or when you say so</h3><p>Install each release right away, ask first, or stay on one version.</p></li>
@@ -103,6 +103,7 @@
           <li class="feature"><span class="tile">MOVE</span><h3>Ready for the next phone</h3><p>Save your websites and settings to a file, and restore them on another phone. The app updates itself, too.</p></li>
           <li class="feature"><span class="tile">ADMIN</span><h3>Manage it from your computer</h3><p>In a browser or on the command line, at home or from anywhere. Off until you switch it on.</p></li>
           <li class="feature"><span class="tile">COUNT</span><h3>See who visits</h3><p>Visitors, pages, errors, and what the phone needs for each site. The numbers stay on the phone, without anyone's address.</p></li>
+          <li class="feature"><span class="tile">APPS</span><h3>Web apps in Go or Rust</h3><p>With a database, signed with your key, and kept apart from everything else on the phone. New, and still a test. <a href="https://github.com/LazyDroidHost/lazy-droid-hosting/blob/main/docs/WEB-APPS.md">How it works</a>.</p></li>
           <li class="feature"><span class="tile">BSD-3</span><h3>Open source</h3><p>No account with us, and no server of ours in between.</p></li>
         </ul>
         <p class="notice">If the phone is off, so is the site. Use it for personal pages, demos, docs and homelab pages, not for a shop.</p>
@@ -120,7 +121,7 @@
 (cd dist &amp;&amp; zip -q -X -r ../site.zip .)
 sha256sum site.zip &gt; SHA256SUMS.txt
 gh release create "$GITHUB_REF_NAME" site.zip SHA256SUMS.txt --generate-notes</code></pre></div>
-        <p class="after">The <a href="https://github.com/LazyDroidHost/lazy-droid-hosting-demo">demo site</a> is a complete example made with Astro. The <a href="https://github.com/LazyDroidHost/lazy-droid-hosting/blob/main/docs/SITE-PACKAGE.md">site package format</a> has all the rules.</p>
+        <p class="after">The <a href="https://github.com/LazyDroidHost/demo-static-generic">demo site</a> is a complete example made with Astro. The <a href="https://github.com/LazyDroidHost/lazy-droid-hosting/blob/main/docs/SITE-PACKAGE.md">site package format</a> has all the rules.</p>
       </div>
     </section>
 
@@ -128,13 +129,12 @@ gh release create "$GITHUB_REF_NAME" site.zip SHA256SUMS.txt --generate-notes</c
       <div class="wrap">
         <div class="section-head">
           <p class="eyebrow">Roadmap</p>
-          <h2>Static first, programs later</h2>
+          <h2>What comes when</h2>
         </div>
         <ul class="versions">
-          <li><span class="v">v0.1</span><div><h3>Static sites</h3><p>Everything above.</p></div></li>
+          <li><span class="v">v0.1</span><div><h3>Websites and web apps</h3><p>Everything above. For web apps, a form for their settings and safer updates are still to come.</p></div></li>
           <li><span class="v">v0.2</span><div><h3>Private sites</h3><p>Private repositories, and a ready-made GitHub Action.</p></div></li>
-          <li><span class="v">v0.3</span><div><h3>Signed releases</h3><p>The phone accepts only releases signed with your key.</p></div></li>
-          <li><span class="v">v0.4</span><div><h3>Server code</h3><p>Go and Rust programs in a separate app, if tests on real phones work out. Node.js and Python may follow.</p></div></li>
+          <li><span class="v">Later</span><div><h3>Node.js and Python</h3><p>If people ask for them.</p></div></li>
         </ul>
         <p class="after"><a href="https://github.com/LazyDroidHost/lazy-droid-hosting/blob/main/docs/ROADMAP.md">Full roadmap</a> · <a href="https://github.com/LazyDroidHost/lazy-droid-hosting/blob/main/docs/DESIGN.md">Design and reasons</a></p>
       </div>
@@ -152,7 +152,7 @@ gh release create "$GITHUB_REF_NAME" site.zip SHA256SUMS.txt --generate-notes</c
       </div>
       <nav class="footer-links" aria-label="Footer">
         <a href="https://github.com/LazyDroidHost/lazy-droid-hosting">Source on GitHub</a>
-        <a href="https://github.com/LazyDroidHost/lazy-droid-hosting-demo">Demo site</a>
+        <a href="https://github.com/LazyDroidHost/demo-static-generic">Demo site</a>
         <a href="https://sms-gateway-android.lazyway.io/">SMS Gateway for Android</a>
         <a href="https://lazyway.io/">lazyway.io</a>
       </nav>

@@ -88,7 +88,7 @@ data class PartJson(
     /** The ID of the website. */
     val site: String? = null,
     val cpuPercent: Double? = null,
-    /** For a website, only that of its temporary address. */
+    /** For a website, only that of its temporary address and its program. */
     val memoryBytes: Long? = null,
     val diskBytes: Long? = null,
 )

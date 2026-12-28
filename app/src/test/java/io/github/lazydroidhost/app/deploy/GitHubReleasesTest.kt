@@ -80,9 +80,9 @@ class GitHubReleasesTest {
 
     @Test fun `finds other files than the website`() {
         api("v1", """{"assets":[{"name":"site.zip","digest":"sha256:${"cd".repeat(32)}"},{"name":"app.apk","size":3,"digest":"sha256:$hash"}]}""")
-        assertEquals(SiteAsset(hash, 3), github.asset(repo, "v1", "app.apk"))
+        assertEquals(SiteAsset(hash, 3, "app.apk"), github.asset(repo, "v1", "app.apk"))
         answers["/me/site/releases/download/v2/SHA256SUMS.txt"] = MockResponse().setBody("${"cd".repeat(32)}  site.zip\n$hash  app.apk\n")
-        assertEquals(SiteAsset(hash, null), github.asset(repo, "v2", "app.apk"))
+        assertEquals(SiteAsset(hash, null, "app.apk"), github.asset(repo, "v2", "app.apk"))
         assertThrows(NotNowException::class.java) { github.asset(repo, "v1", "other.apk") }
         answers["/me/site/releases/download/v1/app.apk"] = MockResponse().setBody("hello")
         val file = File(temp.root, "app.apk")
@@ -110,7 +110,7 @@ class GitHubReleasesTest {
         api("v1", """{"assets":[{"name":"site.zip","state":"starter","digest":"sha256:$hash"}]}""")
         assertThrows(NotNowException::class.java) { github.siteAsset(repo, "v1") }
         assertThrows(NotNowException::class.java) { github.siteAsset(repo, "v2") }
-        assertThrows(NotNowException::class.java) { github.download(repo, "v2", File(temp.root, "x")) { _, _ -> } }
+        assertThrows(NotNowException::class.java) { github.download(repo, "v2", "site.zip", File(temp.root, "x")) { _, _ -> } }
     }
 
     @Test fun `downloads through the redirect and returns the checksum`() {
@@ -118,7 +118,7 @@ class GitHubReleasesTest {
         answers["/storage/abc?sig=1"] = MockResponse().setBody("hello")
         val file = File(temp.root, "site.zip")
         var last: Pair<Long, Long?>? = null
-        val sha = github.download(repo, "release/1", file) { bytes, total -> last = bytes to total }
+        val sha = github.download(repo, "release/1", "site.zip", file) { bytes, total -> last = bytes to total }
         assertEquals("2cf24dba5fb0a30e26e83b2ac5b9e29e1b161e5c1fa7425e73043362938b9824", sha)
         assertEquals("hello", file.readText())
         assertEquals(5L to 5L, last)
@@ -127,9 +127,9 @@ class GitHubReleasesTest {
     @Test fun `a cut-off or huge download fails`() {
         val path = "/me/site/releases/download/v1/site.zip"
         answers[path] = MockResponse().setBody("x".repeat(200_000)).setSocketPolicy(SocketPolicy.DISCONNECT_DURING_RESPONSE_BODY)
-        assertThrows(IOException::class.java) { github.download(repo, "v1", File(temp.root, "x")) { _, _ -> } }
+        assertThrows(IOException::class.java) { github.download(repo, "v1", "site.zip", File(temp.root, "x")) { _, _ -> } }
         answers[path] = MockResponse().setHeader("Content-Length", GitHubReleases.MAX_ZIP + 1)
-        assertThrows(RefusedException::class.java) { github.download(repo, "v1", File(temp.root, "x")) { _, _ -> } }
+        assertThrows(RefusedException::class.java) { github.download(repo, "v1", "site.zip", File(temp.root, "x")) { _, _ -> } }
     }
 
     @Test fun `only talks to GitHub, and only over HTTPS`() {
@@ -140,5 +140,16 @@ class GitHubReleasesTest {
         val strict = GitHubReleases("test", web = server.url("/").toString().trimEnd('/'))
         assertThrows(IOException::class.java) { strict.latestTag(repo) }
         assertEquals(0, server.requestCount)
+    }
+
+    @Test fun `prefers a web app over plain files`() {
+        api("v1", """{"assets":[{"name":"site.zip","digest":"sha256:${"cd".repeat(32)}"},{"name":"ldh-app.zip","size":3,"digest":"sha256:$hash"}]}""")
+        assertEquals(SiteAsset(hash, 3, "ldh-app.zip"), github.siteAsset(repo, "v1"))
+        // Without the API.
+        answers["/me/site/releases/download/v2/SHA256SUMS.txt"] = MockResponse().setBody("$hash  ldh-app.zip\n")
+        assertEquals(SiteAsset(hash, null, "ldh-app.zip"), github.siteAsset(repo, "v2"))
+        assertNull(github.signature(repo, "v1"))
+        answers["/me/site/releases/download/v1/ldh-app.zip.sig"] = MockResponse().setBody("signed")
+        assertEquals("signed", github.signature(repo, "v1"))
     }
 }

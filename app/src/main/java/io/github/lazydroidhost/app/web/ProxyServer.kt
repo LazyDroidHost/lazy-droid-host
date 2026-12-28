@@ -1,0 +1,236 @@
+package io.github.lazydroidhost.app.web
+
+import io.github.lazydroidhost.app.stats.Sender
+import io.ktor.http.ContentType
+import io.ktor.http.Headers
+import io.ktor.http.HttpHeaders
+import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
+import io.ktor.http.cio.Response
+import io.ktor.http.cio.decodeChunked
+import io.ktor.http.cio.parseResponse
+import io.ktor.http.content.OutgoingContent
+import io.ktor.network.selector.SelectorManager
+import io.ktor.network.sockets.aSocket
+import io.ktor.network.sockets.openReadChannel
+import io.ktor.network.sockets.openWriteChannel
+import io.ktor.server.application.Application
+import io.ktor.server.application.ApplicationCall
+import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.request.header
+import io.ktor.server.request.httpMethod
+import io.ktor.server.request.receiveChannel
+import io.ktor.server.request.uri
+import io.ktor.server.response.header
+import io.ktor.server.response.respond
+import io.ktor.server.response.respondText
+import io.ktor.utils.io.ByteChannel
+import io.ktor.utils.io.ByteReadChannel
+import io.ktor.utils.io.ByteWriteChannel
+import io.ktor.utils.io.close
+import io.ktor.utils.io.readAvailable
+import io.ktor.utils.io.writeFully
+import io.ktor.utils.io.writeStringUtf8
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeout
+import java.io.IOException
+import kotlin.coroutines.EmptyCoroutineContext
+
+/** Hands every request on to the program of a web app, which listens on the port [target] on this phone. Null while it doesn't. */
+class ProxyServer(
+    private val watch: Watch? = null,
+    private val target: () -> Int?,
+) : HttpServer(watch?.meter ?: EmptyCoroutineContext) {
+    private var selector: SelectorManager? = null
+
+    override fun Application.module() {
+        if (watch != null) count(watch)
+        intercept(ApplicationCallPipeline.Call) { context.serve() }
+    }
+
+    override fun start(port: Int, host: String) {
+        selector = SelectorManager(Dispatchers.IO)
+        super.start(port, host)
+    }
+
+    override fun stop() {
+        super.stop()
+        selector?.close()
+    }
+
+    private suspend fun ApplicationCall.serve() {
+        val port = target() ?: return notYet()
+        val socket = try {
+            withTimeout(CONNECT_MS) { aSocket(selector!!).tcp().connect("127.0.0.1", port) }
+        } catch (_: IOException) {
+            // It has just ended.
+            return notYet()
+        } catch (_: TimeoutCancellationException) {
+            return notYet()
+        }
+        socket.use {
+            val output = socket.openWriteChannel()
+            val input = socket.openReadChannel()
+            coroutineScope {
+                // An answer can come before the program has read everything, for example that it's too much.
+                val sending = launch {
+                    try {
+                        send(output)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: IOException) {
+                        // Then the answer says why, or there is none.
+                    }
+                }
+                try {
+                    answer(input)
+                } finally {
+                    sending.cancel()
+                }
+            }
+        }
+    }
+
+    // The request
+
+    private suspend fun ApplicationCall.send(output: ByteWriteChannel) {
+        val chunked = request.header(HttpHeaders.TransferEncoding) != null
+        val length = request.header(HttpHeaders.ContentLength)?.toLongOrNull()
+        output.writeStringUtf8(head(chunked))
+        output.flush()
+        if (length == null && !chunked) return
+        val body = receiveChannel()
+        val buffer = ByteArray(BUFFER)
+        while (true) {
+            val read = body.readAvailable(buffer)
+            if (read < 0) break
+            if (read == 0) continue
+            if (chunked) output.writeStringUtf8("${read.toString(16)}\r\n")
+            output.writeFully(buffer, 0, read)
+            if (chunked) output.writeStringUtf8("\r\n")
+            output.flush()
+        }
+        if (chunked) output.writeStringUtf8("0\r\n\r\n")
+        output.flush()
+    }
+
+    private fun ApplicationCall.head(chunked: Boolean) = buildString {
+        val remote = request.local.remoteAddress
+        // Everything from a tunnel comes from this phone. From anybody else, these headers could be made up.
+        val tunnel = Sender.isLoopback(remote)
+        val dropped = connectionHeaders(request.headers)
+        append(request.httpMethod.value).append(' ').append(request.uri).append(" HTTP/1.1\r\n")
+        request.headers.forEach { name, values ->
+            val lower = name.lowercase()
+            if (lower in dropped || (chunked && lower == "content-length") || (!tunnel && (lower.startsWith("cf-") || lower.startsWith("x-forwarded-")))) return@forEach
+            for (value in values) append(name).append(": ").append(value).append("\r\n")
+        }
+        if (!tunnel) {
+            append("X-Forwarded-For: $remote\r\nX-Forwarded-Proto: http\r\n")
+            request.header(HttpHeaders.Host)?.let { append("X-Forwarded-Host: $it\r\n") }
+        }
+        if (chunked) append("Transfer-Encoding: chunked\r\n")
+        append("Connection: close\r\n\r\n")
+    }
+
+    // The answer
+
+    private suspend fun ApplicationCall.answer(input: ByteReadChannel) {
+        val answer = try {
+            // Some programs first say that they're listening.
+            var found = parseResponse(input)
+            while (found != null && found.status in 100..199) found = parseResponse(input)
+            found
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            null
+        } ?: return respondText("The web app didn't answer this request.", status = HttpStatusCode.BadGateway)
+
+        val status = HttpStatusCode(answer.status, answer.statusText.toString())
+        val type = answer.headers[HttpHeaders.ContentType]?.toString()
+        if (request.httpMethod == HttpMethod.Get && status == HttpStatusCode.OK && type?.startsWith("text/html", ignoreCase = true) == true) {
+            attributes.put(PAGE, Unit)
+        }
+        val length = answer.headers[HttpHeaders.ContentLength]?.toString()?.trim()?.toLongOrNull()
+        val bare = request.httpMethod == HttpMethod.Head || answer.status == 204 || answer.status == 304
+        val headers = headersOf(answer)
+        respond(if (bare) Bare(status, length, headers) else Body(status, length, headers, answer, input) { attributes.put(SENT, it) })
+    }
+
+    private fun headersOf(answer: Response) = Headers.build {
+        val all = Headers.build { for (i in 0 until answer.headers.size) append(answer.headers.nameAt(i).toString(), answer.headers.valueAt(i).toString()) }
+        val dropped = connectionHeaders(all)
+        all.forEach { name, values -> if (name.lowercase() !in dropped && !name.equals(HttpHeaders.ContentLength, ignoreCase = true)) appendAll(name, values) }
+    }
+
+    /** An answer without a body, which may still say how long it would be. */
+    private class Bare(override val status: HttpStatusCode, override val contentLength: Long?, override val headers: Headers) : OutgoingContent.NoContent()
+
+    private inner class Body(
+        override val status: HttpStatusCode,
+        override val contentLength: Long?,
+        override val headers: Headers,
+        private val answer: Response,
+        private val input: ByteReadChannel,
+        private val sent: (Long) -> Unit,
+    ) : OutgoingContent.WriteChannelContent() {
+        override suspend fun writeTo(channel: ByteWriteChannel) {
+            val chunked = answer.headers[HttpHeaders.TransferEncoding]?.toString()?.contains("chunked", ignoreCase = true) == true
+            if (!chunked) return copy(input, channel, contentLength ?: Long.MAX_VALUE, sent)
+            coroutineScope {
+                val plain = ByteChannel()
+                launch { try { decodeChunked(input, plain); plain.flushAndClose() } catch (e: Throwable) { plain.close(e) } }
+                copy(plain, channel, Long.MAX_VALUE, sent)
+            }
+        }
+    }
+
+    /** Hands on what is there at once: some answers are a stream of news. */
+    private suspend fun copy(from: ByteReadChannel, to: ByteWriteChannel, length: Long, sent: (Long) -> Unit) {
+        val buffer = ByteArray(BUFFER)
+        var left = length
+        try {
+            while (left > 0) {
+                val read = from.readAvailable(buffer, 0, minOf(left, BUFFER.toLong()).toInt())
+                if (read < 0) break
+                to.writeFully(buffer, 0, read)
+                to.flush()
+                left -= read
+            }
+        } finally {
+            sent(length - left)
+        }
+    }
+
+    /** What the visitor sees while the program starts. */
+    private suspend fun ApplicationCall.notYet() {
+        response.header(HttpHeaders.RetryAfter, "5")
+        response.header(HttpHeaders.CacheControl, "no-store")
+        val page = request.header(HttpHeaders.Accept)?.contains("text/html") == true
+        if (page) respondText(STARTING, ContentType.Text.Html, HttpStatusCode.ServiceUnavailable)
+        else respondText("The web app isn't running right now.", status = HttpStatusCode.ServiceUnavailable)
+    }
+
+    private companion object {
+        const val CONNECT_MS = 5_000L
+        const val BUFFER = 16 * 1024
+
+        /** They're only about one connection, and there are two of them here. */
+        val CONNECTION = setOf("connection", "keep-alive", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade", "expect")
+
+        fun connectionHeaders(headers: Headers): Set<String> =
+            CONNECTION + headers.getAll(HttpHeaders.Connection).orEmpty().flatMap { it.split(',') }.map { it.trim().lowercase() }
+
+        val STARTING = """
+            <!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+            <meta http-equiv="refresh" content="5"><title>One moment</title>
+            <style>body{font:18px/1.5 system-ui,sans-serif;display:grid;place-items:center;min-height:100vh;margin:0;padding:16px;box-sizing:border-box;text-align:center;color-scheme:light dark}</style>
+            <main><h1>One moment</h1><p>This web app is starting or being updated. The page tries again by itself.</p></main></html>
+        """.trimIndent()
+    }
+}

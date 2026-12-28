@@ -183,4 +183,21 @@ class LogsTest {
             listOf(0L, 119_000, 120_000, 7_199_000, 7_200_000, 172_799_000, 172_800_000).map(::lasted),
         )
     }
+
+    @Test fun `what a program prints has a log of its own`() {
+        logs.printed("main", "listening\u001B[31m")
+        repeat(700) { logs.printed("main", "line $it") }
+        assertEquals(emptyList<String>(), texts("main") + texts())
+        time += 60_000
+        val lines = logs.read("main", LogQuery(limit = 1000), output = true).entries.reversed()
+        assertEquals("output" to "listening[31m", lines.first().run { kind to text })
+        assertEquals("101 more lines in this minute, which aren't listed.", lines.last().text)
+        logs.clear("main", output = true)
+        assertEquals(0, logs.read("main", LogQuery(), output = true).entries.size)
+        assertEquals("What blog has printed was deleted.", texts().last())
+        logs.printed("main", "again")
+        logs.flush()
+        logs.forget("main")
+        assertFalse(File(temp.root, "output-main").exists())
+    }
 }

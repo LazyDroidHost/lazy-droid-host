@@ -42,7 +42,7 @@ jobs:
       # The release variant is built too (with the debug key), so that a tagged release is never the
       # first time it is built.
       - name: Build, test and lint
-        run: ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
+        run: ./gradlew --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug :runner:lintRunner1Debug :app:assembleRelease
       - uses: actions/upload-artifact@v7
         with:
           name: lazydroidhost-debug-apk

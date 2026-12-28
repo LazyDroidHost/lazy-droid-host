@@ -28,6 +28,7 @@ curl -H "Authorization: Bearer ldh-7k3m-..." http://192.168.1.50:8089/api/v1/sta
 | `GET sites/<id>/stats?range=7d` | The same for one website |
 | `DELETE stats`, `DELETE sites/<id>/stats` | Deletes these numbers |
 | `GET log`, `GET sites/<id>/log` | What happened to the app, or to a website with each of its requests |
+| `GET sites/<id>/output`, `DELETE sites/<id>/output` | What the program of a [web app](WEB-APPS.md) has printed. The same form as a log |
 | `DELETE log`, `DELETE sites/<id>/log` | Deletes that log |
 | `POST app/check`, `POST app/install` | Looks for a new version of the app, and installs it |
 | `GET backup`, `PUT backup` | The websites and settings as a file. `PUT` replaces all websites |
@@ -56,15 +57,29 @@ curl -H "Authorization: Bearer ldh-7k3m-..." http://192.168.1.50:8089/api/v1/sta
   "checkedAt": 1798434665612,
   "problems": [],
   "last24h": { "requests": 208, "visitors": 48, "views": 105, "bytes": 4784000 },
-  "diskBytes": 812345
+  "diskBytes": 812345,
+  "program": null
 }
 ```
 
 - `PATCH` takes `repo`, `port`, `updates` (`automatic`, `ask` or `off`), `singlePageApp`, `localNetwork`,
-  `temporaryAddress` and `position`. A request with a mistake changes nothing.
+  `temporaryAddress`, `position` and `runner`. A request with a mistake changes nothing.
 - `position` is the website's place in the list, from 1. The ones between its old and its new place move by one.
 - `kind` is `domain`, `temporary` or `local`.
 - `activity` is `idle`, `checking`, `downloading` or `unpacking`.
+
+**For a [web app with a program](WEB-APPS.md)**, `program` says how that is doing:
+
+```json
+{ "state": "running", "runner": 1, "canChooseRunner": false, "signer": "d09c808561bd6c86..." }
+```
+
+- `state` is `off`, `needs-runner`, `starting`, `running` or `resting`. The last one means that it ended, and starts again after
+  a while. `problems` says why.
+- With `needs-runner`, somebody has to install the Runner with the number `runner` on the phone. If that is null, all of them are
+  taken. While `canChooseRunner` is true, `PATCH` with `{"runner": 2}` lets the web app share one that is already there.
+- `signer` is the fingerprint of the key that the version is signed with.
+- `runners` in `status` lists the Runners on the phone, as `{"number": 1, "version": 1, "sites": ["main"]}`.
 
 ## Statistics
 
@@ -127,7 +142,7 @@ What is in them is in [Logs](LOGS.md).
 ```
 
 - The newest entry comes first. `n` counts up in each log, so it also says which entry is newer.
-- `kind` is `request`, `website`, `app`, `server`, `tunnel`, `network`, `update`, `settings` or `admin`. There can be more later.
+- `kind` is `request`, `output`, `website`, `app`, `server`, `tunnel`, `network`, `update`, `settings` or `admin`. There can be more later.
 - `status` is 0 if the visitor left before there was an answer.
 
 | Option | What you get |
@@ -151,3 +166,4 @@ While the app updates itself, nobody answers for a few seconds.
   cut off whoever sent it.
 - `app/install`, if somebody has to be at the phone for it, or if there is no newer version.
 - `check` and `install` for a website without a repository.
+- `runner` for a web app that already has another one, because its data is in there.

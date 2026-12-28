@@ -63,7 +63,7 @@ object Backup {
         }
         val sites = content.sites
         val valid = sites.all { site ->
-            ID.matches(site.id) && site.port in HostSettings.PORTS && (site.repo == null || Repo.parse("${site.repo}") == site.repo)
+            ID.matches(site.id) && site.port in HostSettings.PORTS && site.runner in 0..99 && (site.repo == null || Repo.parse("${site.repo}") == site.repo)
         }
         if (!valid || sites.distinctBy { it.id }.size < sites.size || sites.distinctBy { it.port }.size < sites.size) {
             throw BackupException("This backup is damaged.")

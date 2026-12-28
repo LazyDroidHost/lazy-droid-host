@@ -1,5 +1,9 @@
 package io.github.lazydroidhost.app.deploy
 
+import io.github.lazydroidhost.app.program.PROGRAM
+import io.github.lazydroidhost.app.program.ProgramPackage
+import io.github.lazydroidhost.app.program.newKey
+import io.github.lazydroidhost.app.program.sign
 import io.github.lazydroidhost.app.site.SiteStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -14,6 +18,7 @@ import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
 import java.io.IOException
+import java.security.KeyPair
 import java.security.MessageDigest
 
 class DeployerTest {
@@ -30,10 +35,10 @@ class DeployerTest {
     }
 
     private fun newDeployer() =
-        Deployer(store, github, temp.newFolder(), CoroutineScope(Dispatchers.Default), now = { clock++ })
+        Deployer(store, github, temp.newFolder(), CoroutineScope(Dispatchers.Default), programPackage = ProgramPackage(listOf("armeabi-v7a")), now = { clock++ })
 
-    private fun check(install: Boolean = true, retry: Boolean = false, from: Repo = repo) =
-        runBlocking { deployer.check(from, install, retry).join() }
+    private fun check(install: Boolean = true, retry: Boolean = false, from: Repo = repo, trust: Boolean = false) =
+        runBlocking { deployer.check(from, install, retry, trust).join() }
 
     private val live get() = store.current()?.tag
     private val record get() = deployer.status.value.record
@@ -58,10 +63,22 @@ class DeployerTest {
             return zips.keys.lastOrNull()
         }
 
-        override fun siteAsset(repo: Repo, tag: String) =
-            SiteAsset(if (tag in wrongChecksum) "0".repeat(64) else sha(tag), zips.getValue(tag).length())
+        /** Who signs a web app. Those without anybody in here are websites. */
+        val signers = mutableMapOf<String, KeyPair?>()
 
-        override fun download(repo: Repo, tag: String, target: File, onProgress: (Long, Long?) -> Unit): String {
+        fun publishProgram(tag: String, signer: KeyPair?, vararg files: Pair<String, String> = arrayOf("ldh.json" to """{"program":"server"}""", "server" to PROGRAM)) {
+            publish(tag, *files)
+            signers[tag] = signer
+        }
+
+        override fun signature(repo: Repo, tag: String) = signers[tag]?.let { sign(it, repo, tag, sha(tag)) }
+
+        override fun siteAsset(repo: Repo, tag: String) = SiteAsset(
+            if (tag in wrongChecksum) "0".repeat(64) else sha(tag), zips.getValue(tag).length(),
+            if (tag in signers) SiteAsset.PROGRAM_ZIP else SiteAsset.SITE_ZIP,
+        )
+
+        override fun download(repo: Repo, tag: String, name: String, target: File, onProgress: (Long, Long?) -> Unit): String {
             downloads++
             zips.getValue(tag).copyTo(target, overwrite = true)
             return sha(tag)
@@ -200,5 +217,95 @@ class DeployerTest {
         check()
         assertTrue(!store.home.exists())
         assertNull(deployer.status.value.live)
+    }
+
+    // Web apps with a program
+
+    private val mine = newKey()
+    private val stranger = newKey()
+
+    @Test fun `installs a signed web app and remembers who signed it`() {
+        github.publishProgram("v1", mine)
+        check()
+        assertEquals("v1", live)
+        assertTrue(store.current()!!.isProgram)
+        assertEquals(store.current()!!.signer, record.signer)
+        github.publishProgram("v2", mine)
+        check()
+        assertEquals("v2", live)
+        assertNull(record.problem)
+    }
+
+    @Test fun `waits for the signature`() {
+        github.publishProgram("v1", null)
+        check()
+        assertNull(live)
+        assertEquals(0, github.downloads)
+        assertEquals("v1 has no signature yet.", record.problem)
+        github.signers["v1"] = mine
+        check()
+        assertEquals("v1", live)
+    }
+
+    @Test fun `refuses another key until somebody enters the repository again`() {
+        github.publishProgram("v1", mine)
+        check()
+        github.publishProgram("v2", stranger)
+        check()
+        assertEquals("v1", live)
+        assertTrue(record.problem!!, "another key" in record.problem!!)
+        // Neither "Install" nor "Check now" is enough.
+        check(retry = true)
+        assertEquals("v1", live)
+        assertEquals(0, github.downloads - 1)
+        check(retry = true, trust = true)
+        assertEquals("v2", live)
+        github.publishProgram("v3", mine)
+        check()
+        assertEquals("v2", live)
+    }
+
+    @Test fun `a web app never turns into an unsigned website by itself, and the other way around`() {
+        github.publishProgram("v1", mine)
+        check()
+        github.publish("v2")
+        check()
+        assertEquals("v1", live)
+        assertTrue(record.problem!!, "this one isn't" in record.problem!!)
+
+        val other = Repo("me", "other")
+        github.publish("v3")
+        check(from = other)
+        assertEquals("v3", live)
+        github.publishProgram("v4", mine)
+        check(from = other)
+        assertEquals("v3", live)
+        assertTrue(record.problem!!, "has one" in record.problem!!)
+    }
+
+    @Test fun `still knows the key if its record is lost`() {
+        github.publishProgram("v1", mine)
+        check()
+        File(store.home, "deploy.record").delete()
+        github.publishProgram("v2", stranger)
+        check()
+        assertEquals("v1", live)
+    }
+
+    @Test fun `tries the same file again with a corrected signature`() {
+        github.publishProgram("v1", mine)
+        check()
+        github.publishProgram("v2", stranger)
+        check()
+        github.signers["v2"] = mine
+        check()
+        assertEquals("v2", live)
+    }
+
+    @Test fun `refuses a web app that this phone can't run`() {
+        github.publishProgram("v1", mine, "ldh.json" to """{"program":"server"}""", "server" to "#!/bin/sh")
+        check()
+        assertNull(live)
+        assertTrue(record.problem!!, "isn't built for Android" in record.problem!!)
     }
 }
