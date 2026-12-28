@@ -16,9 +16,10 @@ import java.net.URI
 /** Real requests against the real server and page, on a free port. */
 class AdminServerTest {
     private val host = FakeAdminHost(HostSettings())
+    private val wrong = mutableListOf<Boolean>()
     private var hash: String? = AdminKey.hash("ldh-good")
     private val page = File("src/main/assets/admin")
-    private val server = AdminServer(AdminApi(host), { hash }) { File(page, it).takeIf(File::isFile)?.readBytes() }
+    private val server = AdminServer(AdminApi(host), { hash }, onWrongKey = { wrong += it }) { File(page, it).takeIf(File::isFile)?.readBytes() }
     private var port = 0
 
     @Before fun start() {
@@ -47,17 +48,26 @@ class AdminServerTest {
         assertEquals("text/html; charset=UTF-8", home.contentType)
         assertTrue(home.getHeaderField("Content-Security-Policy").startsWith("default-src 'none'; script-src 'self'"))
         assertEquals("DENY", home.getHeaderField("X-Frame-Options"))
-        listOf("app.js" to "text/javascript; charset=UTF-8", "stats.js" to "text/javascript; charset=UTF-8", "style.css" to "text/css; charset=UTF-8", "logo.svg" to "image/svg+xml").forEach { (name, type) ->
+        listOf("app.js" to "text/javascript; charset=UTF-8", "stats.js" to "text/javascript; charset=UTF-8", "log.js" to "text/javascript; charset=UTF-8", "style.css" to "text/css; charset=UTF-8", "logo.svg" to "image/svg+xml").forEach { (name, type) ->
             val file = request("/$name")
             assertEquals(name, 200, file.responseCode)
             assertEquals(type, file.contentType)
         }
     }
 
+    @Test fun `reports wrong keys, but not missing ones`() {
+        assertEquals(401, request("/api/v1/status").responseCode)
+        assertEquals(200, request("/api/v1/status", headers = arrayOf(good)).responseCode)
+        assertTrue(wrong.isEmpty())
+        assertEquals(401, request("/api/v1/status", headers = arrayOf("Authorization" to "Bearer ldh-bad")).responseCode)
+        assertEquals(401, request("/api/v1/status", headers = arrayOf("Authorization" to "Bearer ldh-bad", "Cf-Ray" to "1")).responseCode)
+        assertEquals(listOf(false, true), wrong)
+    }
+
     @Test fun `the page uses only its own files, so the browser's rules don't break it`() {
         val html = File(page, "index.html").readText()
         assertNull(Regex("""(src|href)="(https?:)?//|<style|\sstyle=|\son[a-z]+=|<script(?! src)""").find(html)?.value)
-        assertNull(Regex("""innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(""").find(File(page, "app.js").readText() + File(page, "stats.js").readText())?.value)
+        assertNull(Regex("""innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(""").find(File(page, "app.js").readText() + File(page, "stats.js").readText() + File(page, "log.js").readText())?.value)
     }
 
     @Test fun `leads nowhere else`() {

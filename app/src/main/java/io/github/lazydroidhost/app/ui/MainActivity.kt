@@ -26,6 +26,6 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         // With the app on the screen, Android always allows it.
-        Watchdog.revive(this)
+        Watchdog.revive(this, "because somebody opened the app")
     }
 }

@@ -3,6 +3,7 @@ package io.github.lazydroidhost.app.tunnel
 import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
+import android.net.NetworkCapabilities
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -27,6 +28,19 @@ class NetworkWatcher(context: Context) {
     }
 
     fun start() = connectivity.registerDefaultNetworkCallback(callback)
+
+    /** Not the name of a Wi-Fi: Android only gives that to apps that may know where the phone is. */
+    fun nameOf(network: Network): String {
+        val has = connectivity.getNetworkCapabilities(network)
+        return when {
+            has == null -> "a network"
+            has.hasTransport(NetworkCapabilities.TRANSPORT_VPN) -> "a VPN"
+            has.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+            has.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> "mobile data"
+            has.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> "a cable"
+            else -> "a network"
+        }
+    }
 
     fun stop() {
         runCatching { connectivity.unregisterNetworkCallback(callback) }

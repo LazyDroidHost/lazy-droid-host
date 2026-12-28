@@ -35,6 +35,8 @@ class AdminServer(
     private val api: AdminApi,
     private val keyHash: () -> String?,
     context: CoroutineContext = EmptyCoroutineContext,
+    /** Somebody tried another key. Says whether that came through Cloudflare. */
+    private val onWrongKey: (Boolean) -> Unit = {},
     /** The content of a file of the page, or null if there is none with that name. */
     private val page: (String) -> ByteArray?,
 ) : HttpServer(context) {
@@ -67,6 +69,7 @@ class AdminServer(
         val key = if (authorization.startsWith("Bearer ", ignoreCase = true)) authorization.drop(7) else ""
         val answer = if (!AdminKey.matches(key, keyHash())) {
             response.header(HttpHeaders.WWWAuthenticate, "Bearer")
+            if (key.isNotEmpty()) onWrongKey(request.header("Cf-Ray") != null)
             api.failure(401, "The key is missing or wrong.")
         } else {
             val body = receiveChannel().readRemaining(MAX_BODY + 1L).readByteArray()

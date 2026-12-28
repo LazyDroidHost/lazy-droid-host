@@ -60,6 +60,10 @@ data class HostSettings(
     val appUpdates: UpdateMode = UpdateMode.ASK,
     /** Whether visits and the use of the phone are counted while the server runs. */
     val statistics: Boolean = true,
+    /** How many days the log of the app goes back. */
+    val appLogDays: Int = 30,
+    /** The same for the logs of the websites. With 0, there are none. */
+    val siteLogDays: Int = 7,
     val admin: AdminSettings = AdminSettings(),
 ) {
     fun site(id: String) = sites.firstOrNull { it.id == id }
@@ -99,6 +103,9 @@ data class HostSettings(
 
         /** Android doesn't let apps open the ports below 1024. */
         val PORTS = 1024..65535
+
+        val APP_LOG_DAYS = 1..365
+        val SITE_LOG_DAYS = 0..365
 
         /** Stands for the admin page where otherwise the ID of a website goes. No ID has a slash. */
         const val ADMIN = "/admin"
@@ -158,9 +165,14 @@ class SettingsStore(private val context: Context) {
                 UpdateMode.entries.firstOrNull { it.name == stored } ?: UpdateMode.ASK
             },
             statistics = prefs.getBoolean(STATISTICS, true),
+            appLogDays = prefs.getInt(APP_LOG_DAYS, HostSettings().appLogDays),
+            siteLogDays = prefs.getInt(SITE_LOG_DAYS, HostSettings().siteLogDays),
         ),
     )
     val values: StateFlow<HostSettings> = _values.asStateFlow()
+
+    /** Hears about every change, with the settings before and after it. */
+    var onChange: (HostSettings, HostSettings) -> Unit = { _, _ -> }
 
     /** The user or the phone started the server, or the user stopped it. Decides if it comes back by itself. */
     fun switched(on: Boolean) = prefs.edit {
@@ -191,7 +203,7 @@ class SettingsStore(private val context: Context) {
     }
 
     /** How often this phone was started. */
-    private fun bootCount() = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
+    fun bootCount() = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
 
     /** Changes the newest settings, so two changes at the same time don't undo each other. */
     @Synchronized
@@ -208,12 +220,15 @@ class SettingsStore(private val context: Context) {
             putBoolean(START_WITH_PHONE, settings.startWithPhone)
             putString(APP_UPDATES, settings.appUpdates.name)
             putBoolean(STATISTICS, settings.statistics)
+            putInt(APP_LOG_DAYS, settings.appLogDays)
+            putInt(SITE_LOG_DAYS, settings.siteLogDays)
             putBoolean(ADMIN, settings.admin.enabled)
             putInt(ADMIN_PORT, settings.admin.port)
             putBoolean(ADMIN_LOCAL_NETWORK, settings.admin.localNetwork)
             putString(ADMIN_KEY_HASH, settings.admin.keyHash)
         }
         _values.value = settings
+        onChange(before, settings)
     }
 
     private companion object {
@@ -227,6 +242,8 @@ class SettingsStore(private val context: Context) {
         const val START_WITH_PHONE = "start_with_phone"
         const val APP_UPDATES = "app_updates"
         const val STATISTICS = "statistics"
+        const val APP_LOG_DAYS = "app_log_days"
+        const val SITE_LOG_DAYS = "site_log_days"
         const val VISITOR_SALT = "visitor_salt"
         const val ADMIN = "admin"
         const val ADMIN_PORT = "admin_port"

@@ -80,6 +80,7 @@ about 15 minutes.
 - **The notification comes back** when you swipe it away, as long as the websites are online. To end both, tap **Stop**.
 - **To check on it**, open the app. It shows the last problems, also those that solved themselves.
 - **To see who visits**, and how much of the phone the websites need, open [**Statistics**](STATISTICS.md).
+- **To find out what happened**, for example last night, read the [**logs**](LOGS.md).
 - **To manage it from your computer**, switch on the [admin page](ADMIN.md) under **Connect**.
 
 ## Update the app
@@ -110,7 +111,7 @@ It's worth saving a backup even if you don't plan to move. Phones break.
 | "... has no site.zip yet" | The release needs a file with exactly that name. If GitHub is still building it, wait a few minutes |
 | The temporary address doesn't open | Some networks and ad blockers block `trycloudflare.com`. Try it on mobile data |
 | The temporary address is gone | It changes with every start. For one that stays, use [your own domain](OWN-DOMAIN.md) |
-| The website goes offline at night | Look at the battery settings in step 2 |
+| The website goes offline at night | Look at the battery settings in step 2. The [log of the app](LOGS.md) says since when, and often why |
 | The websites stay offline after an update or a restart | Open the app, and they come back. Then allow **Autostart** and turn battery saving off for the app, as in step 2 |
 | "Port ... can't be opened" | Another app uses it. Change the port in the website's **Settings** |
 | "Android didn't install it" during an update | Download the APK from the [Releases page](https://github.com/LazyDroidHost/lazy-droid-hosting/releases) and open it. Your settings stay |

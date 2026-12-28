@@ -40,7 +40,7 @@ class StatisticsTest {
     }
 
     private fun hit(path: String = "/", status: Int = 200, visitor: Long? = 1, bot: Boolean = false, page: Boolean = true) =
-        Hit(path, status, 1000, 2000, page, bot, visitor, "example.com", "DE")
+        Hit("GET", path, status, 1000, 2000, page, bot, visitor, "example.com", "DE")
 
     @Test fun `adds up requests, for each website and for all`() {
         val (blog, shop) = sites.map { statistics.watch(it.id) }
@@ -146,7 +146,7 @@ class StatisticsTest {
     @Test fun `says how fast most answers were`() {
         assertNull(Speed.quantile(emptyMap(), 0.5))
         val traffic = Traffic()
-        for (i in 1..100) traffic.add(Hit("/", 200, 0, i * 1000L, true, false, null, null, null))
+        for (i in 1..100) traffic.add(Hit("GET", "/", 200, 0, i * 1000L, true, false, null, null, null))
         assertEquals(50.0, traffic.numbers().medianMs!!, 5.0)
         assertEquals(95.0, traffic.numbers().slowMs!!, 10.0)
     }

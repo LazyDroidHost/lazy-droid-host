@@ -94,16 +94,18 @@ function showMain() {
   plan();
 }
 
-/** The part of the address behind the "#": the page, and for statistics also which website and time. */
+/** The part of the address behind the "#": the page, and for statistics and logs also of what. */
 function route() {
   const [page, ...rest] = location.hash.slice(1).split('/').map(decodeURIComponent);
-  const view = ['websites', 'statistics', 'settings'].includes(page) ? page : 'websites';
-  for (const name of ['websites', 'statistics', 'settings']) $('view-' + name).hidden = name !== view;
+  const pages = ['websites', 'statistics', 'logs', 'settings'];
+  const view = pages.includes(page) ? page : 'websites';
+  for (const name of pages) $('view-' + name).hidden = name !== view;
   for (const tab of document.querySelectorAll('.tabs a')) {
     if (tab.getAttribute('href') === '#' + view) tab.setAttribute('aria-current', 'page');
     else tab.removeAttribute('aria-current');
   }
   showStats(view === 'statistics' ? rest : null);
+  showLog(view === 'logs' ? rest : null);
 }
 
 window.addEventListener('hashchange', () => {
@@ -131,6 +133,7 @@ async function refresh() {
     $('offline').hidden = true;
     render();
     refreshStats();
+    refreshLog();
   } catch (error) {
     if (key !== used) return;
     if (error.code === 401) { stored.clear(); return showLogin('The key was changed on the phone.'); }
@@ -194,7 +197,7 @@ function render() {
   $('phone').replaceChildren(...tiles());
   $('sites').replaceChildren(...(status.sites.length ? status.sites.map(siteCard) : [el('p', { class: 'muted' }, 'No websites yet.')]));
   $('order').hidden = status.sites.length < 2;
-  $('settings').replaceChildren(domainCard(), appCard(), backupCard());
+  $('settings').replaceChildren(domainCard(), appCard(), logCard(), backupCard());
   $('problems-section').hidden = !status.problems.length;
   $('problems').replaceChildren(...status.problems.map(problem));
   if (asked && status.app.update.activity === 'idle' && status.app.update.checkedAt !== asked.before) {
@@ -278,6 +281,7 @@ function siteCard(site) {
       site.available && !busyText && button('Install', () => send('POST', `sites/${site.id}/install`), 'primary'),
       site.repo && !busyText && button('Check now', () => send('POST', `sites/${site.id}/${site.updates === 'automatic' ? 'install' : 'check'}`)),
       button('Statistics', () => { location.hash = `statistics/${site.id}/24h`; }),
+      button('Log', () => { location.hash = `logs/${site.id}`; }),
       button('Settings', () => editSite(site.id))),
   );
 }
@@ -329,6 +333,19 @@ function appCard() {
     app.update.activity === 'checking' ? working('Checking for a new version', null)
       : app.update.checkedAt && !app.update.available && el('p', { class: 'small muted' }, `This is the newest version. Last checked ${ago(app.update.checkedAt)}.`),
     el('div', { class: 'row' }, el('button', { 'data-focus': 'app-check', onclick: checkApp }, 'Check now')));
+}
+
+function logCard() {
+  const { settings } = status;
+  const days = (name, choices) => select(name, String(settings[name]),
+    // It can be any number, for example from ldh.
+    Object.fromEntries([...new Set([...choices, settings[name]])].sort((a, b) => a - b).map((one) => [one, one === 0 ? 'Off' : `${one} day${one === 1 ? '' : 's'}`])),
+    (event) => send('PATCH', 'settings', { [name]: Number(event.target.value) }));
+  return el('div', { class: 'card' },
+    el('h3', {}, 'Logs'),
+    el('label', { for: 'appLogDays' }, 'Keep the log of the app for'), days('appLogDays', [7, 30, 90]),
+    el('label', { for: 'siteLogDays' }, 'Keep the logs of the websites for'), days('siteLogDays', [0, 1, 7, 30, 90]),
+    el('p', { class: 'small muted' }, 'Each one has up to 2 MB, so that of a busy website may not go back that far.'));
 }
 
 function checkApp() {
@@ -497,12 +514,16 @@ function editSite(id) {
     el('div', {}, el('button', { class: 'danger', onclick: remove }, 'Remove this website')));
 }
 
+function download(text, type, name) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  el('a', { href: url, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(url), 10000);
+}
+
 async function saveBackup() {
   try {
     const backup = await api('GET', 'backup');
-    const url = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], { type: 'application/json' }));
-    el('a', { href: url, download: `lazydroidhost-backup-${new Date().toISOString().slice(0, 10)}.json` }).click();
-    setTimeout(() => URL.revokeObjectURL(url), 10000);
+    download(JSON.stringify(backup, null, 2), 'application/json', `lazydroidhost-backup-${new Date().toISOString().slice(0, 10)}.json`);
   } catch (error) {
     toast(error.message);
   }
@@ -520,7 +541,7 @@ function restoreBackup() {
   input.click();
 }
 
-// Start. The other script has to be there first.
+// Start. The other scripts have to be there first.
 
 async function start() {
   key = stored.read();

@@ -73,6 +73,10 @@ data class SettingsJson(
     val hasTunnelToken: Boolean,
     /** Whether visits and the use of the phone are counted. */
     val statistics: Boolean,
+    /** How many days the log of the app goes back. */
+    val appLogDays: Int,
+    /** The same for the logs of the websites. 0 if there are none. */
+    val siteLogDays: Int,
 )
 
 @Serializable

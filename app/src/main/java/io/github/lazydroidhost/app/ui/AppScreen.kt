@@ -30,6 +30,7 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.lazydroidhost.app.HostApp
 import io.github.lazydroidhost.app.HostSettings
@@ -54,6 +55,7 @@ fun AppScreen(app: HostApp) {
     var section by rememberSaveable { mutableStateOf(Section.WEBSITES) }
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
     var ordering by rememberSaveable { mutableStateOf(false) }
+    var appLog by rememberSaveable { mutableStateOf(false) }
     var siteTab by rememberSaveable { mutableStateOf(SiteTab.OVERVIEW) }
     val homeScroll = rememberScrollState()
     val kept = rememberSaveableStateHolder()
@@ -65,8 +67,11 @@ fun AppScreen(app: HostApp) {
     }
 
     fun go(to: Section) {
-        // A second tap on "Websites" leads from one website back to all of them.
-        if (to == section) home()
+        // A second tap leads back to the start of a section, for example from one website to all of them.
+        if (to == section) {
+            home()
+            appLog = false
+        }
         section = to
     }
 
@@ -98,8 +103,13 @@ fun AppScreen(app: HostApp) {
                     StatsView(app, settings, site = null) { open(it, SiteTab.STATISTICS) }
                 }
                 Section.CONNECT -> ConnectScreen(app, settings)
-                Section.SETTINGS -> Page("Settings") {
+                Section.SETTINGS -> if (appLog) {
+                    BackHandler { appLog = false }
+                    val scroll = rememberScrollState()
+                    Page("Log of the app", { appLog = false }, scroll) { LogView(app, settings, site = null, scroll) }
+                } else Page("Settings") {
                     SettingsCard(settings, app.settings::update)
+                    LogCard(settings, app.settings::update) { appLog = true }
                     BackupCard(app, settings)
                     AboutCard(app, settings) {
                         home()
@@ -120,7 +130,7 @@ fun AppScreen(app: HostApp) {
                     selected = one == section,
                     onClick = { go(one) },
                     icon = { Icon(painterResource(one.icon), null) },
-                    label = { Text(one.title) },
+                    label = { FittingText(one.title, 12.sp) },
                 )
             }
         },
@@ -131,7 +141,7 @@ fun AppScreen(app: HostApp) {
                     selected = one == section,
                     onClick = { go(one) },
                     icon = { Icon(painterResource(one.icon), null) },
-                    label = { Text(one.title) },
+                    label = { FittingText(one.title, 12.sp) },
                 )
             }
             Box(if (wide) Modifier.weight(1f).consumeWindowInsets(NavigationRailDefaults.windowInsets) else Modifier.weight(1f)) { content() }
