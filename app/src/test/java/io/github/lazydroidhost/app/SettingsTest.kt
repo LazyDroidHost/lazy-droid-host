@@ -72,6 +72,19 @@ class SettingsTest {
         assertEquals(listOf(blog, shop.copy(port = 9000)), HostSettings(listOf(blog, shop)).withSite(shop.id) { it.copy(port = 9000) }.sites)
     }
 
+    @Test fun `moves a website, and leaves the others in their order`() {
+        val news = SiteSettings("n", 8092)
+        val all = HostSettings(listOf(blog, shop, news), ownDomain = true)
+        assertEquals(listOf(news, blog, shop), all.moved("n", 0).sites)
+        assertEquals(listOf(shop, news, blog), all.moved("main", 2).sites)
+        assertEquals(listOf(shop, blog, news), all.moved("main", 1).sites)
+        assertEquals(all.sites, all.moved("main", 0).sites)
+        assertEquals(listOf(shop, news, blog), all.moved("main", 99).sites)
+        assertEquals(listOf(news, blog, shop), all.moved("n", -1).sites)
+        assertEquals(all.sites, all.moved("gone", 1).sites)
+        assertTrue(all.moved("n", 0).ownDomain)
+    }
+
     @Test fun `each temporary address follows its own server`() {
         val settings = HostSettings(listOf(blog, shop))
         val running = HostState.Running(mapOf("main" to ServerState.Running(8090, false), shop.id to ServerState.Running(8091, false)))

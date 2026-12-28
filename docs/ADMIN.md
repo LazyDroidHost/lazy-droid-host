@@ -95,6 +95,7 @@ ldh status
 | `ldh check blog` | Only looks for a new release |
 | `ldh rollback blog` | Goes back to the version before, or to the one you name |
 | `ldh set blog port=8095 local-network=on` | Changes settings of a website |
+| `ldh set blog position=1` | Moves a website to the top of the list |
 | `ldh remove blog` | Removes a website from the phone |
 | `ldh stats`, `ldh stats blog` | Shows visits, errors, and what the app needs. Add `--range 7d`, `30d` or `12m` for more than 24 hours |
 | `ldh clear-stats blog` | Deletes these numbers, for one website or without a name for all |

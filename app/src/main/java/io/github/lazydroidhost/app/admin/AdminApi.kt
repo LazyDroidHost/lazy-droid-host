@@ -215,6 +215,7 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
         return SiteJson(
             id = settings.id,
             name = settings.name,
+            position = host.settings.sites.indexOfFirst { it.id == settings.id } + 1,
             repo = settings.repo?.toString(),
             port = settings.port,
             updates = nameOf(settings.updates),
@@ -260,7 +261,11 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
     private fun changeSite(id: String, fields: JsonObject) {
         if (host.settings.site(id) == null) site(id)
         val edits = edits(id, fields)
-        host.change { all -> all.withSite(id) { site -> edits.fold(site) { before, edit -> edit(before) } } }
+        val position = fields["position"]?.let { position(it, id) }
+        host.change { all ->
+            val changed = all.withSite(id) { site -> edits.fold(site) { before, edit -> edit(before) } }
+            if (position == null) changed else changed.moved(id, position - 1)
+        }
         // Last, because this uses the settings.
         fields["repo"]?.let { host.install(id, repo(it)) }
     }
@@ -269,6 +274,7 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
     private fun edits(id: String?, fields: JsonObject): List<(SiteSettings) -> SiteSettings> = fields.map { (name, value) ->
         when (name) {
             "repo" -> { repo(value); { site -> site } }
+            "position" -> { position(value, id); { site -> site } }
             "port" -> {
                 val port = (value as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
                 host.settings.portProblem(port, id)?.let { throw AdminException(400, it) };
@@ -348,6 +354,13 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
 
     private fun repo(value: JsonElement) =
         Repo.parse(text("repo", value)) ?: throw AdminException(400, "\"repo\" has to look like owner/repo.")
+
+    private fun position(value: JsonElement, id: String?): Int {
+        // One that is still to be added counts too.
+        val last = host.settings.sites.size + if (id == null) 1 else 0
+        return (value as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull?.takeIf { it in 1..last }
+            ?: throw AdminException(400, "\"position\" has to be a number from 1 to $last.")
+    }
 
     private fun text(name: String, value: JsonElement) =
         (value as? JsonPrimitive)?.takeIf { it.isString }?.content ?: throw AdminException(400, "\"$name\" has to be text.")

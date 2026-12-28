@@ -100,7 +100,14 @@ internal fun Page(
 
 /** The server and all websites. */
 @Composable
-internal fun HomeScreen(app: HostApp, sites: List<HostedSite>, settings: HostSettings, scroll: ScrollState, open: (String) -> Unit) {
+internal fun HomeScreen(
+    app: HostApp,
+    sites: List<HostedSite>,
+    settings: HostSettings,
+    scroll: ScrollState,
+    order: () -> Unit,
+    open: (String, SiteTab) -> Unit,
+) {
     val state by HostService.state.collectAsStateWithLifecycle()
     val domain by app.domainTunnel.state.collectAsStateWithLifecycle()
     val problems by app.problems.problems.collectAsStateWithLifecycle()
@@ -117,13 +124,19 @@ internal fun HomeScreen(app: HostApp, sites: List<HostedSite>, settings: HostSet
         AppUpdateCard(app)
         ServerCard(state, sites.size, usage, new = settings.sites.all { it.repo == null })
         if (state is HostState.Running) BatteryCard()
-        for (site in sites) {
-            val siteSettings = settings.site(site.id) ?: continue
+        for (siteSettings in settings.sites) {
+            val site = sites.firstOrNull { it.id == siteSettings.id } ?: continue
             key(site.id) {
-                SiteSummary(site, siteSettings, state, domain, recent?.get(site.id).takeIf { settings.statistics }, install = { app.sites.install(site.id, it) }) { open(site.id) }
+                SiteSummary(site, siteSettings, state, domain, recent?.get(site.id).takeIf { settings.statistics }, install = { app.sites.install(site.id, it) }) {
+                    // Without a repository, there is nothing to look at yet.
+                    open(site.id, if (siteSettings.repo == null) SiteTab.SETTINGS else SiteTab.OVERVIEW)
+                }
             }
         }
-        OutlinedButton(onClick = { open(app.sites.add()) }, Modifier.fillMaxWidth()) { Text("Add a website") }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedButton(onClick = { open(app.sites.add(), SiteTab.SETTINGS) }, Modifier.weight(1f)) { Text("Add a website") }
+            if (settings.sites.size > 1) OutlinedButton(onClick = order, Modifier.weight(1f)) { Text("Change order") }
+        }
         ProblemsCard(problems) { id -> settings.site(id)?.name ?: "Website" }
     }
 }

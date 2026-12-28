@@ -14,6 +14,7 @@ import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
@@ -49,11 +50,33 @@ import io.github.lazydroidhost.app.deploy.Deployer
 import io.github.lazydroidhost.app.deploy.Repo
 import kotlinx.coroutines.delay
 
-/** Which repository the site comes from, how it's updated, and the versions on this phone. */
+/** What the website serves: its repository, the last check, and the versions on this phone. */
 @Composable
-internal fun SiteCard(
+internal fun SiteCard(deployer: Deployer, status: DeployStatus, settings: SiteSettings, setUp: () -> Unit) {
+    val repo = settings.repo
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Website", style = MaterialTheme.typography.titleLarge)
+            if (repo == null) {
+                Muted("Nothing is installed yet. Visitors see a welcome page.")
+                Button(onClick = setUp) { Text("Set up") }
+            } else {
+                SelectionContainer { Text("$repo", style = MaterialTheme.typography.bodyLarge) }
+                // A record of another repository is history until the first check of this one is done.
+                CheckRow(deployer, status, repo, settings.updates)
+            }
+            if (status.versions.isNotEmpty()) {
+                HorizontalDivider()
+                Versions(deployer, status)
+            }
+        }
+    }
+}
+
+/** Which repository the website comes from, and what happens with its new releases. */
+@Composable
+internal fun SourceCard(
     deployer: Deployer,
-    status: DeployStatus,
     settings: SiteSettings,
     change: ((SiteSettings) -> SiteSettings) -> Unit,
     install: (Repo) -> Unit,
@@ -78,8 +101,6 @@ internal fun SiteCard(
                     Text("$repo", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
                     TextButton(onClick = { editing = true }) { Text("Change") }
                 }
-                // A record of another repository is history until the first check of this one is done.
-                CheckRow(deployer, status, repo, settings.updates)
                 HorizontalDivider()
                 Text("New releases", style = MaterialTheme.typography.titleMedium)
                 Modes(settings.updates) { mode ->
@@ -87,10 +108,6 @@ internal fun SiteCard(
                     if (mode != UpdateMode.OFF) deployer.check(repo, install = mode == UpdateMode.AUTOMATIC)
                 }
                 if (settings.updates != UpdateMode.OFF) Muted("Checks every 15 minutes while the server runs.")
-            }
-            if (status.versions.isNotEmpty()) {
-                HorizontalDivider()
-                Versions(deployer, status)
             }
         }
     }

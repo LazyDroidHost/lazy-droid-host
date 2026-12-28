@@ -95,20 +95,25 @@ private fun Domains(routes: List<Route>, settings: HostSettings) {
         }
     }
     if (missing.isNotEmpty() && rememberWaited()) {
-        Muted("Without an address on your domain: ${missing.joinToString { it.name }}. Open a website to see how to add one.")
+        Muted("Without an address on your domain: ${missing.joinToString { it.name }}. The settings of a website show how to add one.")
     }
 }
 
-/** On the screen of one website: its address, or how to give it one. */
+/** On the screen of one website: its address on the user's own domain. If it has none yet, [missing] says what to do. */
 @Composable
-internal fun DomainAddress(port: Int, routes: List<Route>, usedPorts: List<Int>) {
+internal fun DomainAddress(port: Int, routes: List<Route>, missing: @Composable () -> Unit) {
     val address = routes.addressOf(port)
     if (address != null) {
         SelectionContainer { Text(address, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge) }
         return
     }
     routes.firstOrNull { it.leadsTo(port) }?.let { return Text("All addresses of ${it.hostname} lead here.") }
-    if (!rememberWaited()) return Text("Connecting\u2026")
+    if (rememberWaited()) missing() else Text("Connecting\u2026")
+}
+
+/** How to give the website on [port] an address. */
+@Composable
+internal fun MissingRoute(port: Int, routes: List<Route>, usedPorts: List<Int>) {
     Text("No address yet. Add one in Cloudflare:")
     routes.firstOrNull { it.port != null && it.port !in usedPorts }?.let {
         Muted("If ${it.hostname} is meant for this website, change its service URL to http://localhost:$port instead.")

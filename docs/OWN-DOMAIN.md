@@ -9,7 +9,7 @@ minutes. The app shows the same steps in short. If the app isn't on your phone y
 **You need** a [Cloudflare account](https://dash.cloudflare.com/sign-up), and a domain that is
 [set up in it](https://developers.cloudflare.com/fundamentals/manage-domains/add-site/). The free plan is enough.
 
-No domain yet? Turn on **Temporary address** for a website to try it out without an account.
+No domain yet? Turn on **Temporary address** in a website's **Settings** to try it out without an account.
 
 ## Step 1: get a token
 
@@ -37,7 +37,7 @@ route. Each website has its own port, and the route leads there.
 2. On the **Routes** tab, select **Add route**, then **Published application**.
 3. Choose your **domain**, and enter a **subdomain** such as `www`. Leave the path empty.
 4. As the **Service URL**, enter `http://localhost:` and the port of the website. The first one has `8090`. Open the
-   website in the app to copy the whole URL.
+   website's **Settings** in the app to copy the whole URL.
 5. Select **Add route**.
 
 The address shows up in the app by itself. For the next website, add another route to the same tunnel:

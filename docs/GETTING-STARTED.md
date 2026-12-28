@@ -39,13 +39,13 @@ A website comes from a **repository** on GitHub, which is the place where its fi
 
 1. On the card **New website**, tap **Set up**.
 2. Under **Repository**, enter `LazyDroidHost/lazy-droid-hosting-demo` and tap **Install**.
-3. After a few seconds, its version shows up under **On this phone**, marked **Live**.
+3. The app goes to **Overview**. After a few seconds, the version shows up under **On this phone**, marked **Live**.
 
 Go back to **Websites** and tap **Open**. The phone now shows the website that it serves itself.
 
 ## 4. Put it online
 
-**To try it out**, tap **Details** on the website's card, and turn on **Temporary address**. After up to half a minute, an
+**To try it out**, tap **Details** on the website's card, then **Settings**, and turn on **Temporary address**. After up to half a minute, an
 address appears that ends in `trycloudflare.com`. Open it on another device. Anyone who has the address can see the
 website. The address changes with every start.
 
@@ -66,10 +66,11 @@ Your repository has to be public, and each release needs a file named `site.zip`
   change for your own pages.
 - **You have a website already?** The [site package format](SITE-PACKAGE.md) says what goes into the zip.
 
-Then enter your repository in the app, as in step 3. From now on, publish a new release, and the phone installs it within
+Then enter your repository in the app: on the website's **Settings**, tap **Change**. From now on, publish a new release, and the phone installs it within
 about 15 minutes.
 
 **More than one website?** Tap **Add a website**. Each one gets its own port, which is its door number on the phone.
+**Change order** lets you drag them into the order you like.
 
 ## 6. Leave the phone alone
 
@@ -111,7 +112,7 @@ It's worth saving a backup even if you don't plan to move. Phones break.
 | The temporary address is gone | It changes with every start. For one that stays, use [your own domain](OWN-DOMAIN.md) |
 | The website goes offline at night | Look at the battery settings in step 2 |
 | The websites stay offline after an update or a restart | Open the app, and they come back. Then allow **Autostart** and turn battery saving off for the app, as in step 2 |
-| "Port ... can't be opened" | Another app uses it. Change the port on the website's screen |
+| "Port ... can't be opened" | Another app uses it. Change the port in the website's **Settings** |
 | "Android didn't install it" during an update | Download the APK from the [Releases page](https://github.com/LazyDroidHost/lazy-droid-hosting/releases) and open it. Your settings stay |
 
 Still stuck? Open an [issue](https://github.com/LazyDroidHost/lazy-droid-hosting/issues), with the version from **This

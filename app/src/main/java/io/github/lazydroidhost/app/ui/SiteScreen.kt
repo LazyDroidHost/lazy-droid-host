@@ -77,12 +77,18 @@ internal fun SiteScreen(
         if (server is ServerState.Failed) Text(server.message, color = MaterialTheme.colorScheme.error)
         when (tab) {
             SiteTab.OVERVIEW -> {
-                SiteCard(site.deployer, deploy, settings, ::change) { app.sites.install(site.id, it) }
-                AddressCard(site, settings, all, server, domain, ::change)
+                SiteCard(site.deployer, deploy, settings) { onTab(SiteTab.SETTINGS) }
+                AddressCard(site, settings, all, server, domain)
             }
             SiteTab.STATISTICS -> StatsView(app, all, site.id)
             SiteTab.SETTINGS -> {
-                SiteSettingsCard(settings, all, ::change)
+                SourceCard(site.deployer, settings, ::change) {
+                    app.sites.install(site.id, it)
+                    // There one can watch it arrive.
+                    onTab(SiteTab.OVERVIEW)
+                }
+                AddressSettingsCard(site, settings, all, server, domain, ::change)
+                ServerSettingsCard(settings, all, ::change)
                 Remove(settings) {
                     back()
                     app.sites.remove(site.id)
@@ -92,9 +98,37 @@ internal fun SiteScreen(
     }
 }
 
-/** Where this website can be opened, from the widest reach to the smallest. */
+/** Where this website can be opened right now, from the widest reach to the smallest. */
 @Composable
-private fun AddressCard(
+private fun AddressCard(site: HostedSite, settings: SiteSettings, all: HostSettings, server: ServerState?, domain: TunnelState) {
+    val tunnel by site.tunnel.state.collectAsStateWithLifecycle()
+    val ownDomain = all.ownDomain && all.tunnelToken != null
+    Card(Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Text("Addresses", style = MaterialTheme.typography.titleLarge)
+            if (server !is ServerState.Running) return@Column Muted("They work when the web server runs.")
+            if (ownDomain) {
+                Text("Your own domain", style = MaterialTheme.typography.titleMedium)
+                if (domain is TunnelState.Connected) {
+                    DomainAddress(settings.port, domain.routes) { Muted("No address yet. Under Settings, you see how to add one.") }
+                } else {
+                    TunnelProblem(domain)
+                }
+            }
+            if (settings.temporary) {
+                Text("Temporary address", style = MaterialTheme.typography.titleMedium)
+                TemporaryStatus(tunnel)
+            }
+            Text(if (settings.localNetwork) "This phone and its local network" else "This phone", style = MaterialTheme.typography.titleMedium)
+            LocalAddresses(settings.port, settings.localNetwork)
+            if (!ownDomain && !settings.temporary && !settings.localNetwork) Muted("To open it from elsewhere, look under Settings.")
+        }
+    }
+}
+
+/** Who can open this website, and how. */
+@Composable
+private fun AddressSettingsCard(
     site: HostedSite,
     settings: SiteSettings,
     all: HostSettings,
@@ -106,14 +140,14 @@ private fun AddressCard(
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Addresses", style = MaterialTheme.typography.titleLarge)
-            if (settings.repo == null) Muted("Visitors see a welcome page until you install a website above.")
-
             Text("Your own domain", style = MaterialTheme.typography.titleMedium)
             when {
                 !all.ownDomain || all.tunnelToken == null ->
                     Muted("Off. Set up the tunnel for your domain under Connect. All websites share it.")
                 server !is ServerState.Running -> Muted("Connects when the web server runs.")
-                domain is TunnelState.Connected -> DomainAddress(settings.port, domain.routes, all.sites.map { it.port } + all.admin.port)
+                domain is TunnelState.Connected -> DomainAddress(settings.port, domain.routes) {
+                    MissingRoute(settings.port, domain.routes, all.sites.map { it.port } + all.admin.port)
+                }
                 else -> TunnelProblem(domain)
             }
             HorizontalDivider()
@@ -160,10 +194,10 @@ internal fun LocalAddresses(port: Int, localNetwork: Boolean) {
 }
 
 @Composable
-private fun SiteSettingsCard(settings: SiteSettings, all: HostSettings, change: ((SiteSettings) -> SiteSettings) -> Unit) {
+private fun ServerSettingsCard(settings: SiteSettings, all: HostSettings, change: ((SiteSettings) -> SiteSettings) -> Unit) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("Settings", style = MaterialTheme.typography.titleLarge)
+            Text("Web server", style = MaterialTheme.typography.titleLarge)
             SwitchRow(
                 "Single-page app",
                 "Unknown addresses show the start page instead of \"not found\".",

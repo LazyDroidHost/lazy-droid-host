@@ -53,18 +53,25 @@ fun AppScreen(app: HostApp) {
     val scope = rememberCoroutineScope()
     var section by rememberSaveable { mutableStateOf(Section.WEBSITES) }
     var openId by rememberSaveable { mutableStateOf<String?>(null) }
+    var ordering by rememberSaveable { mutableStateOf(false) }
     var siteTab by rememberSaveable { mutableStateOf(SiteTab.OVERVIEW) }
     val homeScroll = rememberScrollState()
     val kept = rememberSaveableStateHolder()
 
+    fun home() {
+        openId = null
+        ordering = false
+        section = Section.WEBSITES
+    }
+
     fun go(to: Section) {
         // A second tap on "Websites" leads from one website back to all of them.
-        if (to == section) openId = null
+        if (to == section) home()
         section = to
     }
 
     fun open(id: String, tab: SiteTab) {
-        section = Section.WEBSITES
+        home()
         siteTab = tab
         openId = id
     }
@@ -80,8 +87,11 @@ fun AppScreen(app: HostApp) {
                     if (site != null && siteSettings != null) {
                         BackHandler { openId = null }
                         key(site.id) { SiteScreen(app, site, siteSettings, settings, siteTab, { siteTab = it }) { openId = null } }
+                    } else if (ordering && settings.sites.size > 1) {
+                        BackHandler { ordering = false }
+                        OrderScreen(settings.sites, { id, index -> app.settings.update { it.moved(id, index) } }) { ordering = false }
                     } else {
-                        HomeScreen(app, sites, settings, homeScroll) { open(it, SiteTab.OVERVIEW) }
+                        HomeScreen(app, sites, settings, homeScroll, order = { ordering = true }, open = ::open)
                     }
                 }
                 Section.STATISTICS -> Page("Statistics") {
@@ -92,8 +102,7 @@ fun AppScreen(app: HostApp) {
                     SettingsCard(settings, app.settings::update)
                     BackupCard(app, settings)
                     AboutCard(app, settings) {
-                        openId = null
-                        section = Section.WEBSITES
+                        home()
                         scope.launch { homeScroll.scrollTo(0) }
                     }
                 }
