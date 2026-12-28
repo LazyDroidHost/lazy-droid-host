@@ -20,6 +20,7 @@ data class HostSettings(
     /** Off: only this phone, and later the tunnel, can connect. */
     val localNetwork: Boolean = false,
     val singlePageApp: Boolean = false,
+    val startWithPhone: Boolean = true,
 ) {
     /** The generated one would put the token in any log that prints the settings. */
     override fun toString() = "HostSettings(repo=$repo, updates=$updates, public=$public, port=$port)"
@@ -44,9 +45,15 @@ class SettingsStore(context: Context) {
             port = prefs.getInt(PORT, HostSettings.DEFAULT_PORT),
             localNetwork = prefs.getBoolean(LOCAL_NETWORK, false),
             singlePageApp = prefs.getBoolean(SINGLE_PAGE_APP, false),
+            startWithPhone = prefs.getBoolean(START_WITH_PHONE, true),
         ),
     )
     val values: StateFlow<HostSettings> = _values.asStateFlow()
+
+    /** Whether the server was started and not stopped since. Decides if it comes back after a restart. */
+    var switchedOn: Boolean
+        get() = prefs.getBoolean(SWITCHED_ON, false)
+        set(value) = prefs.edit { putBoolean(SWITCHED_ON, value) }
 
     fun save(settings: HostSettings) {
         prefs.edit {
@@ -59,6 +66,7 @@ class SettingsStore(context: Context) {
             putInt(PORT, settings.port)
             putBoolean(LOCAL_NETWORK, settings.localNetwork)
             putBoolean(SINGLE_PAGE_APP, settings.singlePageApp)
+            putBoolean(START_WITH_PHONE, settings.startWithPhone)
         }
         _values.value = settings
     }
@@ -71,5 +79,7 @@ class SettingsStore(context: Context) {
         const val PORT = "port"
         const val LOCAL_NETWORK = "local_network"
         const val SINGLE_PAGE_APP = "single_page_app"
+        const val START_WITH_PHONE = "start_with_phone"
+        const val SWITCHED_ON = "switched_on"
     }
 }

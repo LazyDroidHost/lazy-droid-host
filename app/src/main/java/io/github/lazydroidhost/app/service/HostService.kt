@@ -60,10 +60,12 @@ class HostService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
+            app.settings.switchedOn = false
             // Only if nothing asked for a start since.
             stopSelf(startId)
             return START_NOT_STICKY
         }
+        app.settings.switchedOn = true
         goForeground()
         // Opening and closing ports can block, which the main thread must not do.
         work.launch { startServer() }

@@ -218,7 +218,7 @@ private fun Versions(deployer: Deployer, status: DeployStatus) {
 
 /** "just now", "5 minutes ago". Moves on while the screen is open. */
 @Composable
-private fun ago(time: Long): String {
+internal fun ago(time: Long): String {
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(time) {
         while (true) {
