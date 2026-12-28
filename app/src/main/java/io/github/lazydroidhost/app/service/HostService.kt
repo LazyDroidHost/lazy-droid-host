@@ -24,6 +24,7 @@ import io.github.lazydroidhost.app.admin.AdminApi
 import io.github.lazydroidhost.app.admin.AdminServer
 import io.github.lazydroidhost.app.admin.AppAdminHost
 import io.github.lazydroidhost.app.site.SiteStore
+import io.github.lazydroidhost.app.tunnel.NetworkWatcher
 import io.github.lazydroidhost.app.ui.MainActivity
 import io.github.lazydroidhost.app.update.AppUpdateStep
 import io.github.lazydroidhost.app.web.HttpServer
@@ -96,16 +97,18 @@ class HostService : Service() {
         Watchdog.watch(this)
         AppNotice.STOPPED.cancel(this)
         // Opening and closing ports can block, which the main thread must not do.
-        work.launch { start() }
+        val why = if (intent == null) "by Android, after the app had ended" else intent.getStringExtra(EXTRA_WHY) ?: "by hand"
+        work.launch { start(why) }
         // After Android kills the app for memory, it starts the service again without an intent.
         return START_STICKY
     }
 
     private class OpenServer(val server: HttpServer, val state: ServerState.Running)
 
-    private fun start() {
+    private fun start(why: String) {
         if (destroyed || jobs != null) return
         _state.value = HostState.Starting
+        app.logs.serverStarted(why)
         runCatching { unpackWelcomePage() }.onFailure { Log.e(TAG, "Could not unpack the welcome page", it) }
         holdLocks()
         openAndClose()
@@ -116,6 +119,7 @@ class HostService : Service() {
             launch { notifyAvailable() }
             launch { notifyAppUpdate() }
             launch { measure() }
+            launch { followNetwork() }
             checkForReleases()
         }
     }
@@ -148,10 +152,11 @@ class HostService : Service() {
                 keyHash = { app.settings.values.value.admin.keyHash },
                 page = { name -> runCatching { assets.open("admin/$name").use { it.readBytes() } }.getOrNull() },
                 context = app.statistics.adminMeter(),
+                onWrongKey = app.logs::wrongKey,
             )
         }
         val site = app.sites[id] ?: return null
-        return WebServer(app.statistics.watch(id)) { SiteFiles(site.store.currentRoot(), app.settings.values.value.site(id)?.singlePageApp == true) }
+        return WebServer(app.logs.watch(id, app.statistics.watch(id))) { SiteFiles(site.store.currentRoot(), app.settings.values.value.site(id)?.singlePageApp == true) }
     }
 
     private fun open(id: String, state: ServerState.Running): ServerState {
@@ -179,6 +184,22 @@ class HostService : Service() {
         }
     }
 
+    /** For the log. Each tunnel looks after itself. */
+    private suspend fun followNetwork() {
+        val watcher = NetworkWatcher(this)
+        watcher.start()
+        try {
+            var before: String? = null
+            watcher.network.collect { network ->
+                val now = if (network == null) NO_NETWORK else watcher.nameOf(network)
+                if (now != before) app.logs.tell("network", if (network == null) "The phone has no network." else "The phone is online, through $now.", error = network == null)
+                before = now
+            }
+        } finally {
+            watcher.stop()
+        }
+    }
+
     /** Adds up what the app needs, and keeps the numbers of the websites. */
     private suspend fun measure() {
         var minutes = 0
@@ -186,6 +207,10 @@ class HostService : Service() {
             runCatching { app.statistics.usage() }.onFailure { Log.w(TAG, "Could not measure the app", it) }
             // Not more often, because flash storage wears out.
             if (++minutes % SAVE_EVERY_MINUTES == 0) app.statistics.save()
+            // Only adds to the end of a file, so it may be more often.
+            app.logs.alive()
+            app.logs.flush()
+            if (minutes % TIDY_EVERY_MINUTES == 0) app.logs.tidy()
             delay(MEASURE_EVERY_MS)
         }
     }
@@ -256,6 +281,7 @@ class HostService : Service() {
         PendingIntent.getActivity(this, 0, Intent(this, MainActivity::class.java), PendingIntent.FLAG_IMMUTABLE)
 
     override fun onDestroy() {
+        val byUser = !shouldRun
         work.launch {
             destroyed = true
             jobs?.cancel()
@@ -264,6 +290,7 @@ class HostService : Service() {
             app.statistics.serving = false
             app.statistics.save()
             releaseLocks()
+            app.logs.serverStopped(byUser)
             _state.value = HostState.Stopped
         }
         super.onDestroy()
@@ -330,8 +357,11 @@ class HostService : Service() {
         private const val RETRY_EVERY_MS = 60 * 1000L
         private const val MEASURE_EVERY_MS = 60 * 1000L
         private const val SAVE_EVERY_MINUTES = 5
+        private const val TIDY_EVERY_MINUTES = 60
+        private const val NO_NETWORK = ""
         private const val WELCOME = "welcome"
         private const val ACTION_STOP = "io.github.lazydroidhost.app.STOP"
+        private const val EXTRA_WHY = "why"
         private const val ACTION_SHOW = "io.github.lazydroidhost.app.SHOW"
 
         /**
@@ -347,9 +377,12 @@ class HostService : Service() {
         private val _state = MutableStateFlow<HostState>(HostState.Stopped)
         val state: StateFlow<HostState> = _state.asStateFlow()
 
-        /** Starts the web servers. If they're running, nothing changes: they follow the settings by themselves. */
-        fun start(context: Context) =
-            ContextCompat.startForegroundService(context, Intent(context, HostService::class.java))
+        /**
+         * Starts the web servers. If they're running, nothing changes: they follow the settings by themselves.
+         * [why] is for the log. Without it, somebody did that by hand.
+         */
+        fun start(context: Context, why: String? = null) =
+            ContextCompat.startForegroundService(context, Intent(context, HostService::class.java).putExtra(EXTRA_WHY, why))
 
         /**
          * Asks the running service to stop. Sent the same way as a start, so the two arrive in order:

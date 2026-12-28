@@ -15,6 +15,7 @@ class BootReceiver : BroadcastReceiver() {
             // An update closes the app, also under the hands of whoever just tapped the button for it.
             AppNotice.UPDATED.show(context, "LazyDroidHost was updated", "This is version ${BuildConfig.VERSION_NAME}.")
         }
-        Watchdog.revive(context)
+        // Since Android 15, the other signal also comes when somebody opens the app after stopping it in Android's settings.
+        Watchdog.revive(context, if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) "after the update of the app" else "by Android's signal for the start of the phone")
     }
 }

@@ -34,7 +34,7 @@ import java.io.File
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
-/** Counts what a website does. */
+/** Counts and logs what a website does. */
 interface Watch {
     val meter: CpuMeter
     /** Off: nobody needs to know anything about a request. */
@@ -102,6 +102,7 @@ class WebServer(
         // Browsers fetch some pages before anybody has opened them.
         val page = PAGE in attributes && method == HttpMethod.Get && request.header("Sec-Purpose")?.contains("prefetch") != true
         return Hit(
+            method = Sender.path(method.value).take(10),
             path = Sender.path(request.path()),
             status = status,
             bytes = if (method == HttpMethod.Head) 0 else response.headers[HttpHeaders.ContentLength]?.toLongOrNull() ?: 0,

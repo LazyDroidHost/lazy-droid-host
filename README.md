@@ -26,6 +26,7 @@ new release by itself.
 - Starts with the phone, and reconnects when the network changes
 - An admin page in the browser and a program for the command line, to manage the phone from elsewhere
 - Statistics for each site: visitors, pages, errors, and what the phone needs for it. They stay on the phone
+- Logs of the app and of each site, which say what happened, but not who visited
 - Updates of the app itself, and a backup of the settings for the next phone
 - Android 9 or newer, no root
 
@@ -51,6 +52,7 @@ If you want something that works today, look at these:
 - [Use your own domain](docs/OWN-DOMAIN.md): the Cloudflare part, step by step
 - [Manage the phone from elsewhere](docs/ADMIN.md): the admin page, the `ldh` command, and the [API](docs/API.md)
 - [Statistics](docs/STATISTICS.md): what the numbers mean, and what is stored
+- [Logs](docs/LOGS.md): what is written down, and for how long
 - [Roadmap](docs/ROADMAP.md): what comes in which version, and when v0.1 is done
 - [Design](docs/DESIGN.md): how the app is put together, and why
 - [Site package format](docs/SITE-PACKAGE.md): what a release needs, so the app can install it

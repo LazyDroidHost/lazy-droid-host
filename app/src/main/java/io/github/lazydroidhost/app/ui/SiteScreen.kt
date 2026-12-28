@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.lazydroidhost.app.HostApp
 import io.github.lazydroidhost.app.HostSettings
@@ -48,7 +49,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
-internal enum class SiteTab(val title: String) { OVERVIEW("Overview"), STATISTICS("Statistics"), SETTINGS("Settings") }
+internal enum class SiteTab(val title: String) { OVERVIEW("Overview"), STATISTICS("Statistics"), LOG("Log"), SETTINGS("Settings") }
 
 /** Everything about one website. */
 @Composable
@@ -70,10 +71,11 @@ internal fun SiteScreen(
 
     val tabs = @Composable {
         SecondaryTabRow(selectedTabIndex = tab.ordinal) {
-            for (one in SiteTab.entries) Tab(selected = one == tab, onClick = { onTab(one) }, text = { Text(one.title) })
+            for (one in SiteTab.entries) Tab(selected = one == tab, onClick = { onTab(one) }, text = { FittingText(one.title, 14.sp) })
         }
     }
-    Page(settings.name, back, scroll = key(tab) { rememberScrollState() }, tabs = tabs) {
+    val scroll = key(tab) { rememberScrollState() }
+    Page(settings.name, back, scroll, tabs) {
         if (server is ServerState.Failed) Text(server.message, color = MaterialTheme.colorScheme.error)
         when (tab) {
             SiteTab.OVERVIEW -> {
@@ -81,6 +83,7 @@ internal fun SiteScreen(
                 AddressCard(site, settings, all, server, domain)
             }
             SiteTab.STATISTICS -> StatsView(app, all, site.id)
+            SiteTab.LOG -> LogView(app, all, site.id, scroll)
             SiteTab.SETTINGS -> {
                 SourceCard(site.deployer, settings, ::change) {
                     app.sites.install(site.id, it)

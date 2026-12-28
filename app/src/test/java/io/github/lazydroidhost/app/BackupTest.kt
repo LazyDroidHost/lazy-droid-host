@@ -11,7 +11,7 @@ class BackupTest {
     private val blog = SiteSettings("main", 8090, Repo("me", "blog"), localNetwork = true)
     private val shop = SiteSettings("a1b2c3d4", 9000, Repo("me", "shop"), UpdateMode.ASK, singlePageApp = true, temporary = true)
     private val draft = SiteSettings("x", 8092, typedRepo = "me/pa")
-    private val settings = HostSettings(listOf(blog, shop, draft), ownDomain = true, startWithPhone = false, appUpdates = UpdateMode.OFF, statistics = false)
+    private val settings = HostSettings(listOf(blog, shop, draft), ownDomain = true, startWithPhone = false, appUpdates = UpdateMode.OFF, statistics = false, appLogDays = 90, siteLogDays = 0)
 
     private fun refused(text: String) = assertThrows(BackupException::class.java) { Backup.read(text) }.message.orEmpty()
 
@@ -34,6 +34,11 @@ class BackupTest {
     @Test fun `reads this format forever`() {
         val stored = file("""[{"id":"main","port":8090,"repo":{"owner":"me","name":"blog"},"updates":"SOMETHING_NEW","later":1}]""")
         assertEquals(HostSettings(listOf(SiteSettings("main", 8090, Repo("me", "blog")))), Backup.read(stored))
+    }
+
+    @Test fun `keeps logs within bounds`() {
+        val read = Backup.read("""{"app":"LazyDroidHost","format":1,"sites":[],"appLogDays":0,"siteLogDays":99999}""")
+        assertEquals(1 to 365, read.appLogDays to read.siteLogDays)
     }
 
     @Test fun `refuses other files`() {

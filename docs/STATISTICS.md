@@ -40,6 +40,8 @@ domain is a program of its own, for all websites together.
 
 The processor counts for all cores together: with 8 cores, 12.5% is one busy core.
 
+For single visits instead of numbers, see the [logs](LOGS.md).
+
 ## Privacy
 
 - **Everything stays on your phone.** Nothing is sent to anybody. Only you see it, in the app or with your key.

@@ -10,6 +10,7 @@
   <link rel="stylesheet" href="style.css">
   <script src="app.js" defer></script>
   <script src="stats.js" defer></script>
+  <script src="log.js" defer></script>
 </head>
 <body>
   <noscript><p class="page">This page needs JavaScript.</p></noscript>
@@ -39,6 +40,7 @@
       <nav class="page tabs" aria-label="Pages">
         <a href="#websites">Websites</a>
         <a href="#statistics">Statistics</a>
+        <a href="#logs">Logs</a>
         <a href="#settings">Settings</a>
       </nav>
     </header>
@@ -70,6 +72,13 @@
           <h1 id="statistics-title">Statistics</h1>
           <div id="filters" class="row filters"></div>
           <div id="stats" aria-live="off"></div>
+        </section>
+      </div>
+      <div id="view-logs" hidden>
+        <section aria-labelledby="logs-title">
+          <h1 id="logs-title">Logs</h1>
+          <div id="log-filters" class="row filters"></div>
+          <div id="log" aria-live="off"></div>
         </section>
       </div>
       <div id="view-settings" hidden>

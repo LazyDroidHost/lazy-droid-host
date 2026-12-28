@@ -148,13 +148,30 @@ website also works without one. A path prefix would break links that start with 
 - **Lists have an end:** names that are rare fall out when a day has more than 300. Otherwise, whoever asks for made-up
   addresses could fill the phone.
 
+## Logs
+
+- **One for the app, one for each website.** What happens to a website is in both: many requests can push a release out of
+  the website's own log.
+- **No addresses of visitors**, not even as an option. Statistics and logs promise the same.
+- **Text files that only grow.** Each line is one entry, and the name of a file is the number of its first one. So nothing is
+  ever rewritten, and a program can ask for what is new since a number. Whole files are deleted once they are too old, or
+  when the log gets bigger than 2 MB.
+- **Requests never wait for the storage.** They are collected in memory and written once a minute. What happens to the
+  app is written right away, because it may be about to end.
+- **A flood has an end:** 600 requests a minute for each website, then only their number. Otherwise, anybody could wear out the
+  flash storage.
+- **Why the app ended:** Android remembers that since version 11, and the app asks at its next start. The app also touches a
+  file every minute, so every phone knows how long the websites were gone.
+- **What cloudflared says isn't in them.** Its lines about single visitors can have whole addresses in them. They stay under
+  "Show log", in memory only.
+
 ## Backup
 
 The backup is a readable JSON file with the websites, their ports and the settings. It leaves out:
 
 - **The tunnel token, and the admin page.** Anyone who finds the file could read the token. And two phones on one tunnel take each other's
   visitors, which is exactly what happens if the old phone is still on.
-- **The statistics.**
+- **The statistics and the logs.**
 - **The websites' files.** The phone downloads the newest releases again. If the backup's website is here already, its
   versions stay.
 

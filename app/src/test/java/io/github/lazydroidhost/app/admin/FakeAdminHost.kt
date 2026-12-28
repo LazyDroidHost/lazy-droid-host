@@ -5,6 +5,9 @@ import io.github.lazydroidhost.app.Problem
 import io.github.lazydroidhost.app.SiteSettings
 import io.github.lazydroidhost.app.deploy.DeployStatus
 import io.github.lazydroidhost.app.deploy.Repo
+import io.github.lazydroidhost.app.logs.LogEntry
+import io.github.lazydroidhost.app.logs.LogPage
+import io.github.lazydroidhost.app.logs.LogQuery
 import io.github.lazydroidhost.app.service.ServerState
 import io.github.lazydroidhost.app.stats.Hit
 import io.github.lazydroidhost.app.stats.StatsJson
@@ -55,10 +58,14 @@ class FakeAdminHost(override var settings: HostSettings) : AdminHost {
     override fun usage(): UsageJson? = usage
     override fun versionSizes(id: String) = sizes[id].orEmpty()
     override fun stats(id: String?, range: StatsRange) = Traffic().let { traffic ->
-        repeat(visits[id] ?: 0) { traffic.add(Hit("/", 200, 1000, 2000, true, false, it.toLong() shl 52, null, null)) }
+        repeat(visits[id] ?: 0) { traffic.add(Hit("GET", "/", 200, 1000, 2000, true, false, it.toLong() shl 52, null, null)) }
         StatsJson(id, range.id, true, traffic.numbers(), emptyList(), traffic.pages.top(), emptyList(), emptyList(), emptyList(), emptyList())
     }
 
+    val logged = mutableListOf<LogEntry>()
+    var asked: LogQuery? = null
+    override fun log(id: String?, query: LogQuery) = LogPage(logged.take(query.limit), more = logged.size > query.limit).also { asked = query; done += "log $id" }
+    override fun clearLog(id: String?) { done += "clear log $id" }
     override fun clearStats(id: String?) { done += "clear $id" }
     override fun restore(backup: HostSettings) { done += "restore ${backup.sites.size}" }
     override fun checkApp() { done += "check app" }

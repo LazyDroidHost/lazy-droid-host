@@ -72,6 +72,11 @@ dialog hr { width: 100%; border: 0; border-top: 1px solid var(--line); margin: 4
 .order li > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .order .moves { z-index: 1; background: var(--field); border-radius: 8px; box-shadow: 0 0 0 2px var(--link); }
 .handle { touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; font-size: 1.25rem; line-height: 1; }
+.log { gap: 0; padding-block: 8px; }
+.log li { display: flex; gap: 16px; padding: 8px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; white-space: pre-wrap; }
+.log li:first-child { border-top: 0; }
+.log li > :first-child { flex: none; font-variant-numeric: tabular-nums; padding-top: 2px; }
+.log li > :last-child { min-width: 0; }
 .version { display: flex; align-items: center; gap: 12px; }
 .version > :first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 #toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: calc(100% - 32px); padding: 12px 20px; border-radius: 12px; background: var(--text); color: var(--bg); z-index: 1; }

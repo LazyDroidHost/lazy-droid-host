@@ -7,6 +7,7 @@ import io.github.lazydroidhost.app.SiteSettings
 import io.github.lazydroidhost.app.UpdateMode
 import io.github.lazydroidhost.app.deploy.Activity
 import io.github.lazydroidhost.app.deploy.Repo
+import io.github.lazydroidhost.app.logs.LogQuery
 import io.github.lazydroidhost.app.service.ServerState
 import io.github.lazydroidhost.app.stats.StatsRange
 import io.github.lazydroidhost.app.tunnel.TunnelState
@@ -78,6 +79,11 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
                     "GET" to { site(id); ok(host.stats(id, range(request))) },
                     "DELETE" to { site(id); host.clearStats(id); AdminResponse(204, "") },
                 )
+                3 if path[2] == "log" -> request.only(
+                    true,
+                    "GET" to { site(id); ok(host.log(id, logQuery(request))) },
+                    "DELETE" to { site(id); host.clearLog(id); AdminResponse(204, "") },
+                )
                 3 -> request.only(
                     path[2] in setOf("check", "install"),
                     "POST" to { host.check(id, repoOf(id), install = path[2] == "install"); accepted(site(id)) },
@@ -97,6 +103,11 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
                 "GET" to { ok(host.stats(null, range(request))) },
                 "DELETE" to { host.clearStats(null); AdminResponse(204, "") },
             )
+            "log" -> request.only(
+                path.size == 1,
+                "GET" to { ok(host.log(null, logQuery(request))) },
+                "DELETE" to { host.clearLog(null); AdminResponse(204, "") },
+            )
             "app" -> request.only(
                 path.size == 2 && path[1] in setOf("check", "install"),
                 "POST" to { if (path[1] == "install") installApp() else host.checkApp(); accepted(app()) },
@@ -113,6 +124,23 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
     private fun range(request: AdminRequest): StatsRange = request.query["range"].let { given ->
         if (given == null) StatsRange.DAY
         else StatsRange.of(given) ?: throw AdminException(400, "\"range\" has to be ${StatsRange.entries.joinToString(" or ") { it.id }}.")
+    }
+
+    private fun logQuery(request: AdminRequest): LogQuery {
+        fun yesNo(name: String, otherwise: Boolean) = request.query[name]?.let {
+            it.toBooleanStrictOrNull() ?: throw AdminException(400, "\"$name\" has to be true or false.")
+        } ?: otherwise
+
+        fun number(name: String, range: LongRange) = request.query[name]?.let {
+            it.toLongOrNull()?.takeIf { given -> given in range } ?: throw AdminException(400, "\"$name\" has to be a number from ${range.first}" + if (range.last < Long.MAX_VALUE) " to ${range.last}." else ".")
+        }
+        return LogQuery(
+            errors = yesNo("errors", false),
+            bots = yesNo("bots", true),
+            before = number("before", 1..Long.MAX_VALUE),
+            after = number("after", 0..Long.MAX_VALUE) ?: 0,
+            limit = number("limit", 1..1000L)?.toInt() ?: 100,
+        )
     }
 
     private fun AdminRequest.only(exists: Boolean, vararg methods: Pair<String, () -> AdminResponse>): AdminResponse {
@@ -192,7 +220,7 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
     }
 
     private fun settings() = host.settings.let {
-        SettingsJson(it.startWithPhone, nameOf(it.appUpdates), it.ownDomain, it.tunnelToken != null, it.statistics)
+        SettingsJson(it.startWithPhone, nameOf(it.appUpdates), it.ownDomain, it.tunnelToken != null, it.statistics, it.appLogDays, it.siteLogDays)
     }
 
     private fun sites(): List<SiteJson> {
@@ -294,6 +322,8 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
                 "startWithPhone" -> yesNo(name, value).let { on -> { all -> all.copy(startWithPhone = on) } }
                 "appUpdates" -> mode(name, value).let { mode -> { all -> all.copy(appUpdates = mode) } }
                 "statistics" -> yesNo(name, value).let { on -> { all -> all.copy(statistics = on) } }
+                "appLogDays" -> days(name, value, HostSettings.APP_LOG_DAYS).let { days -> { all -> all.copy(appLogDays = days) } }
+                "siteLogDays" -> days(name, value, HostSettings.SITE_LOG_DAYS).let { days -> { all -> all.copy(siteLogDays = days) } }
                 "ownDomain" -> yesNo(name, value).let { on ->
                     if (!on) keepConnection(request);
                     { all -> all.copy(ownDomain = on) }
@@ -354,6 +384,10 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
 
     private fun repo(value: JsonElement) =
         Repo.parse(text("repo", value)) ?: throw AdminException(400, "\"repo\" has to look like owner/repo.")
+
+    private fun days(name: String, value: JsonElement, range: IntRange) =
+        (value as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull?.takeIf { it in range }
+            ?: throw AdminException(400, "\"$name\" has to be a number from ${range.first} to ${range.last}.")
 
     private fun position(value: JsonElement, id: String?): Int {
         // One that is still to be added counts too.

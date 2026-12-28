@@ -27,7 +27,12 @@ data class Problem(
  * Remembers the last problems, also across restarts. Nobody watches a phone in a drawer, so by the time
  * somebody looks, most problems have solved themselves.
  */
-class ProblemLog(private val file: File, private val now: () -> Long = System::currentTimeMillis) {
+class ProblemLog(
+    private val file: File,
+    /** Hears about each problem that is new, has another message, or is solved. Also about the short ones. */
+    private val onChange: (Problem) -> Unit = {},
+    private val now: () -> Long = System::currentTimeMillis,
+) {
     private val json = Json { ignoreUnknownKeys = true }
     private val _problems = MutableStateFlow(
         runCatching { json.decodeFromString<List<Problem>>(file.readText()) }.getOrDefault(emptyList()).map {
@@ -49,15 +54,16 @@ class ProblemLog(private val file: File, private val now: () -> Long = System::c
         val open = before.firstOrNull { it.source == source && it.site == site && it.until == null }
         val after = when {
             open == null && message == null -> return
-            open == null -> listOf(Problem(source, message!!, now(), site = site)) + before
+            open == null -> listOf(Problem(source, message!!, now(), site = site).also(onChange)) + before
             message == null -> {
                 val end = now()
+                onChange(open.copy(until = end))
                 // A phone that changes networks is offline for a moment. That's not worth remembering.
                 if (end - open.since < WORTH_REMEMBERING_MS) before - open
                 else before.map { if (it === open) it.copy(until = end) else it }
             }
             vague || message == open.message -> return
-            else -> before.map { if (it === open) it.copy(message = message) else it }
+            else -> before.map { if (it === open) it.copy(message = message).also(onChange) else it }
         }.take(KEEP)
         save(after)
     }

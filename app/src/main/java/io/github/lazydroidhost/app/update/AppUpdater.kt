@@ -54,6 +54,8 @@ class AppUpdater(
     /** Hands a file to Android. The answer comes later, through [finished]. With `asked`, somebody is watching. */
     private val install: (apk: File, asked: Boolean) -> Unit,
     private val now: () -> Long = System::currentTimeMillis,
+    /** Hears what happened, in words, and whether it's a problem. */
+    private val tell: (String, Boolean) -> Unit = { _, _ -> },
 ) {
     private val lock = Mutex()
     private val current = AppVersion.parse(current)
@@ -87,6 +89,7 @@ class AppUpdater(
         }
         // The files follow some time after the tag.
         if (tag != record.available) releases.apk(tag)
+        if (tag != record.available) tell("$tag of the app is ready to install.", false)
         save(record.copy(available = tag, problem = null))
         if (install && tag != record.tried) handOver(tag, asked = false)
         save(record.copy(checkedAt = now()))
@@ -117,6 +120,7 @@ class AppUpdater(
         // Before the install, because that may end this app: no version gets the chance to do so in a loop.
         save(record.copy(tried = tag, problem = null))
         _status.update { it.copy(step = AppUpdateStep.Installing(tag)) }
+        tell("Installing $tag of the app.", false)
         install(apk, asked)
     }
 
@@ -163,6 +167,8 @@ class AppUpdater(
     }
 
     private fun save(record: AppUpdateRecord) {
+        // Without a network, the same problem comes back with every check.
+        if (record.problem != null && record.problem != this.record.problem) tell("Update of the app: ${record.problem}", true)
         // If this fails, the next check only has to find out again.
         runCatching {
             val temp = File(recordFile.path + ".tmp")

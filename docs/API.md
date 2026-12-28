@@ -23,10 +23,12 @@ curl -H "Authorization: Bearer ldh-7k3m-..." http://192.168.1.50:8089/api/v1/sta
 | `POST sites/<id>/check` | Looks for a new release |
 | `POST sites/<id>/install` | Looks for a new release and installs it |
 | `POST sites/<id>/versions/<version id>/activate` | Goes live with a version that is on the phone |
-| `GET settings`, `PATCH settings` | `startWithPhone`, `appUpdates`, `ownDomain`, `statistics`, and to write only: `tunnelToken` |
+| `GET settings`, `PATCH settings` | `startWithPhone`, `appUpdates`, `ownDomain`, `statistics`, `appLogDays`, `siteLogDays`, and to write only: `tunnelToken` |
 | `GET stats?range=7d` | What the websites did, and what the app needed for it. `range` is `24h`, `7d`, `30d` or `12m` |
 | `GET sites/<id>/stats?range=7d` | The same for one website |
 | `DELETE stats`, `DELETE sites/<id>/stats` | Deletes these numbers |
+| `GET log`, `GET sites/<id>/log` | What happened to the app, or to a website with each of its requests |
+| `DELETE log`, `DELETE sites/<id>/log` | Deletes that log |
 | `POST app/check`, `POST app/install` | Looks for a new version of the app, and installs it |
 | `GET backup`, `PUT backup` | The websites and settings as a file. `PUT` replaces all websites |
 
@@ -108,6 +110,33 @@ What the numbers mean is in [Statistics](STATISTICS.md).
 
 `cpuPercent` counts for all cores together. `kind` is `site`, `domain` for the tunnel of your own domain, `admin` for this
 API and its page, or `shared`. What can't be measured for one part is null there, and in `shared`.
+
+## Logs
+
+What is in them is in [Logs](LOGS.md).
+
+```json
+{
+  "entries": [
+    { "time": 1798448712000, "kind": "request", "text": "", "error": true, "n": 4711,
+      "request": { "method": "GET", "path": "/old-page", "status": 404, "bytes": 1100, "ms": 1.2, "country": "PH", "bot": false } },
+    { "time": 1798448700000, "kind": "website", "text": "v1.3.0 was installed, and is live now.", "error": false, "n": 4710, "request": null }
+  ],
+  "more": true
+}
+```
+
+- The newest entry comes first. `n` counts up in each log, so it also says which entry is newer.
+- `kind` is `request`, `website`, `app`, `server`, `tunnel`, `network`, `update`, `settings` or `admin`. There can be more later.
+- `status` is 0 if the visitor left before there was an answer.
+
+| Option | What you get |
+| --- | --- |
+| `limit=100` | So many entries at most, up to 1000. `more` says if there are older ones |
+| `before=4710` | Only entries with a lower `n`: the next page |
+| `after=4711` | Only entries with a higher `n`: what is new since then |
+| `errors=true` | Only what went wrong, and requests with a status from 400 on |
+| `bots=false` | Without requests by bots |
 
 ## Things that take a while
 

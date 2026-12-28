@@ -63,6 +63,8 @@ class Deployer(
     private val scope: CoroutineScope,
     private val sitePackage: SitePackage = SitePackage(),
     private val now: () -> Long = System::currentTimeMillis,
+    /** Hears what happened, in words. Problems are in the [status]. */
+    private val tell: (String) -> Unit = {},
 ) {
     private val lock = Mutex()
     private var deleted = false
@@ -114,6 +116,7 @@ class Deployer(
             try {
                 store.activate(version)
                 publish(record)
+                tell("${version.tag} is live now.")
             } catch (e: Exception) {
                 save(record.copy(problem = "Couldn't switch to ${version.tag}: ${e.message}"))
             }
@@ -135,12 +138,14 @@ class Deployer(
             ?: return before.copy(available = null, problem = "$repo has no full release yet.")
         if (tag == before.installedTag) return before.copy(available = null, problem = null)
         if (!install) {
+            if (tag != before.available) tell("$tag is ready to install.")
             return before.copy(available = tag, problem = before.refusedReason.takeIf { tag == before.refusedTag })
         }
 
         // Already here, for example because the newest release was withdrawn on GitHub.
         store.versions().firstOrNull { it.repo == repo.toString() && it.tag == tag }?.let {
             store.activate(it)
+            tell("$tag is live now. It was still on the phone.")
             return DeployRecord(repo = before.repo, installedTag = tag)
         }
 
@@ -150,6 +155,7 @@ class Deployer(
         }
         return try {
             install(repo, tag, asset)
+            tell("$tag was installed, and is live now.")
             DeployRecord(repo = before.repo, installedTag = tag)
         } catch (e: RefusedException) {
             val reason = "$tag was refused. ${e.message}"

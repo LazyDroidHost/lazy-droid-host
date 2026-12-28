@@ -48,6 +48,10 @@ class HostedSites(
     private val problems: ProblemLog,
     private val source: ReleaseSource,
     private val scope: CoroutineScope,
+    /** Hears what happened to a website, by its ID. */
+    private val tell: (String, String) -> Unit,
+    /** Hears how the tunnel of a website is doing, as long as the website is there. */
+    private val follow: suspend (CloudflaredTunnel, String) -> Unit,
     /** For what else is kept for a website, when it's removed. */
     private val onRemoved: (String) -> Unit,
 ) {
@@ -114,7 +118,7 @@ class HostedSites(
         val site = HostedSite(
             id = id,
             store = store,
-            deployer = Deployer(store, source, File(context.cacheDir, "deploy-$id"), scope),
+            deployer = Deployer(store, source, File(context.cacheDir, "deploy-$id"), scope, tell = { tell(id, it) }),
             tunnel = CloudflaredTunnel(context),
             scope = CoroutineScope(SupervisorJob(scope.coroutineContext[Job]) + Dispatchers.Default),
         )
@@ -143,6 +147,7 @@ class HostedSites(
                 .collect { problems.report(ProblemSource.UPDATES, it, site = site.id) }
         }
         site.scope.launch { problems.reportTunnel(site.tunnel, site.id) }
+        site.scope.launch { follow(site.tunnel, site.id) }
         site.scope.launch {
             settings.values.map { it.site(site.id)?.temporary == true }.distinctUntilChanged()
                 .collect { wanted -> if (!wanted) problems.report(ProblemSource.TUNNEL, null, site = site.id) }

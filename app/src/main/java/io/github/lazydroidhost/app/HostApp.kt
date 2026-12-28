@@ -2,6 +2,8 @@ package io.github.lazydroidhost.app
 
 import android.app.Application
 import io.github.lazydroidhost.app.deploy.GitHubReleases
+import io.github.lazydroidhost.app.logs.Logs
+import io.github.lazydroidhost.app.logs.endings
 import io.github.lazydroidhost.app.service.HostService
 import io.github.lazydroidhost.app.service.HostState
 import io.github.lazydroidhost.app.service.Watchdog
@@ -33,6 +35,8 @@ class HostApp : Application() {
 
     lateinit var settings: SettingsStore
         private set
+    lateinit var logs: Logs
+        private set
     lateinit var problems: ProblemLog
         private set
     lateinit var sites: HostedSites
@@ -55,7 +59,14 @@ class HostApp : Application() {
     override fun onCreate() {
         super.onCreate()
         settings = SettingsStore(this)
-        problems = ProblemLog(File(filesDir, "problems.json"))
+        logs = Logs(File(filesDir, "logs"), { settings.values.value }, scope)
+        logs.started(BuildConfig.VERSION_NAME, settings.bootCount()) { since -> endings(this, since) }
+        logCrashes()
+        settings.onChange = { before, after ->
+            logs.changed(before, after)
+            if (after.appLogDays < before.appLogDays || after.siteLogDays < before.siteLogDays) scope.launch(Dispatchers.IO) { logs.tidy() }
+        }
+        problems = ProblemLog(File(filesDir, "problems.json"), onChange = logs::problem)
         meters = PhoneMeters(this)
         statistics = Statistics(
             dir = File(filesDir, "stats"),
@@ -71,7 +82,12 @@ class HostApp : Application() {
             problems = problems,
             source = github,
             scope = scope,
-            onRemoved = { statistics.forget(it) },
+            tell = { id, text -> logs.tellSite(id, text) },
+            follow = { tunnel, id -> logs.follow(tunnel, id) },
+            onRemoved = {
+                statistics.forget(it)
+                logs.forget(it)
+            },
         )
         domainTunnel = CloudflaredTunnel(this)
         updater = AppUpdater(
@@ -84,8 +100,10 @@ class HostApp : Application() {
                 Watchdog.lookSoon(this)
                 // Android ends the app without asking.
                 statistics.save()
+                logs.flush()
                 installer.install(apk, asked)
             },
+            tell = { text, error -> logs.tell("update", text, error) },
         )
         scope.launch {
             combine(HostService.state.filter { it != HostState.Starting }, settings.values, ::domainTarget)
@@ -93,9 +111,19 @@ class HostApp : Application() {
                 .collect(domainTunnel::connect)
         }
         scope.launch { problems.reportTunnel(domainTunnel, site = null) }
+        scope.launch { logs.follow(domainTunnel, site = null) }
         scope.launch {
             settings.values.map { it.ownDomain && it.tunnelToken != null }.distinctUntilChanged()
                 .collect { wanted -> if (!wanted) problems.report(ProblemSource.TUNNEL, null) }
+        }
+    }
+
+    /** Android then ends the app as usual, and says so too. But only this knows where it happened. */
+    private fun logCrashes() {
+        val next = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { thread, e ->
+            runCatching { logs.crashed(e) }
+            next?.uncaughtException(thread, e)
         }
     }
 
@@ -119,6 +147,11 @@ class HostApp : Application() {
 /** Doesn't depend on the websites or their ports, so a change there never interrupts the others. */
 internal fun domainTarget(state: HostState, settings: HostSettings): TunnelTarget? =
     if (state is HostState.Running && settings.ownDomain) settings.tunnelToken?.let(TunnelTarget::OwnDomain) else null
+
+internal suspend fun Logs.follow(tunnel: CloudflaredTunnel, site: String?) {
+    var connected: TunnelState.Connected? = null
+    tunnel.state.collect { connected = tunnel(site, connected, it) }
+}
 
 /** Right after the app starts, "off" doesn't mean that an old problem is solved. */
 internal suspend fun ProblemLog.reportTunnel(tunnel: CloudflaredTunnel, site: String?) =

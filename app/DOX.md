@@ -27,7 +27,9 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 
 - Statistics never store the address of a visitor, a number made from it, or what follows a `?`. The salt in `SettingsStore` never leaves the phone, and never changes: visitors would count twice.
 - Files that `stats/History.kt` wrote must still be read. New fields need a default.
-- Counting must never delay or break an answer, and everything in it that grows with visitors has a limit.
+- The logs never say who visited, and never have a token or key in them. What cloudflared says stays out too: it can have whole addresses in it. New settings get a line in `logs/Changes.kt`.
+- Files that `logs/Journal.kt` wrote must still be read. New fields need a default.
+- Counting and logging must never delay or break an answer, and everything in it that grows with visitors has a limit.
 - The admin page and `../cli/` use the API, and so do other people's programs. Within `v1`, only add to it, and keep `../docs/API.md` in line.
 - Everything in the API needs the key. It must not change the settings of the admin page, stop the app, or give out secrets. `AdminApiTest.kt` checks that.
 - The admin page is plain HTML, CSS and JavaScript without a build step. No cookies, no code or fonts from elsewhere, no inline scripts or styles, and text from outside never becomes HTML.
@@ -56,6 +58,7 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - **Backup** — the settings as a file, and back. Start: `Backup.kt`. Files: `ui/BackupCard.kt`, `site/HostedSites.kt`.
 - **Admin page and API** — manages the phone from a browser or a program, on its own port and with a key. Start: `admin/AdminApi.kt`. Files: `admin/`, `src/main/assets/admin/`, `ui/AdminCard.kt`, `service/HostService.kt`, `../docs/API.md`.
 - **Statistics** — counts visits, keeps them by hour, day and month, and measures what the app and each website need. Start: `stats/Statistics.kt`. Files: `stats/`, `web/WebServer.kt`, `service/HostService.kt`, `ui/StatsView.kt`, `ui/Chart.kt`, `../docs/STATISTICS.md`.
+- **Logs** — writes down what happens to the app and each website, with every request, and why the app ended. Start: `logs/Logs.kt`. Files: `logs/`, `HostApp.kt`, `service/HostService.kt`, `ui/LogView.kt`, `src/main/assets/admin/log.js`, `../docs/LOGS.md`.
 - **Last problems** — remembers what went wrong, and for how long. Start: `ProblemLog.kt`. Files: `HostApp.kt`, `ui/HealthCards.kt`.
 - **Settings** — what the user chose, with the token encrypted. Start: `Settings.kt`. Files: `SecretBox.kt`, `ui/HomeScreen.kt`, `ui/SiteScreen.kt`.
 - **Screens** — four sections with a menu at the bottom, or at the side on wide screens, and one screen per website with tabs. All made of cards. Start: `ui/AppScreen.kt`. Files: `ui/HomeScreen.kt`, `ui/SiteScreen.kt`, `ui/`.

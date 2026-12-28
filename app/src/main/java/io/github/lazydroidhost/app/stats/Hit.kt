@@ -2,6 +2,7 @@ package io.github.lazydroidhost.app.stats
 
 /** One answer of a website, without anything that says who asked. */
 class Hit(
+    val method: String,
     /** Without what follows a "?", which can be personal. */
     val path: String,
     val status: Int,

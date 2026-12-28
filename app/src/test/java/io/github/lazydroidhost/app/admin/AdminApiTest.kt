@@ -11,6 +11,9 @@ import io.github.lazydroidhost.app.deploy.Activity
 import io.github.lazydroidhost.app.deploy.DeployRecord
 import io.github.lazydroidhost.app.deploy.DeployStatus
 import io.github.lazydroidhost.app.deploy.Repo
+import io.github.lazydroidhost.app.logs.LogEntry
+import io.github.lazydroidhost.app.logs.LogPage
+import io.github.lazydroidhost.app.logs.LoggedRequest
 import io.github.lazydroidhost.app.service.ServerState
 import io.github.lazydroidhost.app.site.SiteVersion
 import io.github.lazydroidhost.app.stats.StatsJson
@@ -59,7 +62,7 @@ class AdminApiTest {
         assertEquals(5000, status.time)
         assertEquals("connected", status.domain.state)
         assertEquals(listOf("main", null), status.domain.routes.map { it.site })
-        assertEquals(SettingsJson(startWithPhone = true, appUpdates = "ask", ownDomain = true, hasTunnelToken = true, statistics = true), status.settings)
+        assertEquals(SettingsJson(startWithPhone = true, appUpdates = "ask", ownDomain = true, hasTunnelToken = true, statistics = true, appLogDays = 30, siteLogDays = 7), status.settings)
         val (first, second) = status.sites
         assertEquals("v1", first.live)
         assertEquals("v2", first.available)
@@ -93,6 +96,32 @@ class AdminApiTest {
         call("PATCH", "sites/main", """{"repo":"https://github.com/me/new"}""").read<SiteJson>()
         assertEquals(listOf("install me/new"), host.done)
         assertEquals(shop, host.settings.site("a1"))
+    }
+
+    @Test fun `shows and deletes the logs`() {
+        val request = LoggedRequest("GET", "/a", 404, 1200, 3.2, "PH", bot = true)
+        host.logged += listOf(LogEntry(2000, "request", error = true, request = request, n = 2), LogEntry(1000, "website", "v1 is live now.", n = 1))
+        fun ask(query: Map<String, String>, path: String = "sites/main/log") = api.handle(AdminRequest("GET", path.split('/'), query = query))
+        val page = ask(mapOf("limit" to "1", "errors" to "true", "bots" to "false", "before" to "9", "after" to "3")).read<LogPage>()
+        assertEquals(LogPage(host.logged.take(1), more = true), page)
+        assertEquals(listOf(true, false, 9L, 3L, 1), host.asked!!.run { listOf(errors, bots, before, after, limit) })
+        assertEquals(2, ask(emptyMap(), "log").read<LogPage>().entries.size)
+        assertEquals(listOf(false, true, null, 0L, 100), host.asked!!.run { listOf(errors, bots, before, after, limit) })
+        assertEquals("\"errors\" has to be true or false.", ask(mapOf("errors" to "yes")).error(400))
+        assertEquals("\"limit\" has to be a number from 1 to 1000.", ask(mapOf("limit" to "1001")).error(400))
+        assertEquals("\"before\" has to be a number from 1.", ask(mapOf("before" to "0")).error(400))
+        assertEquals(404, call("GET", "sites/none/log").status)
+        host.done.clear()
+        assertEquals(204, call("DELETE", "log").status)
+        assertEquals(204, call("DELETE", "sites/a1/log").status)
+        assertEquals(listOf("clear log null", "clear log a1"), host.done)
+    }
+
+    @Test fun `changes how long logs are kept`() {
+        call("PATCH", "settings", """{"appLogDays":90,"siteLogDays":0}""").read<SettingsJson>().let { assertEquals(90 to 0, it.appLogDays to it.siteLogDays) }
+        assertEquals("\"appLogDays\" has to be a number from 1 to 365.", call("PATCH", "settings", """{"appLogDays":0}""").error(400))
+        assertEquals("\"siteLogDays\" has to be a number from 0 to 365.", call("PATCH", "settings", """{"siteLogDays":"7"}""").error(400))
+        assertEquals(90 to 0, host.settings.appLogDays to host.settings.siteLogDays)
     }
 
     @Test fun `changes the order of the websites`() {
@@ -160,7 +189,7 @@ class AdminApiTest {
     @Test fun `changes settings`() {
         val token = Base64.getEncoder().encodeToString("""{"a":"1","t":"2","s":"3"}""".toByteArray())
         val after = call("PATCH", "settings", """{"startWithPhone":false,"appUpdates":"off","ownDomain":false,"tunnelToken":"run --token $token"}""").read<SettingsJson>()
-        assertEquals(SettingsJson(startWithPhone = false, appUpdates = "off", ownDomain = false, hasTunnelToken = true, statistics = true), after)
+        assertEquals(SettingsJson(startWithPhone = false, appUpdates = "off", ownDomain = false, hasTunnelToken = true, statistics = true, appLogDays = 30, siteLogDays = 7), after)
         assertEquals(token, host.settings.tunnelToken)
         host.domain = TunnelState.Connected(routes = listOf(Route("blog.example.com", "", "http://localhost:8090")))
         assertTrue("still connected for a moment", call("GET", "sites/main").read<SiteJson>().addresses.isEmpty())
