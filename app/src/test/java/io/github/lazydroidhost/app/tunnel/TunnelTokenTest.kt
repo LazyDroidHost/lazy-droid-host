@@ -26,7 +26,7 @@ class TunnelTokenTest {
     }
 
     @Test fun `stays out of logs`() {
-        assertFalse(TunnelTarget(8090, token).toString().contains(token))
+        assertFalse(TunnelTarget.OwnDomain(token).toString().contains(token))
         assertFalse(HostSettings(tunnelToken = token).toString().contains(token))
     }
 }

@@ -59,7 +59,7 @@ internal fun BatteryCard() {
 
 /** What went wrong while nobody was looking. */
 @Composable
-internal fun ProblemsCard(problems: List<Problem>) {
+internal fun ProblemsCard(problems: List<Problem>, siteName: (String) -> String) {
     if (problems.isEmpty()) return
     var all by rememberSaveable { mutableStateOf(false) }
     Card(Modifier.fillMaxWidth()) {
@@ -71,9 +71,9 @@ internal fun ProblemsCard(problems: List<Problem>) {
                     Muted(
                         when (problem.source) {
                             ProblemSource.SERVER -> "Web server"
-                            ProblemSource.TUNNEL -> "Public address"
+                            ProblemSource.TUNNEL -> if (problem.site == null) "Your own domain" else "Temporary address"
                             ProblemSource.UPDATES -> "New releases"
-                        } + ", ${ago(problem.since)}. " +
+                        } + (problem.site?.let { " of ${siteName(it)}" } ?: "") + ", ${ago(problem.since)}. " +
                             (problem.until?.let { "Solved after ${duration(it - problem.since)}." } ?: "Not solved yet."),
                     )
                 }

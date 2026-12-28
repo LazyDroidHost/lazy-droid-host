@@ -9,7 +9,7 @@ import java.io.File
 
 class SiteStoreTest {
     @get:Rule val temp = TemporaryFolder()
-    private val store by lazy { SiteStore(temp.root) }
+    private val store by lazy { SiteStore(temp.root, "main") }
 
     private fun install(tag: String, sha: String): SiteVersion {
         File(store.startInstall(), "index.html").writeText(tag)

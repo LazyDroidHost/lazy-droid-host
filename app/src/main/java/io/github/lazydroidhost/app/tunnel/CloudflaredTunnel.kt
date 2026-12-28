@@ -29,9 +29,15 @@ import java.io.File
 import java.io.IOException
 import java.util.concurrent.TimeUnit
 
-/** What to connect. Without a [token], Cloudflare hands out a temporary address. */
-data class TunnelTarget(val port: Int, val token: String?) {
-    override fun toString() = "TunnelTarget(port=$port, ${if (token == null) "temporary" else "own domain"})"
+/** What to connect. */
+sealed interface TunnelTarget {
+    /** Cloudflare hands out an address for this port. */
+    data class Temporary(val port: Int) : TunnelTarget
+
+    /** The routes set up in Cloudflare decide which hostname leads to which port. */
+    data class OwnDomain(val token: String) : TunnelTarget {
+        override fun toString() = "OwnDomain"
+    }
 }
 
 sealed interface TunnelState {
@@ -40,29 +46,19 @@ sealed interface TunnelState {
     data object WaitingForNetwork : TunnelState
     data object Connecting : TunnelState
     /**
-     * [url] is null until Cloudflare has told us. [warning] is set if visitors can't get to the site, and
-     * [needsRoute] if that's because the tunnel is new and Cloudflare has no address for it yet.
+     * [url] is the temporary address, null until Cloudflare has told us. [routes] are those of the user's own
+     * domain. Cloudflare sends them right after connecting, but nothing at all while there are none.
      */
-    data class Connected(val url: String?, val warning: String? = null, val needsRoute: Boolean = false) : TunnelState
+    data class Connected(val url: String? = null, val routes: List<Route> = emptyList()) : TunnelState
     /** [reason] is null if the connection was just lost. */
     data class Reconnecting(val reason: String?) : TunnelState
 }
 
-/** The state once connected, from what cloudflared has reported so far. */
-internal fun connectedState(target: TunnelTarget, temporaryUrl: String?, routes: List<Route>?): TunnelState.Connected {
-    if (target.token == null) return TunnelState.Connected(temporaryUrl)
-    // Cloudflare sends the routes right after connecting, but nothing at all while there are none.
-    if (routes.isNullOrEmpty()) return TunnelState.Connected(null, needsRoute = true)
-    val ours = routes.filter { it.leadsTo(target.port) }
+/** The address that leads to [port], if there is one. */
+fun List<Route>.addressOf(port: Int): String? {
+    val ours = filter { it.leadsTo(port) && "*" !in it.hostname }
     // A route for the whole hostname is a better address to show than one for a part of it.
-    val route = ours.firstOrNull { it.path.isEmpty() && "*" !in it.hostname } ?: ours.firstOrNull { "*" !in it.hostname }
-    return TunnelState.Connected(
-        url = route?.let { "https://${it.hostname}" },
-        warning = if (ours.isNotEmpty()) null else {
-            "Cloudflare sends visitors to ${routes.map { it.service }.distinct().joinToString()}, which isn't this app. " +
-                "In Cloudflare, open the Routes tab of the tunnel and change the service URL to http://localhost:${target.port}."
-        },
-    )
+    return (ours.firstOrNull { it.path.isEmpty() } ?: ours.firstOrNull())?.let { "https://${it.hostname}" }
 }
 
 /**
@@ -101,7 +97,10 @@ class CloudflaredTunnel(private val context: Context) {
     init {
         scope.launch {
             var job: Job? = null
+            var current: TunnelTarget? = null
             for (target in targets) {
+                if (target == current) continue
+                current = target
                 job?.cancelAndJoin()
                 job = null
                 when {
@@ -122,6 +121,12 @@ class CloudflaredTunnel(private val context: Context) {
         targets.trySend(target)
     }
 
+    /** Disconnects for good. */
+    fun close() {
+        targets.trySend(null)
+        targets.close()
+    }
+
     /** The cloudflared that runs now. */
     private class Run {
         /** Null while none is running. */
@@ -137,7 +142,7 @@ class CloudflaredTunnel(private val context: Context) {
         val restarts = Channel<String>(Channel.CONFLATED)
         val run = Run()
         try {
-            killLeftovers()
+            cleanUpOnce(binary.path)
             coroutineScope {
                 launch {
                     var previous = watcher.network.value
@@ -198,10 +203,10 @@ class CloudflaredTunnel(private val context: Context) {
             val reader = launch(Dispatchers.IO) {
                 val connections = mutableSetOf<Int>()
                 var temporaryUrl: String? = null
-                var routes: List<Route>? = null
+                var routes = emptyList<Route>()
                 fun showConnected() {
                     if (connections.isEmpty()) return
-                    val state = connectedState(target, temporaryUrl, routes)
+                    val state = TunnelState.Connected(temporaryUrl, routes)
                     run.connected = state
                     _state.value = state
                 }
@@ -280,7 +285,10 @@ class CloudflaredTunnel(private val context: Context) {
         val edges = EdgeAddresses.resolve()
         if (edges.isEmpty()) note("Could not look up Cloudflare's tunnel servers; letting cloudflared try")
         edges.forEach { args += listOf("--edge", it) }
-        args += if (target.token != null) listOf("run") else listOf("--url", "http://127.0.0.1:${target.port}")
+        args += when (target) {
+            is TunnelTarget.OwnDomain -> listOf("run")
+            is TunnelTarget.Temporary -> listOf("--url", "http://127.0.0.1:${target.port}")
+        }
         note("Starting cloudflared")
         return ProcessBuilder(args)
             .directory(home)
@@ -289,7 +297,7 @@ class CloudflaredTunnel(private val context: Context) {
                 environment()["HOME"] = home.path
                 environment()["TMPDIR"] = context.cacheDir.path
                 // Not as an argument, which would show up in the list of processes.
-                target.token?.let { environment()["TUNNEL_TOKEN"] = it }
+                if (target is TunnelTarget.OwnDomain) environment()["TUNNEL_TOKEN"] = target.token
             }
             .start()
     }
@@ -302,15 +310,6 @@ class CloudflaredTunnel(private val context: Context) {
         }
     }
 
-    /** Ends cloudflared processes from before, if Android killed the app without a chance to clean up. */
-    private fun killLeftovers() {
-        for (dir in File("/proc").listFiles().orEmpty()) {
-            val pid = dir.name.toIntOrNull()?.takeIf { it != android.os.Process.myPid() } ?: continue
-            val command = runCatching { File(dir, "cmdline").readText() }.getOrNull() ?: continue
-            if (command.startsWith(binary.path)) android.os.Process.killProcess(pid)
-        }
-    }
-
     private fun note(line: String) {
         Log.i(TAG, line)
         _log.update { (it + line).takeLast(LOG_LINES) }
@@ -320,5 +319,22 @@ class CloudflaredTunnel(private val context: Context) {
         const val TAG = "CloudflaredTunnel"
         const val LOG_LINES = 200
         const val RECONNECT_GRACE_MS = 15_000L
+
+        private var cleanedUp = false
+
+        /**
+         * Ends cloudflared processes from before, if Android killed the app without a chance to clean up.
+         * Only before the first tunnel starts: later, it would end the tunnels of the other websites.
+         */
+        @Synchronized
+        fun cleanUpOnce(binary: String) {
+            if (cleanedUp) return
+            cleanedUp = true
+            for (dir in File("/proc").listFiles().orEmpty()) {
+                val pid = dir.name.toIntOrNull()?.takeIf { it != android.os.Process.myPid() } ?: continue
+                val command = runCatching { File(dir, "cmdline").readText() }.getOrNull() ?: continue
+                if (command.startsWith(binary)) android.os.Process.killProcess(pid)
+            }
+        }
     }
 }

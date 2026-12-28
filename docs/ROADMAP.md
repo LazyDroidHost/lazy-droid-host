@@ -2,7 +2,7 @@
 
 Only test builds are out so far. Versions are in order, without dates.
 
-## v0.1: one static site
+## v0.1: static sites
 
 **Goal:** paste `owner/repo` and a tunnel token, and the site is online. Publish a release, and the phone
 updates itself.
@@ -12,9 +12,11 @@ updates itself.
    [serving rules](SITE-PACKAGE.md#how-files-are-served).
 3. **Install releases** (done). Check, download, verify, unpack, switch. Keep three versions, with rollback.
 4. **Go public** (done). Cloudflare Tunnel with your own domain or a temporary address.
-5. **Run unattended** (built, not yet tested on a real phone). Start at boot, survive network changes, show the
+5. **Run unattended** (done). Start at boot, survive network changes, show the
    live version, the last check and the last error.
-6. **Ship it.** Setup guide (so far: [your own domain](OWN-DOMAIN.md)), app updates, and backup of the settings.
+6. **Several websites** (built, not yet tested on a real phone). Each has its own repository, versions, port and
+   temporary address. One tunnel for your own domain leads to all of them.
+7. **Ship it.** Setup guide (so far: [your own domain](OWN-DOMAIN.md)), app updates, and backup of the settings.
 
 **Done when** the [demo site](https://github.com/LazyDroidHost/lazy-droid-hosting-demo) runs on a spare phone
 for 7 days, and in that time:
@@ -25,11 +27,10 @@ for 7 days, and in that time:
 - [ ] comes back by itself after a restart of the phone
 - [ ] comes back by itself after the Wi-Fi drops
 
-**Not in v0.1:** server code, private repositories, more than one site, building on the phone, Google Play.
+**Not in v0.1:** server code, private repositories, building on the phone, Google Play.
 
-## v0.2: more sites
+## v0.2: private sites
 
-- Several sites, told apart by hostname
 - Private repositories, with a read-only GitHub token
 - A reusable GitHub Action that builds the site package
 

@@ -6,24 +6,50 @@ import io.github.lazydroidhost.app.deploy.Repo
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.serialization.Serializable
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 
 enum class UpdateMode { AUTOMATIC, ASK, OFF }
 
-enum class PublicMode { OFF, TEMPORARY, OWN_DOMAIN }
-
-data class HostSettings(
+/** What the user chose for one website. [id] names its folder on disk and never changes. */
+@Serializable
+data class SiteSettings(
+    val id: String,
+    val port: Int,
     val repo: Repo? = null,
     val updates: UpdateMode = UpdateMode.AUTOMATIC,
-    val public: PublicMode = PublicMode.OFF,
-    val tunnelToken: String? = null,
-    val port: Int = DEFAULT_PORT,
-    /** Off: only this phone, and later the tunnel, can connect. */
-    val localNetwork: Boolean = false,
     val singlePageApp: Boolean = false,
+    /** Whether this website has a temporary address, through a tunnel of its own. */
+    val temporary: Boolean = false,
+) {
+    val name get() = repo?.name ?: "New website"
+
+    companion object {
+        /** The website from before there could be several. Its files are in this folder. */
+        const val FIRST = "main"
+    }
+}
+
+data class HostSettings(
+    val sites: List<SiteSettings> = listOf(SiteSettings(SiteSettings.FIRST, DEFAULT_PORT)),
+    /** Whether the tunnel for the user's own domain is on. All websites share it. */
+    val ownDomain: Boolean = false,
+    val tunnelToken: String? = null,
+    /** Off: only this phone and the tunnels can connect. */
+    val localNetwork: Boolean = false,
     val startWithPhone: Boolean = true,
 ) {
+    fun site(id: String) = sites.firstOrNull { it.id == id }
+
+    fun withSite(id: String, change: (SiteSettings) -> SiteSettings) =
+        copy(sites = sites.map { if (it.id == id) change(it) else it })
+
+    /** The first port from [DEFAULT_PORT] up that no website has yet. */
+    fun freePort(): Int = (DEFAULT_PORT..PORTS.last).first { port -> sites.none { it.port == port } }
+
     /** The generated one would put the token in any log that prints the settings. */
-    override fun toString() = "HostSettings(repo=$repo, updates=$updates, public=$public, port=$port)"
+    override fun toString() = "HostSettings(sites=$sites, ownDomain=$ownDomain, localNetwork=$localNetwork)"
 
     companion object {
         /** Not 8080, which SMS Gateway uses: both apps suit the same spare phone. */
@@ -34,17 +60,40 @@ data class HostSettings(
     }
 }
 
+/** Reads and writes the list of websites, also as versions up to beta 6 stored their only one. */
+internal object SitesCodec {
+    private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
+
+    fun encode(sites: List<SiteSettings>): String = json.encodeToString(sites)
+
+    fun decode(text: String): List<SiteSettings>? = runCatching { json.decodeFromString<List<SiteSettings>>(text) }.getOrNull()
+
+    fun legacy(repo: String?, updates: String?, public: String?, port: Int, singlePageApp: Boolean) = SiteSettings(
+        id = SiteSettings.FIRST,
+        port = port,
+        repo = repo?.let(Repo::parse),
+        updates = UpdateMode.entries.firstOrNull { it.name == updates } ?: UpdateMode.AUTOMATIC,
+        singlePageApp = singlePageApp,
+        temporary = public == "TEMPORARY",
+    )
+}
+
 class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("host", Context.MODE_PRIVATE)
     private val _values = MutableStateFlow(
         HostSettings(
-            repo = prefs.getString(REPO, null)?.let(Repo::parse),
-            updates = UpdateMode.entries.firstOrNull { it.name == prefs.getString(UPDATES, null) } ?: UpdateMode.AUTOMATIC,
-            public = PublicMode.entries.firstOrNull { it.name == prefs.getString(PUBLIC, null) } ?: PublicMode.OFF,
+            sites = prefs.getString(SITES, null)?.let(SitesCodec::decode) ?: listOf(
+                SitesCodec.legacy(
+                    repo = prefs.getString("repo", null),
+                    updates = prefs.getString("updates", null),
+                    public = prefs.getString("public", null),
+                    port = prefs.getInt("port", HostSettings.DEFAULT_PORT),
+                    singlePageApp = prefs.getBoolean("single_page_app", false),
+                ),
+            ),
+            ownDomain = prefs.getBoolean(OWN_DOMAIN, prefs.getString("public", null) == "OWN_DOMAIN"),
             tunnelToken = prefs.getString(TUNNEL_TOKEN, null)?.let(SecretBox::decrypt),
-            port = prefs.getInt(PORT, HostSettings.DEFAULT_PORT),
             localNetwork = prefs.getBoolean(LOCAL_NETWORK, false),
-            singlePageApp = prefs.getBoolean(SINGLE_PAGE_APP, false),
             startWithPhone = prefs.getBoolean(START_WITH_PHONE, true),
         ),
     )
@@ -55,30 +104,28 @@ class SettingsStore(context: Context) {
         get() = prefs.getBoolean(SWITCHED_ON, false)
         set(value) = prefs.edit { putBoolean(SWITCHED_ON, value) }
 
-    fun save(settings: HostSettings) {
+    /** Changes the newest settings, so two changes at the same time don't undo each other. */
+    @Synchronized
+    fun update(change: (HostSettings) -> HostSettings) {
+        val before = _values.value
+        val settings = change(before)
         prefs.edit {
-            putString(REPO, settings.repo?.toString())
-            putString(UPDATES, settings.updates.name)
-            putString(PUBLIC, settings.public.name)
-            if (settings.tunnelToken != _values.value.tunnelToken) {
+            putString(SITES, SitesCodec.encode(settings.sites))
+            putBoolean(OWN_DOMAIN, settings.ownDomain)
+            if (settings.tunnelToken != before.tunnelToken) {
                 putString(TUNNEL_TOKEN, settings.tunnelToken?.let(SecretBox::encrypt))
             }
-            putInt(PORT, settings.port)
             putBoolean(LOCAL_NETWORK, settings.localNetwork)
-            putBoolean(SINGLE_PAGE_APP, settings.singlePageApp)
             putBoolean(START_WITH_PHONE, settings.startWithPhone)
         }
         _values.value = settings
     }
 
     private companion object {
-        const val REPO = "repo"
-        const val UPDATES = "updates"
-        const val PUBLIC = "public"
+        const val SITES = "sites"
+        const val OWN_DOMAIN = "own_domain"
         const val TUNNEL_TOKEN = "tunnel_token"
-        const val PORT = "port"
         const val LOCAL_NETWORK = "local_network"
-        const val SINGLE_PAGE_APP = "single_page_app"
         const val START_WITH_PHONE = "start_with_phone"
         const val SWITCHED_ON = "switched_on"
     }

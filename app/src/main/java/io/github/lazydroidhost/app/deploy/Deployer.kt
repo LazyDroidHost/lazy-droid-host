@@ -65,6 +65,7 @@ class Deployer(
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val lock = Mutex()
+    private var deleted = false
     private val json = Json { ignoreUnknownKeys = true }
     private val recordFile = File(store.home, "deploy.record")
     private val _status = MutableStateFlow(DeployStatus())
@@ -83,6 +84,7 @@ class Deployer(
      */
     fun check(repo: Repo, install: Boolean, retry: Boolean = false): Job = scope.launch(Dispatchers.IO) {
         lock.withLock {
+            if (deleted) return@withLock
             // Another repository's history says nothing about this one.
             val before = readRecord().takeIf { it.repo == repo.toString() } ?: DeployRecord(repo = repo.toString())
             show(Activity.Checking)
@@ -107,6 +109,7 @@ class Deployer(
     /** Makes an installed version live, for example to roll back. */
     fun switchTo(version: SiteVersion): Job = scope.launch(Dispatchers.IO) {
         lock.withLock {
+            if (deleted) return@withLock
             val record = readRecord()
             try {
                 store.activate(version)
@@ -114,6 +117,16 @@ class Deployer(
             } catch (e: Exception) {
                 save(record.copy(problem = "Couldn't switch to ${version.tag}: ${e.message}"))
             }
+        }
+    }
+
+    /** Deletes the website's files, after whatever is still running. Nothing works here anymore afterwards. */
+    fun delete(): Job = scope.launch(Dispatchers.IO) {
+        lock.withLock {
+            deleted = true
+            store.home.deleteRecursively()
+            cacheDir.deleteRecursively()
+            _status.value = DeployStatus()
         }
     }
 
@@ -148,6 +161,7 @@ class Deployer(
     }
 
     private fun install(repo: Repo, tag: String, asset: SiteAsset) {
+        cacheDir.mkdirs()
         val zip = File(cacheDir, "site.zip.part")
         try {
             show(Activity.Downloading(tag, null))

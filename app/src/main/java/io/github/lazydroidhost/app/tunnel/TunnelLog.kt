@@ -16,11 +16,13 @@ sealed interface LogEvent {
 /** Where Cloudflare sends the visitors of a hostname. Set up in the Cloudflare dashboard. */
 @Serializable
 data class Route(val hostname: String = "", val path: String = "", val service: String = "") {
-    /** Whether [service] is the web server of this app. */
-    fun leadsTo(port: Int): Boolean {
-        val uri = runCatching { URI(service) }.getOrNull() ?: return false
-        return uri.scheme == "http" && uri.host in LOCAL && (if (uri.port == -1) 80 else uri.port) == port
+    /** The port on this phone that it leads to, over plain HTTP. Null if it leads anywhere else. */
+    val port: Int? get() {
+        val uri = runCatching { URI(service) }.getOrNull() ?: return null
+        return if (uri.scheme == "http" && uri.host in LOCAL) (if (uri.port == -1) 80 else uri.port) else null
     }
+
+    fun leadsTo(port: Int): Boolean = this.port == port
 
     private companion object {
         val LOCAL = setOf("localhost", "127.0.0.1")

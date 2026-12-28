@@ -25,7 +25,7 @@ class DeployerTest {
     private var clock = 1_000L
 
     @Before fun start() {
-        store = SiteStore(temp.newFolder("files"))
+        store = SiteStore(temp.newFolder("files"), "main")
         deployer = newDeployer()
     }
 
@@ -190,5 +190,15 @@ class DeployerTest {
             assertEquals("tag $tag", page)
         }
         assertEquals(store.home, store.currentRoot().parentFile)
+    }
+
+    @Test fun `deletes a website for good, also for checks that were waiting`() {
+        github.publish("v1")
+        check()
+        runBlocking { deployer.delete().join() }
+        assertTrue(!store.home.exists())
+        check()
+        assertTrue(!store.home.exists())
+        assertNull(deployer.status.value.live)
     }
 }

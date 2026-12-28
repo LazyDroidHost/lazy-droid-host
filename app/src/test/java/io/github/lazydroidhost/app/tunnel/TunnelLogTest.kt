@@ -74,17 +74,16 @@ class TunnelLogTest {
             .forEach { assertFalse(it, Route(service = it).leadsTo(8090)) }
     }
 
-    @Test fun `shows the address, or what is wrong with the routes`() {
-        val own = TunnelTarget(8090, "token")
+    @Test fun `finds the address of each website`() {
         val api = Route("api.example.com", "^/x", "http://localhost:8090")
         val www = Route("www.example.com", "", "http://localhost:8090")
-        assertEquals(TunnelState.Connected("https://www.example.com"), connectedState(own, null, listOf(api, www)))
-        assertEquals(TunnelState.Connected("https://api.example.com"), connectedState(own, null, listOf(api)))
-        assertEquals(TunnelState.Connected(null), connectedState(own, null, listOf(Route("*.example.com", "", "http://localhost:8090"))))
-        assertTrue(connectedState(own, null, listOf(Route("a.example.com", "", "http://localhost:8080"))).warning!!.contains("http://localhost:8080, which"))
-        assertEquals(TunnelState.Connected(null, needsRoute = true), connectedState(own, null, emptyList()))
-        assertEquals(TunnelState.Connected(null, needsRoute = true), connectedState(own, null, null))
-        assertEquals(TunnelState.Connected("https://x.trycloudflare.com"), connectedState(TunnelTarget(8090, null), "https://x.trycloudflare.com", null))
+        val blog = Route("blog.example.com", "", "http://127.0.0.1:8091")
+        val all = listOf(api, www, blog, Route("nas.example.com", "", "http://192.168.1.5:8092"), Route("*.example.com", "", "http://localhost:8093"))
+        assertEquals("https://www.example.com", all.addressOf(8090))
+        assertEquals("https://blog.example.com", all.addressOf(8091))
+        assertEquals("https://api.example.com", listOf(api).addressOf(8090))
+        listOf(8092, 8093, 8094).forEach { assertNull(all.addressOf(it)) }
+        assertEquals(listOf(8090, 8090, 8091, null, 8093), all.map { it.port })
     }
 
     @Test fun `alternates Cloudflare's regions, IPv4 first`() {

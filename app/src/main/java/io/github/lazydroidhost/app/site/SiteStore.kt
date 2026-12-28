@@ -27,9 +27,9 @@ data class SiteVersion(
  *
  * Until a version is live, the welcome page is served.
  */
-class SiteStore(filesDir: File, siteId: String = "main") {
+class SiteStore(filesDir: File, siteId: String) {
     val home = File(filesDir, "sites/$siteId")
-    val welcome = File(filesDir, "welcome")
+    val welcome = File(filesDir, WELCOME)
     private val pointer = File(home, "current")
     private val incoming = File(home, ".incoming")
     private val json = Json { ignoreUnknownKeys = true }
@@ -105,6 +105,9 @@ class SiteStore(filesDir: File, siteId: String = "main") {
     }
 
     companion object {
+        /** The folder with the welcome page, shared by all websites. */
+        const val WELCOME = "welcome"
+
         /** Starts with a letter or digit, so it can't be "..", a hidden folder or a path. */
         private val FOLDER_NAME = Regex("[A-Za-z0-9][A-Za-z0-9._-]*")
     }

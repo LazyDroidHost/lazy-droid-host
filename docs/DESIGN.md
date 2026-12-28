@@ -30,8 +30,8 @@ flowchart LR
 
 | Part | Notes |
 | --- | --- |
-| Web server | Ktor with the CIO engine, inside the app. Listens on `127.0.0.1:8090` by default, or on the local network if turned on |
-| Tunnel | cloudflared, built from source and shipped in the APK, run as a child process |
+| Web server | Ktor with the CIO engine, inside the app. One for each website. The first listens on `127.0.0.1:8090`, or on the local network if turned on |
+| Tunnel | cloudflared, built from source and shipped in the APK. One child process for your own domain, and one for each temporary address |
 | Deployer | Finds, downloads, checks and unpacks releases, and switches versions |
 | Service | Foreground service with wake and Wi-Fi locks; starts at boot |
 | Updater | Updates the app itself from this repository's releases |
@@ -72,20 +72,27 @@ The app also remembers which release it installed last, apart from which version
 stays: the next check only installs something newer. If you delete a release on GitHub, the one before it is the
 latest again, and the phone goes back to it.
 
-Folders are kept per site from the start (`sites/<id>/<version>/`), so several sites can come later without
-moving anything.
+## Several websites
+
+- **Each website has its own port and its own web server.** The first one gets 8090, the next one the first free port
+  after it. One that can't open its port doesn't stop the others, and is tried again every minute.
+- **Each has its own files** (`sites/<id>/<version>/`), its own checks and its own rollback. The website from before
+  there could be several keeps the ID `main`, so nothing had to move.
+- **A change to one website never interrupts another.** The service compares what runs with the settings, and only
+  opens and closes what differs.
+
+Ports tell the websites apart, not hostnames or paths. The app then needs to know nothing about domains, and each
+website also works without one. A path prefix would break links that start with `/`.
 
 ## Public access
 
-- **Your own domain:** a Cloudflare Tunnel token, and a hostname that points to the app's port. The app learns the
-  hostname from Cloudflare, so nobody has to type it, and warns if it points to another port. The token is stored
-  encrypted with a key from the Android Keystore.
-- **Try it out:** a temporary `trycloudflare.com` address with no account. SMS Gateway dropped these because
+- **Your own domain:** one Cloudflare Tunnel token for all websites, and for each website a hostname that points to
+  its port. The app learns the hostnames from Cloudflare, so nobody has to type them, and warns if one points to a
+  port that no website uses. The token is stored encrypted with a key from the Android Keystore.
+- **Try it out:** a temporary `trycloudflare.com` address with no account, switched on for each website by itself.
+  Each needs a tunnel of its own, because Cloudflare gives out one address per tunnel. SMS Gateway dropped these because
   exposing an SMS API by accident is dangerous. For a public website, being public is the purpose.
   Some ad and malware blocklists block these addresses, because they are also abused.
-
-Later, several sites are told apart by hostname and not by path, because a path prefix breaks links that
-start with `/`.
 
 ## Left alone in a drawer
 

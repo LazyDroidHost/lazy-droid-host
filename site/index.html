@@ -91,12 +91,13 @@
         <div class="section-head">
           <p class="eyebrow">First version</p>
           <h2>What v0.1 will do</h2>
-          <p>One static site, done properly.</p>
+          <p>Static sites, done properly.</p>
         </div>
         <ul class="features">
           <li class="feature"><span class="tile">UPDATE</span><h3>Automatic, or when you say so</h3><p>Install each release right away, ask first, or stay on one version.</p></li>
           <li class="feature"><span class="tile">UNDO</span><h3>One-tap rollback</h3><p>The last three versions stay on the phone.</p></li>
           <li class="feature"><span class="tile">TUNNEL</span><h3>A public HTTPS address</h3><p>Use your own domain on Cloudflare, or a temporary address to try it out.</p></li>
+          <li class="feature"><span class="tile">MANY</span><h3>Several sites on one phone</h3><p>Each with its own repository, versions and address. They share one tunnel for your domain.</p></li>
           <li class="feature"><span class="tile">OUT</span><h3>Nothing listens for deploys</h3><p>The phone asks GitHub for new releases. There is no deploy token to leak.</p></li>
           <li class="feature"><span class="tile">24/7</span><h3>Made to be left alone</h3><p>Starts with the phone and reconnects when the network changes.</p></li>
           <li class="feature"><span class="tile">BSD-3</span><h3>Open source</h3><p>No account with us, and no server of ours in between.</p></li>
@@ -127,8 +128,8 @@ gh release create "$GITHUB_REF_NAME" site.zip SHA256SUMS.txt --generate-notes</c
           <h2>Static first, programs later</h2>
         </div>
         <ul class="versions">
-          <li><span class="v">v0.1</span><div><h3>One static site</h3><p>Everything above.</p></div></li>
-          <li><span class="v">v0.2</span><div><h3>More sites</h3><p>Several sites on one phone, private repositories, and a ready-made GitHub Action.</p></div></li>
+          <li><span class="v">v0.1</span><div><h3>Static sites</h3><p>Everything above.</p></div></li>
+          <li><span class="v">v0.2</span><div><h3>Private sites</h3><p>Private repositories, and a ready-made GitHub Action.</p></div></li>
           <li><span class="v">v0.3</span><div><h3>Signed releases</h3><p>The phone accepts only releases signed with your key.</p></div></li>
           <li><span class="v">v0.4</span><div><h3>Server code</h3><p>Go and Rust programs in a separate app, if tests on real phones work out. Node.js and Python may follow.</p></div></li>
         </ul>

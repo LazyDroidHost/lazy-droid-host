@@ -13,17 +13,11 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
-import kotlinx.coroutines.delay
 
 /** Opens the list of tunnels, after a login and the choice of an account if needed. */
 private const val TUNNELS = "https://dash.cloudflare.com/?to=/:account/tunnels"
@@ -46,18 +40,9 @@ internal fun TokenSteps() {
     Muted("Is the tunnel there already? Then select it, and copy the token from its \"Overview\" tab.")
 }
 
-/** For a tunnel that is connected, but has no address. Cloudflare doesn't say so by itself. */
+/** For a website that the tunnel doesn't lead to yet. */
 @Composable
 internal fun RouteSteps(port: Int) {
-    // The routes arrive a moment after the connection. Until then, it's too early to say they're missing.
-    var waited by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        delay(5_000)
-        waited = true
-    }
-    if (!waited) return
-    Text("Step 2 of 2: choose the address", style = MaterialTheme.typography.titleMedium)
-    Muted("The token works, but Cloudflare doesn't know yet which address belongs to this phone.")
     Steps(
         "Open Cloudflare and select your tunnel.",
         "On its \"Routes\" tab, select \"Add route\", then \"Published application\".",
