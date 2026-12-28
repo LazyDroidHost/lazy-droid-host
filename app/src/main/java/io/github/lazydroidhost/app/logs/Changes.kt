@@ -40,6 +40,7 @@ private fun changes(before: SiteSettings, after: SiteSettings): List<String> = b
     if (after.updates != before.updates) add("New releases: ${words(after.updates)}.")
     if (after.singlePageApp != before.singlePageApp) add("Single-page app: ${onOff(after.singlePageApp)}.")
     if (after.localNetwork != before.localNetwork) add("Local network: ${onOff(after.localNetwork)}.")
+    if (after.runner != before.runner && after.runner != 0) add("Runs in Runner ${after.runner}.")
     if (after.temporary != before.temporary) add("Temporary address: ${onOff(after.temporary)}.")
 }
 

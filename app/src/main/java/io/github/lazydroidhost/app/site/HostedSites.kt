@@ -1,6 +1,7 @@
 package io.github.lazydroidhost.app.site
 
 import android.content.Context
+import android.os.Build
 import io.github.lazydroidhost.app.HostSettings
 import io.github.lazydroidhost.app.ProblemLog
 import io.github.lazydroidhost.app.ProblemSource
@@ -9,10 +10,18 @@ import io.github.lazydroidhost.app.SiteSettings
 import io.github.lazydroidhost.app.deploy.Deployer
 import io.github.lazydroidhost.app.deploy.ReleaseSource
 import io.github.lazydroidhost.app.deploy.Repo
+import io.github.lazydroidhost.app.program.ProgramHost
+import io.github.lazydroidhost.app.program.ProgramPackage
+import io.github.lazydroidhost.app.program.ProgramState
+import io.github.lazydroidhost.app.program.ProgramWish
+import io.github.lazydroidhost.app.program.RunnerStarter
+import io.github.lazydroidhost.app.program.Runners
+import io.github.lazydroidhost.app.program.wish
 import io.github.lazydroidhost.app.reportTunnel
 import io.github.lazydroidhost.app.service.HostService
 import io.github.lazydroidhost.app.service.HostState
 import io.github.lazydroidhost.app.service.ServerState
+import io.github.lazydroidhost.app.stats.TunnelReading
 import io.github.lazydroidhost.app.tunnel.CloudflaredTunnel
 import io.github.lazydroidhost.app.tunnel.TunnelTarget
 import kotlinx.coroutines.CoroutineScope
@@ -20,9 +29,11 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filter
@@ -38,8 +49,17 @@ class HostedSite internal constructor(
     val deployer: Deployer,
     /** For its temporary address. The tunnel for the user's own domain is shared by all websites. */
     val tunnel: CloudflaredTunnel,
+    /** Runs its program, if it's a web app. */
+    val program: ProgramHost,
+    private val starter: RunnerStarter,
     internal val scope: CoroutineScope,
-)
+) {
+    /** What its program uses, or null if none runs. [port] is that of the website. */
+    fun programUse(port: Int): TunnelReading? = if (program.state.value is ProgramState.Running) starter.reading(port) else null
+
+    /** The size of its data and of its files in the Runner, or null if no program runs. */
+    fun programDisk(): Pair<Long, Long>? = if (program.state.value is ProgramState.Running) starter.disk() else null
+}
 
 /** All websites on this phone. Their order is in the settings: here, a new one would look like a change to the websites. */
 class HostedSites(
@@ -47,9 +67,12 @@ class HostedSites(
     private val settings: SettingsStore,
     private val problems: ProblemLog,
     private val source: ReleaseSource,
+    private val runners: Runners,
     private val scope: CoroutineScope,
     /** Hears what happened to a website, by its ID. */
     private val tell: (String, String) -> Unit,
+    /** Hears every line that a web app prints. */
+    private val said: (String, String) -> Unit,
     /** Hears how the tunnel of a website is doing, as long as the website is there. */
     private val follow: suspend (CloudflaredTunnel, String) -> Unit,
     /** For what else is kept for a website, when it's removed. */
@@ -73,16 +96,24 @@ class HostedSites(
     /** Makes [repo] the source of a website. That's also a yes to its current release, even with "Ask first". */
     fun install(id: String, repo: Repo) {
         settings.update { all -> all.withSite(id) { it.copy(repo = repo, typedRepo = "") } }
-        get(id)?.deployer?.check(repo, install = true, retry = true)
+        get(id)?.deployer?.check(repo, install = true, retry = true, trust = true)
     }
+
+    /**
+     * Chooses the Runner for a web app: one that it shares with others, or one of its own. Only once, because the web app's
+     * data is in there.
+     */
+    fun chooseRunner(id: String, number: Int) =
+        settings.update { all -> all.withSite(id) { if (it.runner == 0) it.copy(runner = number) else it } }
 
     /** Removes a website with all its versions from this phone. */
     @Synchronized
     fun remove(id: String) {
         val site = get(id) ?: return
+        val runner = settings.values.value.site(id)?.runner ?: 0
         settings.update { all -> all.copy(sites = all.sites.filter { it.id != id }) }
         _all.value -= site
-        discard(site)
+        discard(site, runner)
     }
 
     /**
@@ -92,12 +123,17 @@ class HostedSites(
     @Synchronized
     fun restore(backup: HostSettings) {
         val before = _all.value
+        val old = settings.values.value
         val after = backup.sites.map { site -> before.firstOrNull { it.id == site.id } ?: create(site.id) }
         // As in add and remove: nobody may find settings without the working parts.
         _all.value = after + (before - after.toSet())
-        settings.update { backup.copy(tunnelToken = it.tunnelToken, admin = it.admin) }
+        settings.update { all ->
+            // The data of a web app that is already here stays where it is.
+            val sites = backup.sites.map { site -> all.site(site.id)?.takeIf { it.runner != 0 }?.let { site.copy(runner = it.runner) } ?: site }
+            backup.copy(sites = sites, tunnelToken = all.tunnelToken, admin = all.admin)
+        }
         _all.value = after
-        (before - after.toSet()).forEach(::discard)
+        (before - after.toSet()).forEach { discard(it, old.site(it.id)?.runner ?: 0) }
         for (site in backup.sites) {
             val repo = site.repo ?: continue
             val hosted = get(site.id) ?: continue
@@ -105,8 +141,13 @@ class HostedSites(
         }
     }
 
-    private fun discard(site: HostedSite) {
+    private fun discard(site: HostedSite, runner: Int) {
         site.scope.cancel()
+        if (runner in runners.installed.value) scope.launch {
+            // First its program has to end.
+            site.scope.coroutineContext[Job]?.join()
+            RunnerStarter.remove(context, site.id, runner)
+        }
         site.tunnel.close()
         site.deployer.delete()
         problems.forget(site.id)
@@ -115,14 +156,19 @@ class HostedSites(
 
     private fun create(id: String): HostedSite {
         val store = SiteStore(context.filesDir, id)
+        val programPackage = ProgramPackage(Build.SUPPORTED_ABIS.toList())
+        val starter = RunnerStarter(context, id, store, programPackage)
         val site = HostedSite(
             id = id,
             store = store,
-            deployer = Deployer(store, source, File(context.cacheDir, "deploy-$id"), scope, tell = { tell(id, it) }),
+            deployer = Deployer(store, source, File(context.cacheDir, "deploy-$id"), scope, programPackage = programPackage, tell = { tell(id, it) }),
             tunnel = CloudflaredTunnel(context),
+            program = ProgramHost(starter, tell = { tell(id, it) }, said = { said(id, it) }),
+            starter = starter,
             scope = CoroutineScope(SupervisorJob(scope.coroutineContext[Job]) + Dispatchers.Default),
         )
         connect(site)
+        run(site)
         watch(site)
         return site
     }
@@ -132,6 +178,28 @@ class HostedSites(
         combine(HostService.state.filter { it != HostState.Starting }, settings.values) { state, settings ->
             temporaryTarget(site.id, state, settings)
         }.distinctUntilChanged().collect(site.tunnel::connect)
+    }
+
+    private fun run(site: HostedSite) {
+        val wishes = combine(
+            // While the service starts, everything stays as it is.
+            HostService.state.filter { it != HostState.Starting }.map { it is HostState.Running },
+            site.deployer.status.map { it.live }.distinctUntilChanged(),
+            settings.values,
+            runners.installed.map { it.keys },
+        ) { serving, live, settings, installed -> wish(serving, live, settings, site.id, installed) }
+        site.scope.launch { site.program.follow(wishes) }
+        site.scope.launch {
+            // One that is there and that nobody uses: nothing to ask about.
+            wishes.distinctUntilChanged().collect { wish ->
+                if (wish !is ProgramWish.Runner || wish.number !in runners.installed.value) return@collect
+                settings.update { all ->
+                    // Two web apps can arrive at the same time.
+                    val free = Runners.free(all, runners.installed.value.keys)
+                    if (all.site(site.id)?.runner != 0 || free !in runners.installed.value) all else all.withSite(site.id) { it.copy(runner = free!!) }
+                }
+            }
+        }
     }
 
     private fun watch(site: HostedSite) {
@@ -146,6 +214,20 @@ class HostedSites(
             site.deployer.status.filter { it.record.checkedAt != null }.map { it.record.problem }.distinctUntilChanged()
                 .collect { problems.report(ProblemSource.UPDATES, it, site = site.id) }
         }
+        site.scope.launch {
+            // Without a program, it can't have a problem anymore.
+            site.deployer.status.filter { it.live?.isProgram == false }.collect { problems.report(ProblemSource.PROGRAM, null, site = site.id) }
+        }
+        site.scope.launch {
+            site.program.state.collectLatest { state ->
+                if (state is ProgramState.Resting) problems.report(ProblemSource.PROGRAM, state.reason, site = site.id)
+                // It isn't solved if it runs for a few seconds each time.
+                if (state is ProgramState.Running) {
+                    delay(SOLVED_MS)
+                    problems.report(ProblemSource.PROGRAM, null, site = site.id)
+                }
+            }
+        }
         site.scope.launch { problems.reportTunnel(site.tunnel, site.id) }
         site.scope.launch { follow(site.tunnel, site.id) }
         site.scope.launch {
@@ -154,6 +236,8 @@ class HostedSites(
         }
     }
 }
+
+private const val SOLVED_MS = 60_000L
 
 /** A tunnel follows its web server: without one, there is nothing to connect. */
 internal fun temporaryTarget(id: String, state: HostState, settings: HostSettings): TunnelTarget? {

@@ -8,6 +8,8 @@ import io.github.lazydroidhost.app.UpdateMode
 import io.github.lazydroidhost.app.deploy.Activity
 import io.github.lazydroidhost.app.deploy.Repo
 import io.github.lazydroidhost.app.logs.LogQuery
+import io.github.lazydroidhost.app.program.ProgramState
+import io.github.lazydroidhost.app.program.Runners
 import io.github.lazydroidhost.app.service.ServerState
 import io.github.lazydroidhost.app.stats.StatsRange
 import io.github.lazydroidhost.app.tunnel.TunnelState
@@ -83,6 +85,11 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
                     true,
                     "GET" to { site(id); ok(host.log(id, logQuery(request))) },
                     "DELETE" to { site(id); host.clearLog(id); AdminResponse(204, "") },
+                )
+                3 if path[2] == "output" -> request.only(
+                    true,
+                    "GET" to { site(id); ok(host.log(id, logQuery(request), output = true)) },
+                    "DELETE" to { site(id); host.clearLog(id, output = true); AdminResponse(204, "") },
                 )
                 3 -> request.only(
                     path[2] in setOf("check", "install"),
@@ -168,6 +175,7 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
         settings = settings(),
         sites = sites(),
         problems = host.problems.map { ProblemJson(it.source.name.lowercase(), it.site, it.message, it.since, it.until) },
+        runners = host.runners.toSortedMap().map { (number, version) -> RunnerJson(number, version, host.settings.sites.filter { it.runner == number }.map { it.id }) },
         usage = host.usage(),
     )
 
@@ -269,10 +277,33 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
                 (status.server as? ServerState.Failed)?.message,
                 record?.problem,
                 if (settings.temporary && runs) problemOf(status.temporary) else null,
+                problemOf(status.program),
             ),
             last24h = RecentJson(recent.requests, recent.visitors, recent.views, recent.bytes),
             diskBytes = sizes.values.sum(),
+            program = deploy.live?.takeIf { it.isProgram }?.let { program(status.program, settings, it.signer) },
         )
+    }
+
+    private fun program(state: ProgramState, settings: SiteSettings, signer: String?) = ProgramJson(
+        state = when (state) {
+            ProgramState.Off -> "off"
+            is ProgramState.NeedsRunner -> "needs-runner"
+            ProgramState.Starting -> "starting"
+            is ProgramState.Running -> "running"
+            is ProgramState.Resting -> "resting"
+        },
+        runner = settings.runner.takeIf { it != 0 } ?: (state as? ProgramState.NeedsRunner)?.number,
+        canChooseRunner = settings.runner == 0,
+        signer = signer,
+    )
+
+    private fun problemOf(state: ProgramState) = when (state) {
+        ProgramState.Off, ProgramState.Starting, is ProgramState.Running -> null
+        is ProgramState.NeedsRunner ->
+            if (state.number == null) "All Runners are taken. Choose one that this web app shares with another one."
+            else "This web app needs Runner ${state.number}. Somebody has to install it on the phone."
+        is ProgramState.Resting -> "${state.reason} It starts again by itself."
     }
 
     // Changing
@@ -294,6 +325,7 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
             val changed = all.withSite(id) { site -> edits.fold(site) { before, edit -> edit(before) } }
             if (position == null) changed else changed.moved(id, position - 1)
         }
+        fields["runner"]?.let { host.chooseRunner(id, runner(it, id)) }
         // Last, because this uses the settings.
         fields["repo"]?.let { host.install(id, repo(it)) }
     }
@@ -303,6 +335,7 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
         when (name) {
             "repo" -> { repo(value); { site -> site } }
             "position" -> { position(value, id); { site -> site } }
+            "runner" -> { runner(value, id); { site -> site } }
             "port" -> {
                 val port = (value as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
                 host.settings.portProblem(port, id)?.let { throw AdminException(400, it) };
@@ -394,6 +427,16 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
         val last = host.settings.sites.size + if (id == null) 1 else 0
         return (value as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull?.takeIf { it in 1..last }
             ?: throw AdminException(400, "\"position\" has to be a number from 1 to $last.")
+    }
+
+    private fun runner(value: JsonElement, id: String?): Int {
+        val number = (value as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull?.takeIf { it in Runners.ALL }
+            ?: throw AdminException(400, "\"runner\" has to be a number from ${Runners.ALL.first} to ${Runners.ALL.last}.")
+        val now = id?.let(host.settings::site)?.runner ?: 0
+        if (now != 0 && now != number) {
+            throw AdminException(409, "The data of this web app is in Runner $now. For another one, remove it and add it again, which deletes its data.")
+        }
+        return number
     }
 
     private fun text(name: String, value: JsonElement) =

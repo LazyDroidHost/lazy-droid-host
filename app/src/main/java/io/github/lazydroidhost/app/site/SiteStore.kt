@@ -1,5 +1,6 @@
 package io.github.lazydroidhost.app.site
 
+import io.github.lazydroidhost.app.program.ProgramPackage
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
@@ -14,7 +15,12 @@ data class SiteVersion(
     val tag: String,
     val sha256: String,
     val installedAt: Long,
-)
+    /** The fingerprint of the key that signed it. Only web apps with a program have one. */
+    val signer: String? = null,
+) {
+    /** Whether it's a web app with a program, not just files to show. */
+    val isProgram get() = signer != null
+}
 
 /**
  * Where a site's versions are kept:
@@ -34,14 +40,14 @@ class SiteStore(filesDir: File, siteId: String) {
     private val incoming = File(home, ".incoming")
     private val json = Json { ignoreUnknownKeys = true }
 
-    /** The folder to serve. Asked on every request, so it only reads the pointer. */
-    fun currentRoot(): File = currentFolder() ?: welcome
+    /** The folder to serve. Asked on every request, so it only reads the pointer. A web app has its own way to answer. */
+    fun currentRoot(): File = currentFolder()?.takeIf { File(it, "index.html").isFile } ?: welcome
 
     private fun currentFolder(): File? =
         runCatching { pointer.readText().trim() }.getOrNull()
             ?.takeIf(FOLDER_NAME::matches)
             ?.let { File(home, it) }
-            ?.takeIf { File(it, "index.html").isFile }
+            ?.takeIf(::isWhole)
 
     fun current(): SiteVersion? = currentFolder()?.let { folder -> versions().firstOrNull { it.folder == folder.name } }
 
@@ -49,7 +55,7 @@ class SiteStore(filesDir: File, siteId: String) {
     fun versions(): List<SiteVersion> =
         home.listFiles { file -> file.name.endsWith(".json") }.orEmpty()
             .mapNotNull { runCatching { json.decodeFromString<SiteVersion>(it.readText()) }.getOrNull() }
-            .filter { FOLDER_NAME.matches(it.folder) && File(home, "${it.folder}/index.html").isFile }
+            .filter { FOLDER_NAME.matches(it.folder) && isWhole(File(home, it.folder)) }
             .sortedByDescending { it.installedAt }
 
     /** An empty folder to unpack into, after clearing what an interrupted install left behind. */
@@ -63,10 +69,10 @@ class SiteStore(filesDir: File, siteId: String) {
     }
 
     /** Keeps what was unpacked into [startInstall]'s folder as a version. It isn't live yet. */
-    fun finishInstall(repo: String, tag: String, sha256: String, now: Long): SiteVersion {
+    fun finishInstall(repo: String, tag: String, sha256: String, now: Long, signer: String? = null): SiteVersion {
         // The checksum in the name keeps a corrected file under the same tag apart from the first one.
         val readable = tag.replace(Regex("[^A-Za-z0-9._-]"), "_").trimStart('.', '_', '-').take(60).ifEmpty { "version" }
-        val version = SiteVersion("$readable-${sha256.take(8)}", repo, tag, sha256, now)
+        val version = SiteVersion("$readable-${sha256.take(8)}", repo, tag, sha256, now, signer)
         val folder = File(home, version.folder)
         // Same name means same checksum, so the files are the same as well.
         if (folder.isDirectory) incoming.deleteRecursively()
@@ -81,7 +87,7 @@ class SiteStore(filesDir: File, siteId: String) {
 
     /** Makes a version live. Visitors get it from their next request on. */
     fun activate(version: SiteVersion) {
-        check(File(home, "${version.folder}/index.html").isFile) { "${version.tag} is gone" }
+        check(isWhole(File(home, version.folder))) { "${version.tag} is gone" }
         write(pointer, version.folder)
     }
 
@@ -93,6 +99,9 @@ class SiteStore(filesDir: File, siteId: String) {
             File(home, it.folder).deleteRecursively()
         }
     }
+
+    /** The first page of a website, or the description of a web app. */
+    private fun isWhole(folder: File) = File(folder, "index.html").isFile || File(folder, ProgramPackage.MANIFEST).isFile
 
     /** Replaces a file in one step, so a crash or a flat battery leaves either the old or the new one. */
     fun write(file: File, text: String) {

@@ -52,5 +52,5 @@ object Sender {
     fun country(remote: String, cloudflare: String?): String? =
         cloudflare?.takeIf { isLoopback(remote) && COUNTRY.matches(it) && it != "XX" }
 
-    private fun isLoopback(address: String) = address.startsWith("127.") || address == "::1" || address == "0:0:0:0:0:0:0:1" || address == "localhost"
+    fun isLoopback(address: String) = address.startsWith("127.") || address == "::1" || address == "0:0:0:0:0:0:0:1" || address == "localhost"
 }

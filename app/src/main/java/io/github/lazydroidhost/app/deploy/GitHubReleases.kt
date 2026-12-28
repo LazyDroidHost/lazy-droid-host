@@ -62,17 +62,24 @@ class GitHubReleases(
         return FEED_TAG.findAll(feed).map { URI(it.groupValues[1]).path.substringAfter(TAG_PATH) }.toList()
     }
 
-    override fun siteAsset(repo: Repo, tag: String) = asset(repo, tag, SITE_ZIP)
+    override fun siteAsset(repo: Repo, tag: String): SiteAsset {
+        val release = releaseFromApi(repo, tag)
+        val names = release?.assets?.map { it.name } ?: checksums(repo, tag).keys
+        return asset(repo, tag, if (SiteAsset.PROGRAM_ZIP in names) SiteAsset.PROGRAM_ZIP else SiteAsset.SITE_ZIP, release)
+    }
+
+    override fun signature(repo: Repo, tag: String) = get(assetUrl(repo, tag, "${SiteAsset.PROGRAM_ZIP}.sig")) { it.readText(MAX_SIGNATURE) }
 
     /** The file called [name] in the release [tag]. */
-    fun asset(repo: Repo, tag: String, name: String): SiteAsset {
-        val release = releaseFromApi(repo, tag)
+    fun asset(repo: Repo, tag: String, name: String): SiteAsset = asset(repo, tag, name, releaseFromApi(repo, tag))
+
+    private fun asset(repo: Repo, tag: String, name: String, release: Release?): SiteAsset {
         val asset = release?.assets?.firstOrNull { it.name == name && it.state == "uploaded" }
         if (release != null && asset == null) throw NotNowException("$tag has no $name yet.")
         val sha256 = asset?.digest?.removePrefix("sha256:")?.takeIf(SHA256::matches)
-            ?: checksumFile(repo, tag, name)
+            ?: checksums(repo, tag)[name]
             ?: throw NotNowException("$tag has no checksum for $name yet.")
-        return SiteAsset(sha256.lowercase(), asset?.size)
+        return SiteAsset(sha256.lowercase(), asset?.size, name)
     }
 
     /** Null if the API doesn't answer, most likely because of its limit. SHA256SUMS.txt is the way around it. */
@@ -84,18 +91,14 @@ class GitHubReleases(
         null
     }
 
-    /** The checksum in the release's SHA256SUMS.txt, whose lines look like `<hash>  <file name>`. */
-    private fun checksumFile(repo: Repo, tag: String, name: String): String? {
-        val text = get(assetUrl(repo, tag, "SHA256SUMS.txt")) { it.readText(MAX_JSON) } ?: return null
+    /** The checksums in the release's SHA256SUMS.txt by the names of the files. Its lines look like `<hash>  <file name>`. */
+    private fun checksums(repo: Repo, tag: String): Map<String, String> {
+        val text = get(assetUrl(repo, tag, "SHA256SUMS.txt")) { it.readText(MAX_JSON) } ?: return emptyMap()
         return text.lineSequence().map { it.trim().split(Regex("\\s+\\*?"), limit = 2) }
-            .firstOrNull { it.size == 2 && it[1] == name && SHA256.matches(it[0]) }?.first()
+            .filter { it.size == 2 && SHA256.matches(it[0]) }.associate { (sha256, name) -> name to sha256 }
     }
 
-    override fun download(repo: Repo, tag: String, target: File, onProgress: (Long, Long?) -> Unit) =
-        download(repo, tag, SITE_ZIP, target, onProgress)
-
-    /** Downloads the file called [name] in the release [tag] to [target], and returns its SHA-256. */
-    fun download(repo: Repo, tag: String, name: String, target: File, onProgress: (Long, Long?) -> Unit): String {
+    override fun download(repo: Repo, tag: String, name: String, target: File, onProgress: (Long, Long?) -> Unit): String {
         val connection = follow(assetUrl(repo, tag, name))
         try {
             if (connection.responseCode == 404) throw NotNowException("$tag has no $name yet.")
@@ -192,12 +195,12 @@ class GitHubReleases(
     private data class Asset(val name: String, val size: Long? = null, val digest: String? = null, val state: String = "uploaded")
 
     companion object {
-        const val SITE_ZIP = "site.zip"
         const val MAX_ZIP = 500L * 1024 * 1024
         private const val TAG_PATH = "/releases/tag/"
         private val FEED_TAG = Regex("""href="([^"]*/releases/tag/[^"]+)"""")
         private const val MAX_REDIRECTS = 5
         private const val MAX_JSON = 4 * 1024 * 1024
+        private const val MAX_SIGNATURE = 64 * 1024
         private val REDIRECTS = setOf(301, 302, 303, 307, 308)
         private val SHA256 = Regex("[0-9a-fA-F]{64}")
 

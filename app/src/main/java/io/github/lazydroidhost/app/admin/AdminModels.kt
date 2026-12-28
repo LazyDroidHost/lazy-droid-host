@@ -16,6 +16,8 @@ data class StatusJson(
     val settings: SettingsJson,
     val sites: List<SiteJson>,
     val problems: List<ProblemJson>,
+    /** The apps in which web apps run, as far as they are on the phone. */
+    val runners: List<RunnerJson>,
     /** What the app needs right now. Null if the phone doesn't say. */
     val usage: UsageJson?,
 )
@@ -107,7 +109,26 @@ data class SiteJson(
     val last24h: RecentJson,
     /** Of all versions together. */
     val diskBytes: Long,
+    /** Null if it's a website without a program. */
+    val program: ProgramJson?,
 )
+
+/** The program of a web app. */
+@Serializable
+data class ProgramJson(
+    /** off, needs-runner, starting, running or resting. The last one means that it ended, and starts again after a while. */
+    val state: String,
+    /** The Runner it's in, or the one that somebody has to install on the phone. Null if all of them are taken. */
+    val runner: Int?,
+    /** Whether [runner] can still be another one. */
+    val canChooseRunner: Boolean,
+    /** The fingerprint of the key that the version is signed with. */
+    val signer: String?,
+)
+
+/** [sites] are the IDs of the web apps in it. */
+@Serializable
+data class RunnerJson(val number: Int, val version: Long, val sites: List<String>)
 
 @Serializable
 data class RecentJson(val requests: Long, val visitors: Long, val views: Long, val bytes: Long)

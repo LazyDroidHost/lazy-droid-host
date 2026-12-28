@@ -1,0 +1,193 @@
+# Web apps with a program
+
+LazyDroidHost can also run **web apps written in Go or Rust**: with a login, a database, or anything else that plain files
+can't do. A release then has an `ldh-app.zip` instead of a `site.zip`.
+
+> **New, and still a test.** It works on Android 9 to 17 in our tests. Long runs on real phones are next.
+
+The [demo web app](https://github.com/LazyDroidHost/demo-webapp-generic) has all of this ready to copy: a small
+Go program with a database, and the workflow that builds, packs and signs it.
+
+## On the phone
+
+1. **Add a website** with the repository, as usual.
+2. LazyDroidHost sees that it's a web app, and asks you to **install Runner 1**. Android asks if that's okay.
+3. The web app starts. Everything else works as for a website: port, own domain, temporary address, local network,
+   statistics and logs.
+
+What the program prints is under **Log** > **Printed by the program**, or with `ldh logs blog --output`.
+
+If the program ends, it starts again by itself: after a second at first, then after longer and longer breaks, up to
+5 minutes.
+
+### What a Runner is
+
+A program can do everything that the app which started it can do. Inside of LazyDroidHost, a web app with a security hole could
+give away your tunnel token. So web apps run in small apps of their own, the **Runners**. Android keeps those apart from
+LazyDroidHost, from the rest of the phone, and from each other.
+
+- **Each web app gets its own Runner.** There are five. They're part of LazyDroidHost, so nothing is downloaded.
+- **Two web apps can share one**, for example if all five are taken. Then they can read and change each other's data. Only do
+  that with web apps you trust.
+- **A web app keeps its Runner**, because its data is in there. For another one, remove the web app and add it again. That
+  deletes its data.
+- **Don't uninstall a Runner that is in use.** Android deletes the data in it.
+- A Runner may only use the network. It can't see your photos, contacts or messages.
+
+A web app can still reach other web apps and your home network the way any device in it can. Private things need a login of
+their own.
+
+### Its data
+
+- **Updates never touch the data.** Going back to an older version doesn't either, so an older version has to get along with
+  what a newer one has stored.
+- Removing the web app deletes its data.
+- The data isn't in a [backup](GETTING-STARTED.md#move-to-another-phone), which only has your settings. If you can't lose
+  it, the web app needs a way to download it.
+
+### Whom you trust
+
+A web app from somebody else runs on your phone and in your network, with a wall around it. **Only add repositories of
+people you trust.**
+
+LazyDroidHost remembers the key that signed the first version, and **refuses updates that are signed with another one**. So
+somebody who gets into the repository can't put their own program on your phone. If the makers really have a new key, enter the
+repository again under **Settings**. Ask them first.
+
+## Making one
+
+### 1. What the program has to do
+
+- **Listen on `HOST` and `PORT`.** Both are environment variables, which are named values that a program gets when it starts.
+  Within a minute, the port has to be open.
+- **Store everything in the folder `LDH_DATA`.** It also starts in there. All other folders can be gone after an update.
+- **Bring its own settings.** Either they have defaults, or the web app asks for them when it's opened the first time. A form
+  for them in LazyDroidHost is [planned](ROADMAP.md).
+- **Protect that first time.** Until somebody has set a password, whoever opens the web app first can do it. Do that before you
+  add a public address.
+
+| Variable | What is in it |
+| --- | --- |
+| `HOST`, `PORT` | Where to listen: `127.0.0.1` and a port that changes with every start |
+| `LDH_DATA` | The folder for its data. Also `HOME` |
+| `LDH_APP` | The folder with the files from the package |
+| `LDH_VERSION` | The tag of the release |
+| `TMPDIR` | A folder for temporary files, emptied with every start |
+| `TZ` | The phone's time zone, such as `Asia/Manila` |
+
+**When it has to stop**, the program gets the signal `SIGTERM`, and has 10 seconds to close its database.
+
+**Who is visiting:** requests come from LazyDroidHost, with these headers from Cloudflare or from LazyDroidHost itself:
+`X-Forwarded-For` has the visitor's address, and `X-Forwarded-Proto` says `https` or `http`. What the web app does with that is
+up to it. LazyDroidHost's own logs and statistics [don't store who visited](LOGS.md#privacy).
+
+**Not possible yet:** WebSockets. Streams from the web app to the browser ("server-sent events") work.
+
+### 2. Build it for Android
+
+A program for Linux doesn't start on a phone. Both languages need the
+[Android NDK](https://developer.android.com/ndk/downloads), which GitHub's Ubuntu machines already have.
+
+**Go:**
+
+```sh
+CGO_ENABLED=1 GOOS=android GOARCH=arm64 \
+CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android28-clang" \
+go build -trimpath -ldflags "-s -w" -o build/bin/server .
+```
+
+Don't leave out `CGO_ENABLED=1`: the program would start, but couldn't look up names such as `github.com`.
+
+**Rust:**
+
+```sh
+rustup target add aarch64-linux-android
+NDK="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$NDK/aarch64-linux-android28-clang" \
+CC_aarch64_linux_android="$NDK/aarch64-linux-android28-clang" AR_aarch64_linux_android="$NDK/llvm-ar" \
+cargo build --release --target aarch64-linux-android
+```
+
+SQLite works in both, for example with `modernc.org/sqlite` or `rusqlite` (with its feature `bundled`).
+
+On Android 10 and newer, the program can't find out where its own file is: it only sees Android's loader. Use `LDH_APP` instead.
+
+### 3. Pack it
+
+Put the program and the files it needs into a folder, with an `ldh.json` at the top:
+
+```json
+{
+  "name": "Guestbook",
+  "program": "bin/server"
+}
+```
+
+Then let [`ldh`](ADMIN.md#the-command-line) check and pack it:
+
+```sh
+ldh pack build        # makes ldh-app.zip
+```
+
+It finds what a phone would refuse, for example a program that isn't built for Android. The zip follows the same
+[rules](SITE-PACKAGE.md#the-zip) as a `site.zip`, only with `ldh.json` instead of `index.html`.
+
+**For old phones too:** many phones from before 2018 need `armeabi-v7a` instead of `arm64-v8a`. Build both, and write
+`{abi}` in the path. The phone picks its own: `"program": "bin/{abi}/server"`.
+
+### 4. Sign it
+
+Once, create a key:
+
+```sh
+ldh new-key
+```
+
+It says where the key is. **Keep a copy in a safe place.** Without it, phones refuse your next version. Whoever has it can
+publish web apps in your name.
+
+Then sign each package for its release:
+
+```sh
+ldh sign ldh-app.zip me/guestbook v1.0.0        # makes ldh-app.zip.sig
+```
+
+A signature is only good for this file, this repository and this version.
+
+**Don't rename the repository once people use the web app.** Phones with the old name refuse packages that are signed for the
+new one. And if somebody enters the new name, that's another web app for the phone, which starts without the old data.
+
+**Where should the key live?**
+
+| | Good | Bad |
+| --- | --- | --- |
+| **On your computer** | Protects your users even if somebody takes over your GitHub account | You sign each release by hand |
+| **In a GitHub secret** | Releases are automatic | Somebody with your GitHub account can publish too |
+
+For a GitHub secret, put the whole text of the file into the secret `LDH_SIGNING_KEY`, and give it to `ldh sign` as an environment
+variable. The demo's workflow does that.
+
+### 5. Publish it
+
+The release needs both files: **`ldh-app.zip`** and **`ldh-app.zip.sig`**. As with a website, it has to be the latest full
+release.
+
+To sign on your computer, let the workflow publish only the `ldh-app.zip`. Phones wait until there is a signature:
+
+```sh
+gh release download v1.0.0 --repo me/guestbook --pattern ldh-app.zip
+ldh sign ldh-app.zip me/guestbook v1.0.0
+gh release upload v1.0.0 ldh-app.zip.sig --repo me/guestbook
+```
+
+## If it doesn't work
+
+| What you see | What to do |
+| --- | --- |
+| "Its program isn't built for Android" | Build it as in [step 2](#2-build-it-for-android) |
+| "This phone needs armeabi-v7a" | It's an old phone. Add a program for it, see [step 3](#3-pack-it) |
+| "has no signature yet" | The release needs an `ldh-app.zip.sig`, see [step 4](#4-sign-it) |
+| "signed with another key" | See [Whom you trust](#whom-you-trust) |
+| "didn't open the port in PORT" | The program has to listen on `HOST` and `PORT`, not on a fixed port |
+| "ended with the error code 1" | Look at what the program printed, under **Log** |
+| It can't reach other servers by name | In Go, build with `CGO_ENABLED=1` |

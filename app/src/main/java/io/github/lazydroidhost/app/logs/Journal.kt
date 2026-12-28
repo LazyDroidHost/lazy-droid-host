@@ -22,6 +22,8 @@ class Journal(
     /** How long to keep entries. With 0, there is no log. */
     private val days: () -> Int,
     private val maxBytes: Long = 2_000_000,
+    /** What most of the entries are. */
+    private val what: String = "requests",
     private val now: () -> Long = System::currentTimeMillis,
 ) {
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true }
@@ -47,15 +49,20 @@ class Journal(
         if (on) synchronized(pending) { pending += LogEntry(time, kind, plain(text), error) }
     }
 
+    fun add(request: LoggedRequest) = addSome { LogEntry(it, REQUEST, error = request.status >= 400, request = request) }
+
+    /** Something that a web app has printed. */
+    fun addOutput(line: String) = addSome { LogEntry(it, OUTPUT, plain(line)) }
+
     /** Only so many in a minute: a flood of requests must not wear out the storage, or push everything else out of the log. */
-    fun add(request: LoggedRequest) {
+    private inline fun addSome(entry: (Long) -> LogEntry) {
         if (!on) return
         val time = now()
         synchronized(pending) {
             mentionLeft(time)
             if (inMinute < PER_MINUTE) {
                 inMinute++
-                pending += LogEntry(time, REQUEST, error = request.status >= 400, request = request)
+                pending += entry(time)
             } else {
                 left++
             }
@@ -65,7 +72,7 @@ class Journal(
     /** Once the minute is over, says how many requests aren't in the log. */
     private fun mentionLeft(time: Long) {
         if (time / 60_000 == minute) return
-        if (left > 0) pending += LogEntry((minute + 1) * 60_000 - 1, WEBSITE, "$left more requests in this minute, which aren't listed.")
+        if (left > 0) pending += LogEntry((minute + 1) * 60_000 - 1, WEBSITE, "$left more $what in this minute, which aren't listed.")
         minute = time / 60_000
         inMinute = 0
         left = 0
@@ -201,6 +208,7 @@ class Journal(
     companion object {
         const val REQUEST = "request"
         const val WEBSITE = "website"
+        const val OUTPUT = "output"
         const val PER_MINUTE = 600
         private const val SUFFIX = ".log"
         private const val FILES = 8

@@ -29,10 +29,14 @@ The command line client is in `cli/`. It needs only **Go**:
 cd cli && go vet ./... && go test ./... && go build -o ldh .
 ```
 
+The **Runners** in `runner/`, in which [web apps](docs/WEB-APPS.md) run, are built along with the app and travel inside of it. All five
+are the same app under different names. **Count up `runner` in `gradle/libs.versions.toml` when you change anything in `runner/`**, or phones
+keep the old one.
+
 Debug builds install as a separate app, "LazyDroidHost Debug", next to a release build.
 
 To test the web server, start it in the app and forward its port to your computer. The
-[demo site](https://github.com/LazyDroidHost/lazy-droid-hosting-demo) has checks for it:
+[demo site](https://github.com/LazyDroidHost/demo-static-generic) has checks for it:
 
 ```sh
 adb forward tcp:8090 tcp:8090
@@ -67,7 +71,7 @@ To test the signing without publishing, start the workflow by hand:
 ### The signing key
 
 Android installs an update only if it has the same signature as the installed app, so every release uses one
-key. If it's lost, everybody has to uninstall and start over. It's kept outside the repository, and these
+key. The app and its Runners also recognize each other by it. If it's lost, everybody has to uninstall and start over. It's kept outside the repository, and these
 repository secrets hold a copy for the workflow:
 
 | Secret | Content |

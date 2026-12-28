@@ -2,7 +2,9 @@
 
 What a GitHub release needs, so LazyDroidHost can install it. This is a draft until v0.1 is out.
 
-The [demo site](https://github.com/LazyDroidHost/lazy-droid-hosting-demo) has a workflow that produces it.
+This is about websites made of files. For a program, see [Web apps with a program](WEB-APPS.md).
+
+The [demo site](https://github.com/LazyDroidHost/demo-static-generic) has a workflow that produces it.
 
 ## The release
 
@@ -33,7 +35,7 @@ for the file, or else the `site.zip` line in the release's `SHA256SUMS.txt`. Wit
 package.
 
 This catches damaged and swapped downloads. It doesn't protect you from somebody who can publish releases
-in your repository. Signed releases are [planned](ROADMAP.md#v03-signed-releases) for that.
+in your repository. [Web apps with a program](WEB-APPS.md#4-sign-it) are signed for that reason.
 
 ## How files are served
 

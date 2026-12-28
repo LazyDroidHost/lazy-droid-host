@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+
+    <!-- Nothing else: a web app gets what its Runner may do. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <!-- To check who is asking. -->
+    <queries>
+        <package android:name="${host}" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:hasCode="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="LDH Runner ${number}">
+
+        <!-- Open to other apps, because the main app is one. RunnerService lets nobody else in. -->
+        <service
+            android:name="io.github.lazydroidhost.runner.RunnerService"
+            android:exported="true"
+            tools:ignore="ExportedService" />
+    </application>
+</manifest>

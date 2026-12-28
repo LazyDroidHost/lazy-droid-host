@@ -16,7 +16,7 @@ abstract class HttpServer(private val context: CoroutineContext = EmptyCoroutine
     protected abstract fun Application.module()
 
     /** Throws if the port can't be opened, for example because another app has it. */
-    fun start(port: Int, host: String) {
+    open fun start(port: Int, host: String) {
         check(server == null) { "Already running" }
         val config = serverConfig {
             parentCoroutineContext = context
@@ -32,7 +32,7 @@ abstract class HttpServer(private val context: CoroutineContext = EmptyCoroutine
         server = starting
     }
 
-    fun stop() {
+    open fun stop() {
         server?.stop(gracePeriodMillis = 200, timeoutMillis = 1_000)
         server = null
     }

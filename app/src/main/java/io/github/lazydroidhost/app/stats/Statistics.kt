@@ -5,13 +5,16 @@ import java.io.File
 
 /** What the programs of this app have used so far. */
 class Reading(
-    /** All of the app, without the cloudflared programs. */
+    /** All of the app, without the programs in [tunnels]. */
     val cpuMs: Long,
     val memoryBytes: Long,
     val tunnels: List<TunnelReading>,
 )
 
-/** One cloudflared. [port] is that of the website with the temporary address, or null for the user's own domain. */
+/**
+ * One program besides the app: a cloudflared, or that of a web app. [port] is that of the website which it belongs to, or null for
+ * the tunnel of the user's own domain.
+ */
 class TunnelReading(val pid: Int, val port: Int?, val cpuMs: Long, val memoryBytes: Long)
 
 /** The parts of the phone that the numbers come from. Apart from it, so the sums can be tested without a phone. */
@@ -28,7 +31,7 @@ class Usage(
     val cpuPercent: Double,
     val memoryBytes: Long,
     val sitesCpu: Map<String, Double>,
-    /** Of the tunnels for temporary addresses, by website. */
+    /** Of the tunnels for temporary addresses and the programs of web apps, by website. */
     val sitesMemory: Map<String, Long>,
     val domainCpu: Double?,
     val domainMemory: Long?,

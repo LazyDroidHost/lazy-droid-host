@@ -255,7 +255,7 @@ private fun UsageCard(usage: UsageJson, settings: HostSettings) {
             )
             Muted(
                 "One program serves all websites. Its memory, and the work that can't be told apart, is under \"Shared by all\". " +
-                    "A website only has memory of its own for its temporary address.",
+                    "A website only has memory of its own for its temporary address, or if it has a program.",
             )
         }
     }
@@ -268,7 +268,7 @@ private fun SiteUsageCard(usage: UsageJson, site: String, stats: StatsJson) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("What it needs", style = MaterialTheme.typography.titleLarge)
             NumberRow("Processor", percent(part.cpuPercent ?: 0.0), "Right now. In the time above: ${millis(stats.total.cpuMs.toDouble())} in total")
-            part.memoryBytes?.let { NumberRow("Memory", bytes(it), "For its temporary address") }
+            part.memoryBytes?.let { NumberRow("Memory", bytes(it), "For its temporary address and program") }
             NumberRow("Storage", bytes(part.diskBytes ?: 0), "All versions on this phone")
         }
     }

@@ -1,5 +1,7 @@
 package io.github.lazydroidhost.app.deploy
 
+import io.github.lazydroidhost.app.program.ProgramPackage
+import io.github.lazydroidhost.app.program.ProgramSignature
 import io.github.lazydroidhost.app.site.SiteStore
 import io.github.lazydroidhost.app.site.SiteVersion
 import kotlinx.coroutines.CancellationException
@@ -38,6 +40,8 @@ data class DeployRecord(
     val refusedReason: String? = null,
     /** Why the last check didn't end well. */
     val problem: String? = null,
+    /** The fingerprint of the key that the web app of this repository is signed with. Null for a website without a program. */
+    val signer: String? = null,
 )
 
 sealed interface Activity {
@@ -62,6 +66,7 @@ class Deployer(
     private val cacheDir: File,
     private val scope: CoroutineScope,
     private val sitePackage: SitePackage = SitePackage(),
+    private val programPackage: ProgramPackage = ProgramPackage(emptyList()),
     private val now: () -> Long = System::currentTimeMillis,
     /** Hears what happened, in words. Problems are in the [status]. */
     private val tell: (String) -> Unit = {},
@@ -79,19 +84,20 @@ class Deployer(
 
     /**
      * Looks for a new release. With [install], installs it; without, only notes that it's available.
-     * [retry] also tries a release again that was refused before.
+     * [retry] also tries a release again that was refused before. With [trust], somebody has just entered the repository, so
+     * whatever is in it is what they want: a website or a web app with a program, signed with any key.
      *
      * Runs in the deployer's own scope, so closing the screen or stopping the server doesn't cut an
      * install in half.
      */
-    fun check(repo: Repo, install: Boolean, retry: Boolean = false): Job = scope.launch(Dispatchers.IO) {
+    fun check(repo: Repo, install: Boolean, retry: Boolean = false, trust: Boolean = false): Job = scope.launch(Dispatchers.IO) {
         lock.withLock {
             if (deleted) return@withLock
             // Another repository's history says nothing about this one.
             val before = readRecord().takeIf { it.repo == repo.toString() } ?: DeployRecord(repo = repo.toString())
             show(Activity.Checking)
             val after = try {
-                checked(repo, before, install, retry)
+                checked(repo, before, install, retry, trust)
             } catch (e: NotNowException) {
                 before.copy(problem = e.message)
             } catch (_: UnknownHostException) {
@@ -133,7 +139,7 @@ class Deployer(
         }
     }
 
-    private fun checked(repo: Repo, before: DeployRecord, install: Boolean, retry: Boolean): DeployRecord {
+    private fun checked(repo: Repo, before: DeployRecord, install: Boolean, retry: Boolean, trust: Boolean): DeployRecord {
         val tag = source.latestTag(repo)
             ?: return before.copy(available = null, problem = "$repo has no full release yet.")
         if (tag == before.installedTag) return before.copy(available = null, problem = null)
@@ -143,42 +149,68 @@ class Deployer(
         }
 
         // Already here, for example because the newest release was withdrawn on GitHub.
-        store.versions().firstOrNull { it.repo == repo.toString() && it.tag == tag }?.let {
+        val here = store.versions().filter { it.repo == repo.toString() }
+        here.firstOrNull { it.tag == tag }?.let {
             store.activate(it)
             tell("$tag is live now. It was still on the phone.")
-            return DeployRecord(repo = before.repo, installedTag = tag)
+            return DeployRecord(repo = before.repo, installedTag = tag, signer = it.signer)
         }
 
         val asset = source.siteAsset(repo, tag)
-        if (!retry && tag == before.refusedTag && asset.sha256 == before.refusedSha256) {
+        val signature = if (asset.isProgram) source.signature(repo, tag) ?: throw NotNowException("$tag has no signature yet.") else null
+        // A new signature can be right for the same file.
+        val identity = asset.sha256 + signature?.let { ":" + it.hashCode() }.orEmpty()
+        if (!retry && tag == before.refusedTag && identity == before.refusedSha256) {
             return before.copy(problem = before.refusedReason)
         }
         return try {
-            install(repo, tag, asset)
+            val signer = signature?.let { ProgramSignature.signer(it, repo, tag, asset.sha256) }
+            // The record can be lost, but the versions say it too.
+            val known = before.signer ?: here.firstNotNullOfOrNull { it.signer }
+            if (!trust && here.isNotEmpty()) refuseStranger(signer, known)
+            install(repo, tag, asset, signer)
             tell("$tag was installed, and is live now.")
-            DeployRecord(repo = before.repo, installedTag = tag)
+            DeployRecord(repo = before.repo, installedTag = tag, signer = signer)
         } catch (e: RefusedException) {
             val reason = "$tag was refused. ${e.message}"
             before.copy(
                 available = null, problem = reason,
-                refusedTag = tag, refusedSha256 = asset.sha256, refusedReason = reason,
+                refusedTag = tag, refusedSha256 = identity, refusedReason = reason,
             )
         }
     }
 
-    private fun install(repo: Repo, tag: String, asset: SiteAsset) {
+    /** Whoever takes over the repository can publish anything there, but doesn't have the key. */
+    private fun refuseStranger(signer: String?, known: String?) {
+        if (signer == known) return
+        throw RefusedException(
+            when {
+                known == null -> "Until now this was a website without a program, and this release has one."
+                signer == null -> "Until now the releases were signed, and this one isn't."
+                else -> "It's signed with another key than the releases before."
+            } + " If that's what you want, enter the repository again under Settings.",
+        )
+    }
+
+    private fun install(repo: Repo, tag: String, asset: SiteAsset, signer: String?) {
         cacheDir.mkdirs()
-        val zip = File(cacheDir, "site.zip.part")
+        val zip = File(cacheDir, "${asset.name}.part")
         try {
             show(Activity.Downloading(tag, null))
-            val sha256 = source.download(repo, tag, zip) { bytes, total ->
+            val sha256 = source.download(repo, tag, asset.name, zip) { bytes, total ->
                 val percent = (total ?: asset.size)?.takeIf { it > 0 }?.let { (bytes * 100 / it).toInt().coerceAtMost(100) }
                 show(Activity.Downloading(tag, percent))
             }
             if (sha256 != asset.sha256) throw RefusedException("The download doesn't match its checksum.")
             show(Activity.Unpacking(tag))
-            sitePackage.unpack(zip, store.startInstall())
-            store.activate(store.finishInstall(repo.toString(), tag, sha256, now()))
+            val folder = store.startInstall()
+            if (asset.isProgram) {
+                sitePackage.unpack(zip, folder, ProgramPackage.MANIFEST)
+                programPackage.program(folder)
+            } else {
+                sitePackage.unpack(zip, folder)
+            }
+            store.activate(store.finishInstall(repo.toString(), tag, sha256, now(), signer))
             store.prune()
         } finally {
             zip.delete()

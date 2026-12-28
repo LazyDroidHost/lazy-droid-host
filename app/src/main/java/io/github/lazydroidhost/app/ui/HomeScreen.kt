@@ -55,6 +55,7 @@ import io.github.lazydroidhost.app.HostSettings
 import io.github.lazydroidhost.app.R
 import io.github.lazydroidhost.app.SiteSettings
 import io.github.lazydroidhost.app.deploy.Repo
+import io.github.lazydroidhost.app.program.ProgramState
 import io.github.lazydroidhost.app.service.HostService
 import io.github.lazydroidhost.app.service.HostState
 import io.github.lazydroidhost.app.service.ServerState
@@ -214,6 +215,7 @@ private fun SiteSummary(
     val deploy by site.deployer.status.collectAsStateWithLifecycle()
     val tunnel by site.tunnel.state.collectAsStateWithLifecycle()
     val server = (state as? HostState.Running)?.servers?.get(site.id)
+    val program by site.program.state.collectAsStateWithLifecycle()
     val public = publicAddresses(settings.port, domain, tunnel)
     val error = MaterialTheme.colorScheme.error
 
@@ -227,6 +229,12 @@ private fun SiteSummary(
                     Column { public.forEach { Text(it, color = MaterialTheme.colorScheme.primary) } }
                 }
                 if (settings.temporary && tunnel !is TunnelState.Connected) TunnelProblem(tunnel)
+            }
+            when (val now = program) {
+                is ProgramState.NeedsRunner -> Text("It needs a Runner, see Details.", color = error)
+                is ProgramState.Resting -> Text(now.reason, color = error)
+                ProgramState.Starting -> Muted("Its program is starting.")
+                ProgramState.Off, is ProgramState.Running -> Unit
             }
             if (recent != null && settings.repo != null) {
                 Muted("Last 24 hours: ${many(recent.visitors, "visitor")}, ${many(recent.requests, "request")}, ${bytes(recent.bytes)}")

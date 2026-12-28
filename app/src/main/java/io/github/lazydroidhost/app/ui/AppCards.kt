@@ -69,7 +69,7 @@ internal fun AppUpdateCard(app: HostApp) {
                     Text("$tag is ready to install. You have v${BuildConfig.VERSION_NAME}.")
                     Muted(DURING_UPDATE)
                     if (!app.installer.allowed) {
-                        Muted("Android first asks you to allow this app to install apps. It only installs its own updates.")
+                        Muted("Android first asks you to allow this app to install apps. It only installs its own updates and its Runners.")
                     }
                     status.record.problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {

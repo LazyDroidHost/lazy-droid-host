@@ -31,7 +31,7 @@ You can look at the last 24 hours, 7 days, 30 days or 12 months, for all website
 | | The whole app | Each website |
 | --- | --- | --- |
 | **Processor** | Exact | What can be told apart |
-| **Memory** | Exact | Only for its temporary address |
+| **Memory** | Exact | Only for its temporary address, and for the program of a web app |
 | **Storage** | Exact | Exact, for all its versions |
 
 One program serves all websites, and Android only says how much that program needs. So the app measures the work for each

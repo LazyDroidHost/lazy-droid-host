@@ -36,6 +36,7 @@ flowchart LR
 | Service | Foreground service with wake and Wi-Fi locks; starts at boot |
 | Updater | Updates the app itself from this repository's releases |
 | Admin page | A web page and an API to manage the phone from elsewhere, on a port of its own, `8089`. `ldh` is its client for the command line |
+| Runners | Small apps next to this one, in which the programs of web apps run |
 | Backup | Saves the settings to a file, and restores them |
 
 The tunnel, service, updater and backup code starts as a copy from
@@ -195,30 +196,59 @@ folders.
 - **Cloudflare Access is a suggestion, not a condition.** The page recommends it as long as requests come through
   Cloudflare without it. It goes by the headers of the request. Anyone can fake those, so they never allow anything.
 
-## Server code, later
+## Web apps with a program
 
-Programs that a site needs to run bring two problems:
+How to use and make them is in [Web apps with a program](WEB-APPS.md).
 
-**Android doesn't run downloaded programs.** Since Android 10, an app can only run programs that came in its
-APK. Termux works around this by starting programs through Android's own linker. We have to prove on real
-phones that this works for Go and Rust programs before we promise it.
+**Starting a downloaded program.** Since Android 10, an app can't start a file that it has downloaded. But it can start Android's
+own linker, `/system/bin/linker64`, which starts every program anyway, and tell it which one. Termux does the same. We tested
+it with Go and Rust on Android 9, 10, 16 and 17. On Android 9, the linker can't be told, but files can be started.
 
-**A program started by the app has the app's rights**, including access to the tunnel token. So server code
-runs in a second app, the *runner*, which Android keeps apart from the main one. The main app forwards
-requests to it on the phone itself.
+**Runners.** A program has the rights of the app that starts it, including access to the tunnel token. So programs run in
+other apps, which Android keeps apart from the main one:
 
-| Runtime | Plan |
+- They are one app under five names, `io.github.lazydroidhost.runner1` to `runner5`. Android tells apps apart by name, so
+  each has its own files. One app for all web apps would leave these open to each other.
+- They may only use the network, have no screen, and do nothing by themselves. The main app holds on to them, and they end with it.
+- They let nobody in but the main app, which they recognize by its name **and** its signature. The signature alone isn't enough:
+  a web app that was taken over has that of its Runner.
+- They travel inside of the main app, 160 kB each. Nothing has to be downloaded, and they always fit the app.
+- Their version only changes when they do. Before Android 12, each update needs a tap.
+
+| We didn't take | Because |
 | --- | --- |
-| Go and Rust programs | First. Nothing extra to ship |
-| Node.js | Second, for apps bundled into plain JavaScript. Needs a maintained Node.js build for Android; the best-known one, nodejs-mobile, last released in October 2024 |
+| Each web app as an APK of its own | Every update needs a tap before Android 12, and everybody would need a signing key for Android and a registration with Google |
+| Android's `isolatedProcess` | It has neither network nor storage |
+
+**The way of a request.** The main app opens the port of the web app, as for a website, and hands each request on to the
+program on `127.0.0.1`. That way statistics, logs, local network and tunnels work the same. The port of the program changes with every
+start. Other apps on the phone could find it, so it's no secret and no protection.
+
+**Signatures.** Programs need more trust than files: a checksum only says that the download is complete.
+
+- The phone remembers the key of the first version, and refuses any other one. Nobody has to look up keys, and it's how Android
+  itself does it. Only entering the repository again accepts a new key.
+- A website never turns into a program by itself, and a signed web app never into anything unsigned.
+- The repository and the tag are signed too. Otherwise an old package could be offered as a new one.
+- ECDSA on the curve P-256, because Android 9 doesn't know Ed25519.
+- What it doesn't prevent: somebody with the repository can make an older, genuine version the latest one.
+
+**Data** belongs to the repository. If a website gets another repository, the new web app doesn't see the old one's data.
+
+**What comes next:** a form for settings and secrets, a health check that goes back to the old version and its data by itself,
+and WebSockets.
+
+| Other languages | Plan |
+| --- | --- |
+| Node.js | Perhaps, for apps bundled into plain JavaScript. Needs a maintained Node.js build for Android; the best-known one, nodejs-mobile, last released in October 2024 |
 | Python | Possible. Python has official Android builds, but they have to be embedded in an app |
 | Java | Not planned. Android can't run normal JAR files, and a full JDK needs a Linux environment |
 
 ## Android versions
 
-- **Minimum: Android 9** (API 28), like SMS Gateway. Server code will need Android 10.
+- **Minimum: Android 9** (API 28), like SMS Gateway.
 - **Target: Android 16** (API 36). From target 37, apps need an extra permission for the local network.
 - **Not on Google Play.** A foreground service like this is hard to get approved there, and the runner breaks
   its rule against downloaded code.
-- **Developer verification.** Google starts rolling it out worldwide in January 2027. The app has to be
+- **Developer verification.** Google starts rolling it out worldwide in January 2027. The app and its Runners have to be
   registered, or people need extra steps to install it.

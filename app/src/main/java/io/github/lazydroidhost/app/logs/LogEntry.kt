@@ -9,7 +9,7 @@ import kotlinx.serialization.Serializable
 @Serializable
 data class LogEntry(
     val time: Long,
-    /** What it's about: request, website, app, server, tunnel, network, update, settings or admin. */
+    /** What it's about: request, output, website, app, server, tunnel, network, update, settings or admin. */
     val kind: String,
     /** A sentence for people. Empty for a request. */
     val text: String = "",

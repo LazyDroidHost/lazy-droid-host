@@ -22,6 +22,8 @@ android {
         targetSdk = 36
         versionCode = (System.getenv("VERSION_CODE") ?: "1").toInt()
         versionName = System.getenv("VERSION_NAME") ?: "0.1.0-dev"
+        buildConfigField("int", "RUNNERS", libs.versions.runners.get())
+        buildConfigField("long", "RUNNER_VERSION", "${libs.versions.runner.get()}L")
     }
 
     signingConfigs {
@@ -40,8 +42,10 @@ android {
             // Installs next to a release build instead of replacing it.
             applicationIdSuffix = ".debug"
             versionNameSuffix = "-debug"
+            manifestPlaceholders["runnerSuffix"] = ".debug"
         }
         release {
+            manifestPlaceholders["runnerSuffix"] = ""
             isMinifyEnabled = false
             signingConfig = signingConfigs.getByName(if (signingKeystore != null) "release" else "debug")
         }
@@ -54,6 +58,7 @@ android {
 
     buildFeatures {
         compose = true
+        aidl = true
         buildConfig = true
     }
 
@@ -67,6 +72,30 @@ android {
             excludes += setOf("/META-INF/{AL2.0,LGPL2.1}", "/META-INF/INDEX.LIST", "/META-INF/*.kotlin_module")
         }
     }
+}
+
+// The Runners, in which web apps run, travel inside of this app. It speaks to them through the same interface files.
+android.sourceSets.named("main") { aidl.directories += "../runner/src/main/aidl" }
+
+abstract class CollectRunners : DefaultTask() {
+    @get:InputFiles abstract val apks: ConfigurableFileCollection
+    @get:OutputDirectory abstract val out: DirectoryProperty
+
+    @TaskAction fun collect() {
+        val dir = out.get().dir("runners").asFile.apply { deleteRecursively(); mkdirs() }
+        // Each one is in a folder with its name.
+        apks.files.forEach { it.copyTo(File(dir, "${it.parentFile.parentFile.name}.apk")) }
+        check(dir.list()!!.size == apks.files.size && apks.files.isNotEmpty()) { "Runners are missing: ${dir.list()!!.toList()}" }
+    }
+}
+
+androidComponents.onVariants { variant ->
+    val type = variant.buildType!!
+    val collect = tasks.register<CollectRunners>("collect${variant.name.replaceFirstChar(Char::uppercase)}Runners") {
+        dependsOn(":runner:assemble${type.replaceFirstChar(Char::uppercase)}")
+        apks.from((1..libs.versions.runners.get().toInt()).map { rootProject.file("runner/build/outputs/apk/runner$it/$type/runner-runner$it-$type.apk") })
+    }
+    variant.sources.assets?.addGeneratedSourceDirectory(collect, CollectRunners::out)
 }
 
 kotlin {

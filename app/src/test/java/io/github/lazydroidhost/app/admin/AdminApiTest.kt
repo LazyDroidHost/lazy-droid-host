@@ -14,6 +14,7 @@ import io.github.lazydroidhost.app.deploy.Repo
 import io.github.lazydroidhost.app.logs.LogEntry
 import io.github.lazydroidhost.app.logs.LogPage
 import io.github.lazydroidhost.app.logs.LoggedRequest
+import io.github.lazydroidhost.app.program.ProgramState
 import io.github.lazydroidhost.app.service.ServerState
 import io.github.lazydroidhost.app.site.SiteVersion
 import io.github.lazydroidhost.app.stats.StatsJson
@@ -266,5 +267,43 @@ class AdminApiTest {
     @Test fun `switches statistics off`() {
         assertFalse(call("PATCH", "settings", """{"statistics":false}""").read<SettingsJson>().statistics)
         assertFalse(host.settings.statistics)
+    }
+
+    // Web apps with a program
+
+    private fun program(runner: Int, state: ProgramState): SiteJson {
+        val v1 = SiteVersion("v1-ab", "me/blog", "v1", "ab", 1000, signer = "abcd")
+        host.deploys["main"] = DeployStatus(record = DeployRecord("me/blog"), versions = listOf(v1), live = v1)
+        host.programs["main"] = state
+        host.settings = host.settings.withSite("main") { it.copy(runner = runner) }
+        return call("GET", "sites/main").read()
+    }
+
+    @Test fun `says how a program is doing`() {
+        assertEquals(null, call("GET", "sites/main").read<SiteJson>().program)
+        assertEquals(ProgramJson("running", 1, false, "abcd"), program(1, ProgramState.Running(40000, 0)).program)
+        val missing = program(0, ProgramState.NeedsRunner(2))
+        assertEquals(ProgramJson("needs-runner", 2, true, "abcd"), missing.program)
+        assertTrue("Runner 2" in missing.problems.single())
+        assertTrue("Choose one" in program(0, ProgramState.NeedsRunner(null)).problems.single())
+        val ended = program(1, ProgramState.Resting("It crashed."))
+        assertEquals("resting" to listOf("It crashed. It starts again by itself."), ended.program!!.state to ended.problems)
+        host.runners = mapOf(2 to 1, 1 to 1)
+        assertEquals(listOf(RunnerJson(1, 1, listOf("main")), RunnerJson(2, 1, emptyList())), call("GET", "status").read<StatusJson>().runners)
+    }
+
+    @Test fun `a web app keeps the Runner that has its data`() {
+        assertEquals(1, call("PATCH", "sites/main", """{"runner":1}""").status.let { host.settings.site("main")!!.runner })
+        call("PATCH", "sites/main", """{"runner":1}""").read<SiteJson>()
+        assertTrue("Runner 1" in call("PATCH", "sites/main", """{"runner":2}""").error(409))
+        for (wrong in listOf("0", "6", "\"1\"")) call("PATCH", "sites/a1", """{"runner":$wrong}""").error(400)
+    }
+
+    @Test fun `shows what a program has printed`() {
+        call("GET", "sites/main/output").read<LogPage>()
+        assertEquals(204, call("DELETE", "sites/main/output").status)
+        assertEquals(listOf("output main", "clear output main"), host.done)
+        call("GET", "sites/none/output").error(404)
+        call("GET", "output").error(404)
     }
 }

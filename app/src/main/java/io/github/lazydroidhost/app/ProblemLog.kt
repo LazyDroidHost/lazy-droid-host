@@ -8,7 +8,7 @@ import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
 
-enum class ProblemSource { SERVER, TUNNEL, UPDATES }
+enum class ProblemSource { SERVER, TUNNEL, UPDATES, PROGRAM }
 
 /**
  * Something that went wrong at [since]. [until] is null while it goes on. [site] is the ID of the website,

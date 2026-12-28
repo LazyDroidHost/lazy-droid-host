@@ -15,6 +15,15 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
+    <!-- The apps in which web apps run. Without this, Android would say that they aren't there. -->
+    <queries>
+        <package android:name="io.github.lazydroidhost.runner1${runnerSuffix}" />
+        <package android:name="io.github.lazydroidhost.runner2${runnerSuffix}" />
+        <package android:name="io.github.lazydroidhost.runner3${runnerSuffix}" />
+        <package android:name="io.github.lazydroidhost.runner4${runnerSuffix}" />
+        <package android:name="io.github.lazydroidhost.runner5${runnerSuffix}" />
+    </queries>
+
     <application
         android:name=".HostApp"
         android:allowBackup="false"

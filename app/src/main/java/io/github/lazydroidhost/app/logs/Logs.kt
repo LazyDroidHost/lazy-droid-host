@@ -8,11 +8,13 @@ import io.github.lazydroidhost.app.tunnel.TunnelState
 import io.github.lazydroidhost.app.web.Watch
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * The log of the app, and one for each website. What happens to a website is in both: many requests can push it out of its
@@ -44,6 +46,25 @@ class Logs(
         // No ID of a website has a dash.
         sites.getOrPut(id) { Journal(File(dir, "site-$id"), { settings().siteLogDays }, now = now) }
     }
+
+    /** What the program of a web app prints. Apart from the log of the website, which one of them could otherwise push out. */
+    private fun output(id: String): Journal = synchronized(sites) {
+        sites.getOrPut("output-$id") { Journal(File(dir, "output-$id"), { settings().siteLogDays }, now = now, what = "lines") }
+    }
+
+    /** One line of a web app. What is in it is up to the web app. */
+    fun printed(id: String, line: String) {
+        val journal = output(id)
+        journal.addOutput(line)
+        // Soon, because the last lines matter most if something ends. But not for each line.
+        if (writing.add(id)) scope.launch(Dispatchers.IO) {
+            delay(WRITE_AFTER_MS)
+            writing.remove(id)
+            journal.flush()
+        }
+    }
+
+    private val writing = ConcurrentHashMap.newKeySet<String>()
 
     /** Whether requests to websites are logged. */
     val requests get() = settings().siteLogDays > 0
@@ -86,6 +107,7 @@ class Logs(
             ProblemSource.SERVER -> "Web server"
             ProblemSource.TUNNEL -> if (problem.site == null) "Your own domain" else "Temporary address"
             ProblemSource.UPDATES -> "New releases"
+            ProblemSource.PROGRAM -> "Program"
         }
         val text = problem.until?.let { "$what: works again, after ${lasted(it - problem.since)}." } ?: "$what: ${problem.message}"
         val error = problem.until == null
@@ -183,30 +205,35 @@ class Logs(
 
     // Reading and keeping
 
-    /** The log of one website, or that of the app if [site] is null. */
-    fun read(site: String?, query: LogQuery): LogPage = (if (site == null) app else site(site)).read(query)
+    /** The log of one website, or that of the app if [site] is null. With [output], what the web app has printed. */
+    fun read(site: String?, query: LogQuery, output: Boolean = false): LogPage = journal(site, output).read(query)
 
-    fun clear(site: String?) {
-        if (site == null) app.clear() else site(site).clear()
-        tell("settings", if (site == null) "This log was deleted." else "The log of ${settings().site(site)?.name} was deleted.")
+    fun clear(site: String?, output: Boolean = false) {
+        journal(site, output).clear()
+        val name = settings().site(site.orEmpty())?.name
+        tell("settings", if (site == null) "This log was deleted." else if (output) "What $name has printed was deleted." else "The log of $name was deleted.")
     }
+
+    private fun journal(site: String?, output: Boolean) = if (site == null) app else if (output) output(site) else site(site)
 
     fun flush() = all().forEach { it.flush() }
 
     /** Deletes what is too old. */
     fun tidy() = all().forEach { it.tidy() }
 
-    private fun all() = listOf(app) + settings().sites.map { site(it.id) }
+    private fun all() = listOf(app) + settings().sites.flatMap { listOf(site(it.id), output(it.id)) }
 
     /** For a website that was removed. */
     fun forget(id: String) {
         site(id).close()
-        synchronized(sites) { sites.remove(id) }
+        output(id).close()
+        synchronized(sites) { sites.remove(id); sites.remove("output-$id") }
     }
 
     private companion object {
         /** An update or a restart of the app takes less. */
         const val OFFLINE_MS = 2 * 60_000L
+        const val WRITE_AFTER_MS = 5_000L
     }
 }
 

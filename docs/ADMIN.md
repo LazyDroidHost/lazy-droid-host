@@ -101,10 +101,13 @@ ldh status
 | `ldh clear-stats blog` | Deletes these numbers, for one website or without a name for all |
 | `ldh logs`, `ldh logs blog` | Shows the log of the app, or of a website. Add `--errors`, `--no-bots`, `--lines 500`, or `--follow` to watch what happens |
 | `ldh clear-log blog` | Deletes this log, or without a name that of the app |
+| `ldh logs blog --output` | Shows what the program of a [web app](WEB-APPS.md) has printed |
+| `ldh set blog runner=1` | Lets a new web app share a Runner with others |
 | `ldh settings app-updates=automatic` | Shows or changes the settings of the app |
 | `ldh token` | Enters a new tunnel token |
 | `ldh backup phone.json`, `ldh restore phone.json` | Saves and restores the websites and settings |
 | `ldh update` | Updates the app |
+| `ldh new-key`, `ldh pack`, `ldh sign` | For [making a web app](WEB-APPS.md#making-one). They need no phone |
 
 A website is its repository, name, port or ID. `ldh help` has the rest. Add `--json` for programs.
 
@@ -120,6 +123,7 @@ To write your own program, see the [API](API.md).
 - **Change the admin page**: its key, port or local network. That's only in the app, so nobody who finds a key can open
   further doors with it.
 - **Switch off your own domain, or change its token, while you're connected through it.** You would cut yourself off.
+- **Install a Runner** for a [web app](WEB-APPS.md#what-a-runner-is). Android asks whoever is at the phone.
 - **Update the app on Android 11 or older**, or before you allowed it to install apps. Somebody then has to tap
   **Update** on the phone.
 

@@ -1,10 +1,10 @@
 # app
 
 ## Purpose
-The Android app. It serves static websites from the phone, installs new versions from GitHub releases, and puts them online through Cloudflare Tunnels.
+The Android app. It serves websites and web apps from the phone, installs new versions from GitHub releases, and puts them online through Cloudflare Tunnels.
 
 ## Ownership
-Owns everything under `app/`. The package format it follows is owned by `../docs/SITE-PACKAGE.md`, and the script that builds cloudflared by the root.
+Owns everything under `app/`. The package formats it follows are owned by `../docs/SITE-PACKAGE.md` and `../docs/WEB-APPS.md`, the Runners by `../runner/`, and the script that builds cloudflared by the root.
 
 Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless they start with `src/`.
 
@@ -25,10 +25,15 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - The server comes back by itself after an update, a crash or a restart, unless the user stopped it. `shouldRun` in `Settings.kt` decides, and only `Watchdog.revive` acts on it. Don't rely on `BootReceiver` alone: some phones never call it. To test that, disable it with `adb shell pm disable` on a rooted emulator.
 - Anything that has to survive a restart of the phone goes through `SettingsStore`, `SiteStore` or `ProblemLog`. Memory is lost whenever Android ends the app.
 
+- This app never runs a program from a release itself: it could read the tunnel token. Only a Runner does, see `../runner/DOX.md`.
+- A program is installed only with a valid signature, and only from the key that signed the first version. Only the user can accept another key, by entering the repository again on the phone, the admin page or `ldh`.
+- Each web app gets a Runner of its own. Two share one only if the user says so. A web app never changes its Runner: its data is in there.
+- The signed text in `program/ProgramSignature.kt` is a contract with `../cli/webapp.go`. `ProgramPackageTest.kt` checks a signature that `ldh` made.
 - Statistics never store the address of a visitor, a number made from it, or what follows a `?`. The salt in `SettingsStore` never leaves the phone, and never changes: visitors would count twice.
 - Files that `stats/History.kt` wrote must still be read. New fields need a default.
 - The logs never say who visited, and never have a token or key in them. What cloudflared says stays out too: it can have whole addresses in it. New settings get a line in `logs/Changes.kt`.
 - Files that `logs/Journal.kt` wrote must still be read. New fields need a default.
+- What a program prints has a file of its own, apart from the log of its website. What is in it is up to the program.
 - Counting and logging must never delay or break an answer, and everything in it that grows with visitors has a limit.
 - The admin page and `../cli/` use the API, and so do other people's programs. Within `v1`, only add to it, and keep `../docs/API.md` in line.
 - Everything in the API needs the key. It must not change the settings of the admin page, stop the app, or give out secrets. `AdminApiTest.kt` checks that.
@@ -50,6 +55,7 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - **Several websites** — adds, removes and orders websites, and keeps the parts of each together. Start: `site/HostedSites.kt`. Files: `Settings.kt`, `ui/HomeScreen.kt`, `ui/OrderScreen.kt`, `ui/SiteScreen.kt`.
 - **Web server** — serves the live version of one website by the rules of the package format. Start: `web/WebServer.kt`. Files: `web/SiteFiles.kt`, `web/MimeTypes.kt`, `src/main/assets/welcome/`.
 - **Install releases** — finds, downloads, checks, unpacks and activates a release, or refuses it. Start: `deploy/Deployer.kt`. Files: `deploy/`, `site/SiteStore.kt`.
+- **Web apps with a program** — checks the package and its signature, installs Runners, starts programs again when they end, and hands requests on to them. Start: `program/ProgramHost.kt`. Files: `program/`, `web/ProxyServer.kt`, `deploy/Deployer.kt`, `ui/ProgramCard.kt`, `update/ApkInstaller.kt`, `build.gradle.kts`, `../docs/WEB-APPS.md`.
 - **Versions and rollback** — keeps three versions on the phone and switches between them. Start: `site/SiteStore.kt`. Files: `deploy/Deployer.kt`, `ui/SiteCard.kt`.
 - **Public address** — runs cloudflared, follows its log, and reconnects after network changes. Start: `tunnel/CloudflaredTunnel.kt`. Files: `tunnel/`, `ui/DomainCard.kt`, `ui/SiteScreen.kt`.
 - **Own-domain steps** — where to get the token, and how to add the route. Start: `ui/DomainGuide.kt`. Files: `ui/DomainCard.kt`, `../docs/OWN-DOMAIN.md`.

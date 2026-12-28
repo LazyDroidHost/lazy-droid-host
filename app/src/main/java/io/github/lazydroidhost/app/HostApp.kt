@@ -4,6 +4,7 @@ import android.app.Application
 import io.github.lazydroidhost.app.deploy.GitHubReleases
 import io.github.lazydroidhost.app.logs.Logs
 import io.github.lazydroidhost.app.logs.endings
+import io.github.lazydroidhost.app.program.Runners
 import io.github.lazydroidhost.app.service.HostService
 import io.github.lazydroidhost.app.service.HostState
 import io.github.lazydroidhost.app.service.Watchdog
@@ -51,6 +52,10 @@ class HostApp : Application() {
         private set
     val installer = ApkInstaller(this)
 
+    /** The apps in which web apps run. */
+    lateinit var runners: Runners
+        private set
+
     lateinit var meters: PhoneMeters
         private set
     lateinit var statistics: Statistics
@@ -67,7 +72,11 @@ class HostApp : Application() {
             if (after.appLogDays < before.appLogDays || after.siteLogDays < before.siteLogDays) scope.launch(Dispatchers.IO) { logs.tidy() }
         }
         problems = ProblemLog(File(filesDir, "problems.json"), onChange = logs::problem)
-        meters = PhoneMeters(this)
+        meters = PhoneMeters(this) {
+            val all = settings.values.value
+            sites.all.value.mapNotNull { site -> all.site(site.id)?.let { site.programUse(it.port) } }
+        }
+        runners = Runners(this, installer)
         statistics = Statistics(
             dir = File(filesDir, "stats"),
             meters = meters,
@@ -81,8 +90,10 @@ class HostApp : Application() {
             settings = settings,
             problems = problems,
             source = github,
+            runners = runners,
             scope = scope,
             tell = { id, text -> logs.tellSite(id, text) },
+            said = logs::printed,
             follow = { tunnel, id -> logs.follow(tunnel, id) },
             onRemoved = {
                 statistics.forget(it)
@@ -131,6 +142,7 @@ class HostApp : Application() {
     fun usage(): UsageJson = meters.json(
         statistics.usage(),
         siteDisk = sites.all.value.associate { site -> site.id to meters.versions(site.store).values.sum() },
+        runnerDisk = sites.all.value.mapNotNull { site -> site.programDisk()?.let { (data, files) -> site.id to data + files } }.toMap(),
         withAdmin = settings.values.value.admin.run { enabled && keyHash != null },
     )
 
