@@ -3,6 +3,7 @@ package io.github.lazydroidhost.app.ui
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.os.PersistableBundle
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -60,7 +61,7 @@ internal fun ServiceUrl(port: Int) {
     val url = "http://localhost:$port"
     Row(verticalAlignment = Alignment.CenterVertically) {
         SelectionContainer(Modifier.weight(1f)) { Text(url, style = MaterialTheme.typography.bodyLarge) }
-        TextButton(onClick = { copy(context, url) }) { Text("Copy") }
+        TextButton(onClick = { copy(context, "Service URL", url) }) { Text("Copy") }
     }
 }
 
@@ -86,5 +87,10 @@ private fun Steps(vararg steps: String, first: Int = 1) {
     }
 }
 
-private fun copy(context: Context, text: String) =
-    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText("Service URL", text))
+/** With [secret], Android doesn't show the text in its preview of the clipboard. */
+internal fun copy(context: Context, label: String, text: String, secret: Boolean = false) {
+    val clip = ClipData.newPlainText(label, text)
+    // The constant for this name only exists since Android 13, but older versions don't mind it.
+    if (secret) clip.description.extras = PersistableBundle().apply { putBoolean("android.content.extra.IS_SENSITIVE", true) }
+    context.getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
+}

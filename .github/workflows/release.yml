@@ -1,4 +1,4 @@
-# Push a tag to publish a signed APK on the Releases page:
+# Push a tag to publish a signed APK and the command line client on the Releases page:
 #   v0.1.0-dev.1, v0.1.0-beta.1  -> pre-release
 #   v0.1.0                       -> full release
 # Started by hand, it builds and checks the signed APK but publishes nothing.
@@ -71,7 +71,25 @@ jobs:
           done
           mkdir dist
           cp app/build/outputs/apk/release/app-release.apk "dist/$name"
-          (cd dist && sha256sum -- *.apk > SHA256SUMS.txt)
+
+      - name: Build the command line client
+        working-directory: cli
+        env:
+          CGO_ENABLED: 0
+        run: |
+          go test ./...
+          version=test
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version="$GITHUB_REF_NAME"; fi
+          for target in macos-arm64 macos-amd64 linux-arm64 linux-amd64 windows-amd64; do
+            os="${target%-*}"
+            file="ldh-$target"
+            if [ "$os" = windows ]; then file="$file.exe"; fi
+            GOOS="${os/macos/darwin}" GOARCH="${target#*-}" \
+              go build -trimpath -ldflags "-s -w -X main.version=$version" -o "../dist/$file" .
+          done
+
+      - name: Write the checksums
+        run: cd dist && sha256sum -- *.apk ldh-* > SHA256SUMS.txt
 
       - name: Check the signature
         run: |

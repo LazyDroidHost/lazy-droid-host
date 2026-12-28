@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <meta name="color-scheme" content="dark light">
+  <title>LazyDroidHost admin</title>
+  <link rel="icon" href="logo.svg">
+  <link rel="stylesheet" href="style.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <noscript><p class="page">This page needs JavaScript.</p></noscript>
+
+  <main id="login" class="login" hidden>
+    <form id="login-form" class="card">
+      <img src="logo.svg" alt="" width="56" height="56">
+      <h1>LazyDroidHost</h1>
+      <p class="muted">Enter the key from the app: <strong>Admin page</strong>, <strong>New key</strong>.</p>
+      <input type="text" name="username" value="admin" autocomplete="username" hidden>
+      <label for="key">Key</label>
+      <input id="key" type="password" autocomplete="current-password" autocapitalize="none" spellcheck="false" required>
+      <label class="check"><input id="stay" type="checkbox"> Stay signed in on this device</label>
+      <p id="login-error" class="bad" role="alert"></p>
+      <button class="primary">Sign in</button>
+      <p id="login-plain" class="small muted" hidden>This connection isn't encrypted. Use it only on a network you trust.</p>
+    </form>
+  </main>
+
+  <div id="main" hidden>
+    <header>
+      <div class="page bar">
+        <img src="logo.svg" alt="" width="32" height="32">
+        <strong id="phone-name">LazyDroidHost</strong>
+        <button id="sign-out" class="quiet">Sign out</button>
+      </div>
+    </header>
+    <main class="page">
+      <p id="offline" class="notice" role="alert" hidden>
+        The phone doesn't answer. Trying again. If this stays, reload the page.
+      </p>
+      <div id="notices"></div>
+      <section aria-label="Phone"><dl id="phone" class="tiles"></dl></section>
+      <section aria-labelledby="sites-title">
+        <div class="row head">
+          <h2 id="sites-title">Websites</h2>
+          <button id="add" class="primary">Add a website</button>
+        </div>
+        <div id="sites" class="cards"></div>
+      </section>
+      <section aria-labelledby="settings-title">
+        <h2 id="settings-title">Settings</h2>
+        <div id="settings" class="cards"></div>
+      </section>
+      <section id="problems-section" aria-labelledby="problems-title">
+        <h2 id="problems-title">Last problems</h2>
+        <ul id="problems" class="card list"></ul>
+      </section>
+    </main>
+  </div>
+
+  <dialog id="dialog"></dialog>
+  <p id="toast" role="status" hidden></p>
+</body>
+</html>

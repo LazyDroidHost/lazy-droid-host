@@ -35,6 +35,7 @@ flowchart LR
 | Deployer | Finds, downloads, checks and unpacks releases, and switches versions |
 | Service | Foreground service with wake and Wi-Fi locks; starts at boot |
 | Updater | Updates the app itself from this repository's releases |
+| Admin page | A web page and an API to manage the phone from elsewhere, on a port of its own, `8089`. `ldh` is its client for the command line |
 | Backup | Saves the settings to a file, and restores them |
 
 The tunnel, service, updater and backup code starts as a copy from
@@ -123,13 +124,30 @@ website also works without one. A path prefix would break links that start with 
 
 The backup is a readable JSON file with the websites, their ports and the settings. It leaves out:
 
-- **The tunnel token.** Anyone who finds the file could read it. And two phones on one tunnel take each other's
+- **The tunnel token, and the admin page.** Anyone who finds the file could read the token. And two phones on one tunnel take each other's
   visitors, which is exactly what happens if the old phone is still on.
 - **The websites' files.** The phone downloads the newest releases again. If the backup's website is here already, its
   versions stay.
 
 A restore replaces the whole list of websites. The app checks the file first, because the IDs in it become names of
 folders.
+
+## Admin page
+
+- **Off at first, and then only for the phone itself.** The local network and the tunnel each take a step of their own.
+- **One key.** The app makes it up, with 120 random bits, and only keeps its SHA-256. That's too much to guess, so
+  there is no lock after wrong tries, which strangers could use to lock the owner out.
+- **No cookies.** Browsers send a cookie to every port of an address. So the websites on this phone would get the one of the
+  admin page, and their scripts could use it. The page sends the key as a header instead, and keeps it in the
+  browser's storage, which belongs to one port only.
+- **The page can only run its own script**, and only talk to its own server. The browser enforces that
+  (Content Security Policy).
+- **What the key can't do:** change the admin page itself, stop the app, or cut the tunnel it came through. A key in
+  the wrong hands can still replace websites, so a new key is one tap away, and works at once.
+- **No HTTPS on the local network.** Browsers would warn about a certificate that the phone made itself, and people would
+  learn to click such warnings away. The tunnel has real HTTPS.
+- **Cloudflare Access is a suggestion, not a condition.** The page recommends it as long as requests come through
+  Cloudflare without it. It goes by the headers of the request. Anyone can fake those, so they never allow anything.
 
 ## Server code, later
 

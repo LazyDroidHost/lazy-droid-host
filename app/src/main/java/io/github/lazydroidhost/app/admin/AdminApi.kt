@@ -1,0 +1,338 @@
+package io.github.lazydroidhost.app.admin
+
+import io.github.lazydroidhost.app.Backup
+import io.github.lazydroidhost.app.BackupException
+import io.github.lazydroidhost.app.HostSettings
+import io.github.lazydroidhost.app.SiteSettings
+import io.github.lazydroidhost.app.UpdateMode
+import io.github.lazydroidhost.app.deploy.Activity
+import io.github.lazydroidhost.app.deploy.Repo
+import io.github.lazydroidhost.app.service.ServerState
+import io.github.lazydroidhost.app.tunnel.TunnelState
+import io.github.lazydroidhost.app.tunnel.TunnelToken
+import io.github.lazydroidhost.app.tunnel.addressOf
+import io.github.lazydroidhost.app.update.AppUpdateStep
+import kotlinx.serialization.SerializationException
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.intOrNull
+
+/** A request with a valid key. [path] is what follows `/api/v1/`, in its parts. */
+class AdminRequest(
+    val method: String,
+    val path: List<String>,
+    val body: String = "",
+    val connection: ConnectionJson = ConnectionJson(cloudflare = false, access = false),
+)
+
+class AdminResponse(val status: Int, val json: String)
+
+/** The request can't be done. The [message] is for the person who sent it. */
+class AdminException(val status: Int, message: String) : Exception(message)
+
+/**
+ * What the admin page and the command line client can do. Documented in docs/API.md.
+ *
+ * The settings of the admin page itself are missing on purpose. Whoever finds a key can't use it to open further
+ * doors, and nobody locks themselves out from far away.
+ */
+class AdminApi(private val host: AdminHost, private val now: () -> Long = System::currentTimeMillis) {
+    private val json = Json { encodeDefaults = true }
+
+    fun handle(request: AdminRequest): AdminResponse = try {
+        answer(request)
+    } catch (e: AdminException) {
+        failure(e.status, e.message.orEmpty())
+    }
+
+    fun failure(status: Int, message: String) = AdminResponse(status, json.encodeToString(ErrorJson(message)))
+
+    private fun answer(request: AdminRequest): AdminResponse {
+        val path = request.path
+        val id = path.getOrNull(1).orEmpty()
+        return when (path.firstOrNull()) {
+            "status" -> request.only(path.size == 1, "GET" to { ok(status(request.connection)) })
+            "settings" -> request.only(
+                path.size == 1,
+                "GET" to { ok(settings()) },
+                "PATCH" to { changeSettings(request); ok(settings()) },
+            )
+            "sites" -> when (path.size) {
+                1 -> request.only(true, "GET" to { ok(sites()) }, "POST" to { AdminResponse(201, encode(add(request))) })
+                2 -> request.only(
+                    true,
+                    "GET" to { ok(site(id)) },
+                    "PATCH" to { changeSite(id, fields(request)); ok(site(id)) },
+                    "DELETE" to { site(id); host.removeSite(id); AdminResponse(204, "") },
+                )
+                3 -> request.only(
+                    path[2] in setOf("check", "install"),
+                    "POST" to { host.check(id, repoOf(id), install = path[2] == "install"); accepted(site(id)) },
+                )
+                5 -> request.only(
+                    path[2] == "versions" && path[4] == "activate",
+                    "POST" to {
+                        if (site(id).versions.none { it.id == path[3] }) throw AdminException(404, "This version isn't on the phone.")
+                        host.activate(id, path[3])
+                        accepted(site(id))
+                    },
+                )
+                else -> throw notFound()
+            }
+            "app" -> request.only(
+                path.size == 2 && path[1] in setOf("check", "install"),
+                "POST" to { if (path[1] == "install") installApp() else host.checkApp(); accepted(app()) },
+            )
+            "backup" -> request.only(
+                path.size == 1,
+                "GET" to { AdminResponse(200, Backup.write(host.settings)) },
+                "PUT" to { restore(request); ok(sites()) },
+            )
+            else -> throw notFound()
+        }
+    }
+
+    private fun AdminRequest.only(exists: Boolean, vararg methods: Pair<String, () -> AdminResponse>): AdminResponse {
+        if (!exists) throw notFound()
+        val answer = methods.toMap()[method] ?: throw AdminException(405, "Use ${methods.joinToString(" or ") { it.first }} here.")
+        return answer()
+    }
+
+    private fun notFound() = AdminException(404, "There is nothing at this address.")
+
+    private inline fun <reified T> encode(value: T) = json.encodeToString(value)
+    private inline fun <reified T> ok(value: T) = AdminResponse(200, encode(value))
+
+    /** It has started, but goes on for a while. */
+    private inline fun <reified T> accepted(value: T) = AdminResponse(202, encode(value))
+
+    // Reading
+
+    private fun status(connection: ConnectionJson) = StatusJson(
+        time = now(),
+        app = app(),
+        phone = host.phone(),
+        connection = connection,
+        domain = domain(),
+        settings = settings(),
+        sites = sites(),
+        problems = host.problems.map { ProblemJson(it.source.name.lowercase(), it.site, it.message, it.since, it.until) },
+    )
+
+    private fun app() = host.appUpdate.let { (step, record) ->
+        AppJson(
+            host.version,
+            AppUpdateJson(
+                available = record.available,
+                alone = host.updatesAlone,
+                activity = when (step) {
+                    AppUpdateStep.Idle -> "idle"
+                    AppUpdateStep.Checking -> "checking"
+                    is AppUpdateStep.Downloading -> "downloading"
+                    is AppUpdateStep.Installing -> "installing"
+                },
+                percent = (step as? AppUpdateStep.Downloading)?.percent,
+                problem = record.problem,
+                checkedAt = record.checkedAt,
+            ),
+        )
+    }
+
+    /** The tunnel takes a moment to follow the switch. What it says until then is no longer true. */
+    private val domainState get() = if (host.settings.run { ownDomain && tunnelToken != null }) host.domain else TunnelState.Off
+    private val routes get() = (domainState as? TunnelState.Connected)?.routes.orEmpty()
+
+    private fun domain(): DomainJson {
+        val settings = host.settings
+        val state = domainState
+        if (!settings.ownDomain || settings.tunnelToken == null) return DomainJson("off", null, emptyList())
+        val routes = routes.map { route ->
+            RouteJson("https://${route.hostname}", route.service, settings.sites.firstOrNull { route.leadsTo(it.port) }?.id)
+        }
+        val problem = problemOf(state)
+        return DomainJson(
+            when {
+                state is TunnelState.Connected -> "connected"
+                problem != null -> "problem"
+                else -> "connecting"
+            },
+            problem, routes,
+        )
+    }
+
+    private fun problemOf(state: TunnelState) = when (state) {
+        TunnelState.Off, TunnelState.Connecting, is TunnelState.Connected -> null
+        TunnelState.NotBundled -> "This phone's processor isn't supported."
+        TunnelState.WaitingForNetwork -> "Waiting for a network."
+        is TunnelState.Reconnecting -> state.reason ?: "Lost the connection to Cloudflare. Trying again."
+    }
+
+    private fun settings() = host.settings.let {
+        SettingsJson(it.startWithPhone, nameOf(it.appUpdates), it.ownDomain, it.tunnelToken != null)
+    }
+
+    private fun sites(): List<SiteJson> {
+        val local = host.localAddresses()
+        return host.settings.sites.mapNotNull { site(it, local) }
+    }
+
+    private fun site(id: String): SiteJson =
+        host.settings.site(id)?.let { site(it, host.localAddresses()) } ?: throw AdminException(404, "There is no website with the ID $id.")
+
+    private fun site(settings: SiteSettings, local: List<String>): SiteJson? {
+        val status = host.site(settings.id) ?: return null
+        val deploy = status.deploy
+        // The record of another repository says nothing about this one.
+        val record = deploy.record.takeIf { it.repo == settings.repo?.toString() }
+        val activity = deploy.activity
+        val runs = status.server is ServerState.Running
+        return SiteJson(
+            id = settings.id,
+            name = settings.name,
+            repo = settings.repo?.toString(),
+            port = settings.port,
+            updates = nameOf(settings.updates),
+            singlePageApp = settings.singlePageApp,
+            localNetwork = settings.localNetwork,
+            temporaryAddress = settings.temporary,
+            live = deploy.live?.tag,
+            available = record?.available,
+            versions = deploy.versions.map { VersionJson(it.folder, it.tag, it.repo, it.installedAt, it == deploy.live) },
+            addresses = if (!runs) emptyList() else listOfNotNull(
+                routes.addressOf(settings.port)?.let { AddressJson("domain", it) },
+                (status.temporary as? TunnelState.Connected)?.url?.let { AddressJson("temporary", it) },
+            ) + if (settings.localNetwork) local.map { AddressJson("local", "http://$it:${settings.port}") } else emptyList(),
+            activity = when (activity) {
+                Activity.Idle -> "idle"
+                Activity.Checking -> "checking"
+                is Activity.Downloading -> "downloading"
+                is Activity.Unpacking -> "unpacking"
+            },
+            percent = (activity as? Activity.Downloading)?.percent,
+            checkedAt = record?.checkedAt,
+            problems = listOfNotNull(
+                (status.server as? ServerState.Failed)?.message,
+                record?.problem,
+                if (settings.temporary && runs) problemOf(status.temporary) else null,
+            ),
+        )
+    }
+
+    // Changing
+
+    private fun add(request: AdminRequest): SiteJson {
+        val fields = fields(request)
+        if ("repo" !in fields) throw AdminException(400, "\"repo\" is missing.")
+        edits(null, fields) // Fails here, before there is half a website.
+        val id = host.addSite()
+        changeSite(id, fields)
+        return site(id)
+    }
+
+    private fun changeSite(id: String, fields: JsonObject) {
+        if (host.settings.site(id) == null) site(id)
+        val edits = edits(id, fields)
+        host.change { all -> all.withSite(id) { site -> edits.fold(site) { before, edit -> edit(before) } } }
+        // Last, because this uses the settings.
+        fields["repo"]?.let { host.install(id, repo(it)) }
+    }
+
+    /** Checks all fields first, so a request with a mistake changes nothing. */
+    private fun edits(id: String?, fields: JsonObject): List<(SiteSettings) -> SiteSettings> = fields.map { (name, value) ->
+        when (name) {
+            "repo" -> { repo(value); { site -> site } }
+            "port" -> {
+                val port = (value as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
+                host.settings.portProblem(port, id)?.let { throw AdminException(400, it) };
+                { site -> site.copy(port = port!!) }
+            }
+            "updates" -> mode(name, value).let { mode -> { site -> site.copy(updates = mode) } }
+            "singlePageApp" -> yesNo(name, value).let { on -> { site -> site.copy(singlePageApp = on) } }
+            "localNetwork" -> yesNo(name, value).let { on -> { site -> site.copy(localNetwork = on) } }
+            "temporaryAddress" -> yesNo(name, value).let { on -> { site -> site.copy(temporary = on) } }
+            else -> throw AdminException(400, "\"$name\" isn't a setting of a website.")
+        }
+    }
+
+    private fun changeSettings(request: AdminRequest) {
+        val edits = fields(request).map { (name, value) ->
+            val edit: (HostSettings) -> HostSettings = when (name) {
+                "startWithPhone" -> yesNo(name, value).let { on -> { all -> all.copy(startWithPhone = on) } }
+                "appUpdates" -> mode(name, value).let { mode -> { all -> all.copy(appUpdates = mode) } }
+                "ownDomain" -> yesNo(name, value).let { on ->
+                    if (!on) keepConnection(request);
+                    { all -> all.copy(ownDomain = on) }
+                }
+                "tunnelToken" -> {
+                    keepConnection(request)
+                    val token = if (value is JsonNull) null else {
+                        TunnelToken.find(text(name, value)) ?: throw AdminException(400, "This isn't a complete tunnel token.")
+                    };
+                    { all -> all.copy(tunnelToken = token) }
+                }
+                else -> throw AdminException(400, "\"$name\" isn't a setting.")
+            }
+            edit
+        }
+        host.change { all -> edits.fold(all) { before, edit -> edit(before) } }
+    }
+
+    private fun restore(request: AdminRequest) {
+        val backup = try {
+            Backup.read(request.body)
+        } catch (e: BackupException) {
+            throw AdminException(400, e.message.orEmpty())
+        }
+        if (!backup.ownDomain && host.settings.ownDomain) keepConnection(request)
+        host.settings.restoreProblem(backup)?.let { throw AdminException(400, it) }
+        host.restore(backup)
+    }
+
+    private fun installApp() {
+        if (host.appUpdate.record.available == null) throw AdminException(409, "There is no newer version. Check first.")
+        if (!host.updatesAlone) {
+            throw AdminException(
+                409,
+                "Somebody has to tap Update on the phone. It works from here with Android 12 or newer, once the app may install apps.",
+            )
+        }
+        host.installApp()
+    }
+
+    /** Whoever comes through the tunnel would cut themselves off, with no way back but the phone. */
+    private fun keepConnection(request: AdminRequest) {
+        if (request.connection.cloudflare) {
+            throw AdminException(409, "This would cut the connection you're using. Do it on the phone, or from its local network.")
+        }
+    }
+
+    private fun repoOf(id: String): Repo {
+        site(id)
+        return host.settings.site(id)?.repo ?: throw AdminException(409, "This website has no repository yet.")
+    }
+
+    private fun fields(request: AdminRequest): JsonObject = try {
+        json.parseToJsonElement(request.body) as? JsonObject
+    } catch (_: SerializationException) {
+        null
+    } ?: throw AdminException(400, "The request needs a JSON object.")
+
+    private fun repo(value: JsonElement) =
+        Repo.parse(text("repo", value)) ?: throw AdminException(400, "\"repo\" has to look like owner/repo.")
+
+    private fun text(name: String, value: JsonElement) =
+        (value as? JsonPrimitive)?.takeIf { it.isString }?.content ?: throw AdminException(400, "\"$name\" has to be text.")
+
+    private fun yesNo(name: String, value: JsonElement) =
+        (value as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull ?: throw AdminException(400, "\"$name\" has to be true or false.")
+
+    private fun mode(name: String, value: JsonElement) = UpdateMode.entries.firstOrNull { nameOf(it) == text(name, value) }
+        ?: throw AdminException(400, "\"$name\" has to be ${UpdateMode.entries.joinToString(" or ", transform = ::nameOf)}.")
+
+    private fun nameOf(mode: UpdateMode) = mode.name.lowercase()
+}

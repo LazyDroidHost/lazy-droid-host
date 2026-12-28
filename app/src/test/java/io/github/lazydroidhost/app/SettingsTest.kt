@@ -48,6 +48,18 @@ class SettingsTest {
         assertEquals(8090, HostSettings(emptyList()).freePort())
     }
 
+    @Test fun `keeps ports apart, also from the admin page`() {
+        val settings = HostSettings(listOf(blog, shop), admin = AdminSettings(enabled = true, port = 8092))
+        assertEquals("shop uses this port.", settings.portProblem(8091, blog.id))
+        assertEquals("The admin page uses this port.", settings.portProblem(8092, blog.id))
+        assertNull(settings.portProblem(8091, shop.id))
+        assertNull(settings.portProblem(8092, HostSettings.ADMIN))
+        assertEquals("blog uses this port.", settings.portProblem(8090, HostSettings.ADMIN))
+        assertEquals(8093, settings.freePort())
+        assertNull(settings.copy(admin = settings.admin.copy(enabled = false)).portProblem(8092, blog.id))
+        listOf(null, 0, 1023, 65536).forEach { assertEquals("A port is a number from 1024 to 65535.", settings.portProblem(it, null)) }
+    }
+
     @Test fun `changes one website only`() {
         assertEquals(listOf(blog, shop.copy(port = 9000)), HostSettings(listOf(blog, shop)).withSite(shop.id) { it.copy(port = 9000) }.sites)
     }

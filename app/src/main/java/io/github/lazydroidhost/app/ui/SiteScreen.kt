@@ -87,7 +87,7 @@ private fun AddressCard(
                 !all.ownDomain || all.tunnelToken == null ->
                     Muted("Off. Set up the tunnel for your domain on the home screen. All websites share it.")
                 server !is ServerState.Running -> Muted("Connects when the web server runs.")
-                domain is TunnelState.Connected -> DomainAddress(settings.port, domain.routes, all.sites.map { it.port })
+                domain is TunnelState.Connected -> DomainAddress(settings.port, domain.routes, all.sites.map { it.port } + all.admin.port)
                 else -> TunnelProblem(domain)
             }
             HorizontalDivider()
@@ -115,7 +115,7 @@ private fun AddressCard(
 }
 
 @Composable
-private fun LocalAddresses(port: Int, localNetwork: Boolean) {
+internal fun LocalAddresses(port: Int, localNetwork: Boolean) {
     val context = LocalContext.current
     // Looked up again now and then, because the address changes with the Wi-Fi network.
     val addresses by produceState(emptyList<String>(), localNetwork) {
@@ -135,12 +135,6 @@ private fun LocalAddresses(port: Int, localNetwork: Boolean) {
 
 @Composable
 private fun SiteSettingsCard(settings: SiteSettings, all: HostSettings, change: ((SiteSettings) -> SiteSettings) -> Unit) {
-    val focus = LocalFocusManager.current
-    var text by rememberSaveable(settings.port) { mutableStateOf(settings.port.toString()) }
-    val typed = text.toIntOrNull()?.takeIf { it in HostSettings.PORTS }
-    val taken = all.sites.firstOrNull { it.id != settings.id && it.port == typed }
-    val valid = typed != null && taken == null
-
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Settings", style = MaterialTheme.typography.titleLarge)
@@ -149,34 +143,41 @@ private fun SiteSettingsCard(settings: SiteSettings, all: HostSettings, change: 
                 "Unknown addresses show the start page instead of \"not found\".",
                 settings.singlePageApp,
             ) { on -> change { it.copy(singlePageApp = on) } }
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                fun save() {
-                    if (typed != null && valid) change { it.copy(port = typed) }
-                    focus.clearFocus()
-                }
-                OutlinedTextField(
-                    value = text,
-                    onValueChange = { new -> text = new.filter(Char::isDigit).take(5) },
-                    label = { Text("Port") },
-                    supportingText = {
-                        Text(
-                            if (taken != null) "${taken.name} uses this port."
-                            else "${HostSettings.PORTS.first} to ${HostSettings.PORTS.last}, one for each website",
-                        )
-                    },
-                    isError = !valid,
-                    singleLine = true,
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(onDone = { if (valid) save() }),
-                    modifier = Modifier.weight(1f),
-                )
-                OutlinedButton(enabled = valid && typed != settings.port, onClick = ::save) { Text("Save") }
-            }
-            if (all.ownDomain && valid && typed != settings.port) {
-                Muted("If your domain leads to this website, change the port in Cloudflare too.")
-            }
+            PortField(
+                settings.port,
+                problem = { all.portProblem(it, settings.id) },
+                warning = "If your domain leads to this website, change the port in Cloudflare too.".takeIf { all.ownDomain },
+            ) { port -> change { it.copy(port = port) } }
         }
     }
+}
+
+/** [problem] says why a port can't be used. [warning] shows up before a change is saved. */
+@Composable
+internal fun PortField(port: Int, problem: (Int?) -> String?, warning: String? = null, save: (Int) -> Unit) {
+    val focus = LocalFocusManager.current
+    var text by rememberSaveable(port) { mutableStateOf(port.toString()) }
+    val typed = text.toIntOrNull()
+    val wrong = problem(typed)
+    fun saveTyped() {
+        if (typed != null && wrong == null) save(typed)
+        focus.clearFocus()
+    }
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(
+            value = text,
+            onValueChange = { new -> text = new.filter(Char::isDigit).take(5) },
+            label = { Text("Port") },
+            supportingText = { Text(wrong ?: "${HostSettings.PORTS.first} to ${HostSettings.PORTS.last}, one for each website") },
+            isError = wrong != null,
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),
+            keyboardActions = KeyboardActions(onDone = { if (wrong == null) saveTyped() }),
+            modifier = Modifier.weight(1f),
+        )
+        OutlinedButton(enabled = wrong == null && typed != port, onClick = ::saveTyped) { Text("Save") }
+    }
+    if (warning != null && wrong == null && typed != port) Muted(warning)
 }
 
 @Composable

@@ -81,7 +81,7 @@ class HostedSites(
 
     /**
      * Replaces all websites and settings with those of a backup, and installs what isn't on this phone yet.
-     * The tunnel token stays as it is, because no backup has one.
+     * The tunnel token and the admin page stay as they are, because no backup has them.
      */
     @Synchronized
     fun restore(backup: HostSettings) {
@@ -89,7 +89,7 @@ class HostedSites(
         val after = backup.sites.map { site -> before.firstOrNull { it.id == site.id } ?: create(site.id) }
         // As in add and remove: nobody may find settings without the working parts.
         _all.value = after + (before - after.toSet())
-        settings.update { backup.copy(tunnelToken = it.tunnelToken) }
+        settings.update { backup.copy(tunnelToken = it.tunnelToken, admin = it.admin) }
         _all.value = after
         (before - after.toSet()).forEach(::discard)
         for (site in backup.sites) {

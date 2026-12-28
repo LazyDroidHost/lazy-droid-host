@@ -12,9 +12,6 @@ import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.ApplicationCallPipeline
 import io.ktor.server.application.install
-import io.ktor.server.cio.CIO
-import io.ktor.server.engine.EmbeddedServer
-import io.ktor.server.engine.embeddedServer
 import io.ktor.server.plugins.autohead.AutoHeadResponse
 import io.ktor.server.plugins.conditionalheaders.ConditionalHeaders
 import io.ktor.server.plugins.partialcontent.PartialContent
@@ -30,28 +27,8 @@ import io.ktor.utils.io.ByteReadChannel
 import java.io.File
 
 /** Serves a folder over HTTP. [site] is asked on every request, so a new version is live at once. */
-class WebServer(private val site: () -> SiteFiles) {
-    private var server: EmbeddedServer<*, *>? = null
-
-    val isRunning: Boolean get() = server != null
-
-    /** Throws if the port can't be opened, for example because another app has it. */
-    fun start(port: Int, host: String) {
-        check(server == null) { "Already running" }
-        val starting = embeddedServer(CIO, port = port, host = host) { module() }
-        starting.start(wait = false)
-        server = starting
-    }
-
-    fun stop() {
-        server?.stop(gracePeriodMillis = 200, timeoutMillis = 1_000)
-        server = null
-    }
-
-    /** The port in use. Only differs from the one asked for when that was 0 (tests). */
-    suspend fun port(): Int = server!!.engine.resolvedConnectors().first().port
-
-    private fun Application.module() {
+class WebServer(private val site: () -> SiteFiles) : HttpServer() {
+    override fun Application.module() {
         install(AutoHeadResponse)
         install(ConditionalHeaders)
         install(PartialContent)

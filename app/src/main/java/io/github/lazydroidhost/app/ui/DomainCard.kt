@@ -85,6 +85,7 @@ private fun Domains(routes: List<Route>, settings: HostSettings) {
     for (route in routes) {
         val site = settings.sites.firstOrNull { route.leadsTo(it.port) }
         when {
+            settings.admin.enabled && route.leadsTo(settings.admin.port) -> Text("${route.hostname}${route.path} \u2192 the admin page")
             site != null -> Text("${route.hostname}${route.path} \u2192 ${site.name}, port ${site.port}")
             // Routes to other devices may be there on purpose. One to this phone should end at a website.
             route.port != null -> Text(

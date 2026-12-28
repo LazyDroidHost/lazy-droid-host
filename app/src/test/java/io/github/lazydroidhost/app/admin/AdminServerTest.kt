@@ -1,0 +1,109 @@
+package io.github.lazydroidhost.app.admin
+
+import io.github.lazydroidhost.app.HostSettings
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import java.io.File
+import java.net.HttpURLConnection
+import java.net.URI
+
+/** Real requests against the real server and page, on a free port. */
+class AdminServerTest {
+    private val host = FakeAdminHost(HostSettings())
+    private var hash: String? = AdminKey.hash("ldh-good")
+    private val page = File("src/main/assets/admin")
+    private val server = AdminServer(AdminApi(host), { hash }) { File(page, it).takeIf(File::isFile)?.readBytes() }
+    private var port = 0
+
+    @Before fun start() {
+        server.start(0, "127.0.0.1")
+        port = runBlocking { server.port() }
+    }
+
+    @After fun stop() = server.stop()
+
+    private fun request(path: String, method: String = "GET", body: String? = null, vararg headers: Pair<String, String>) =
+        (URI("http://127.0.0.1:$port$path").toURL().openConnection() as HttpURLConnection).apply {
+            requestMethod = method
+            headers.forEach { (name, value) -> setRequestProperty(name, value) }
+            if (body != null) {
+                doOutput = true
+                outputStream.use { it.write(body.toByteArray()) }
+            }
+        }
+
+    private val good = "Authorization" to "Bearer ldh-good"
+    private val HttpURLConnection.body get() = (errorStream ?: inputStream).bufferedReader().readText()
+
+    @Test fun `opens the page without a key`() {
+        val home = request("/")
+        assertEquals(200, home.responseCode)
+        assertEquals("text/html; charset=UTF-8", home.contentType)
+        assertTrue(home.getHeaderField("Content-Security-Policy").startsWith("default-src 'none'; script-src 'self'"))
+        assertEquals("DENY", home.getHeaderField("X-Frame-Options"))
+        listOf("app.js" to "text/javascript; charset=UTF-8", "style.css" to "text/css; charset=UTF-8", "logo.svg" to "image/svg+xml").forEach { (name, type) ->
+            val file = request("/$name")
+            assertEquals(name, 200, file.responseCode)
+            assertEquals(type, file.contentType)
+        }
+    }
+
+    @Test fun `the page uses only its own files, so the browser's rules don't break it`() {
+        val html = File(page, "index.html").readText()
+        assertNull(Regex("""(src|href)="(https?:)?//|<style|\sstyle=|\son[a-z]+=|<script(?! src)""").find(html)?.value)
+        assertNull(Regex("""innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(""").find(File(page, "app.js").readText())?.value)
+    }
+
+    @Test fun `leads nowhere else`() {
+        listOf("/x.js", "/../admin/app.js", "/%2e%2e/HostApp.kt", "/a/app.js", "/api", "/api/v2/status", "/app.js/").forEach { assertEquals(it, 404, request(it).responseCode) }
+    }
+
+    @Test fun `needs the key for everything in the API`() {
+        listOf(null, "Bearer ", "Bearer ldh-bad", "Basic ldh-good", "ldh-good").forEach { value ->
+            val headers = listOfNotNull(value?.let { "Authorization" to it }).toTypedArray()
+            listOf("GET" to "status", "GET" to "backup", "GET" to "nothing", "DELETE" to "sites/main", "POST" to "app/install").forEach { (method, path) ->
+                val answer = request("/api/v1/$path", method, null, *headers)
+                assertEquals("$value $path", 401, answer.responseCode)
+                assertEquals("{\"error\":\"The key is missing or wrong.\"}", answer.body)
+            }
+        }
+        assertEquals(1, host.settings.sites.size)
+        assertTrue(host.done.isEmpty())
+    }
+
+    @Test fun `a new key locks the old one out at once`() {
+        assertEquals(200, request("/api/v1/status", "GET", null, good).responseCode)
+        hash = AdminKey.hash("ldh-new")
+        assertEquals(401, request("/api/v1/status", "GET", null, good).responseCode)
+        hash = null
+        assertEquals(401, request("/api/v1/status", "GET", null, "Authorization" to "Bearer ").responseCode)
+    }
+
+    @Test fun `answers other websites' scripts with nothing they may read`() {
+        val asked = request("/api/v1/status", "GET", null, good, "Origin" to "http://127.0.0.1:8090")
+        assertNull(asked.getHeaderField("Access-Control-Allow-Origin"))
+        assertEquals("no-store", asked.getHeaderField("Cache-Control"))
+    }
+
+    @Test fun `takes changes, but not endless ones`() {
+        val added = request("/api/v1/sites", "POST", """{"repo":"me/x"}""", good)
+        assertEquals(201, added.responseCode)
+        assertEquals("me/x", Json.decodeFromString<SiteJson>(added.body).repo)
+        assertEquals(204, request("/api/v1/sites/new", "DELETE", null, good).responseCode)
+        assertEquals(413, request("/api/v1/backup", "PUT", "x".repeat(1024 * 1024 + 1), good).responseCode)
+    }
+
+    @Test fun `sees how a request got here`() {
+        fun connection(vararg headers: Pair<String, String>) =
+            Json.decodeFromString<StatusJson>(request("/api/v1/status", "GET", null, good, *headers).body).connection
+        assertEquals(ConnectionJson(cloudflare = false, access = false), connection())
+        assertEquals(ConnectionJson(cloudflare = true, access = false), connection("Cf-Ray" to "1"))
+        assertEquals(ConnectionJson(cloudflare = true, access = true), connection("Cf-Ray" to "1", "Cf-Access-Jwt-Assertion" to "x"))
+    }
+}
