@@ -8,6 +8,7 @@ import io.github.lazydroidhost.app.tunnel.TunnelTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class SettingsTest {
@@ -58,6 +59,13 @@ class SettingsTest {
         assertEquals(8093, settings.freePort())
         assertNull(settings.copy(admin = settings.admin.copy(enabled = false)).portProblem(8092, blog.id))
         listOf(null, 0, 1023, 65536).forEach { assertEquals("A port is a number from 1024 to 65535.", settings.portProblem(it, null)) }
+    }
+
+    @Test fun `knows when the server should come back`() {
+        assertTrue("ended by Android or an update", shouldRun(switchedOn = true, restarted = false, startWithPhone = false))
+        assertTrue(shouldRun(switchedOn = true, restarted = true, startWithPhone = true))
+        assertFalse(shouldRun(switchedOn = true, restarted = true, startWithPhone = false))
+        assertFalse("stopped by the user", shouldRun(switchedOn = false, restarted = true, startWithPhone = true))
     }
 
     @Test fun `changes one website only`() {

@@ -7,6 +7,7 @@ import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import io.github.lazydroidhost.app.HostApp
+import io.github.lazydroidhost.app.service.Watchdog
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -20,5 +21,11 @@ class MainActivity : ComponentActivity() {
         setContent {
             LazyDroidTheme { AppScreen(app) }
         }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        // With the app on the screen, Android always allows it.
+        Watchdog.revive(this)
     }
 }

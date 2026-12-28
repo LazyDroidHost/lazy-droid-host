@@ -1,6 +1,7 @@
 package io.github.lazydroidhost.app
 
 import android.content.Context
+import android.provider.Settings
 import androidx.core.content.edit
 import io.github.lazydroidhost.app.deploy.Repo
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -112,7 +113,13 @@ internal object SitesCodec {
     )
 }
 
-class SettingsStore(context: Context) {
+/**
+ * Whether the server should be running. A phone that restarted since the last start is up to [startWithPhone]. Without a
+ * restart, it only stops when the user says so: Android or an update may have ended the app.
+ */
+internal fun shouldRun(switchedOn: Boolean, restarted: Boolean, startWithPhone: Boolean) = switchedOn && (!restarted || startWithPhone)
+
+class SettingsStore(private val context: Context) {
     private val prefs = context.getSharedPreferences("host", Context.MODE_PRIVATE)
     private val _values = MutableStateFlow(
         HostSettings(
@@ -141,10 +148,22 @@ class SettingsStore(context: Context) {
     )
     val values: StateFlow<HostSettings> = _values.asStateFlow()
 
-    /** Whether the server was started and not stopped since. Decides if it comes back after a restart. */
-    var switchedOn: Boolean
-        get() = prefs.getBoolean(SWITCHED_ON, false)
-        set(value) = prefs.edit { putBoolean(SWITCHED_ON, value) }
+    /** The user or the phone started the server, or the user stopped it. Decides if it comes back by itself. */
+    fun switched(on: Boolean) = prefs.edit {
+        putBoolean(SWITCHED_ON, on)
+        putInt(SWITCHED_AT_BOOT, bootCount())
+    }
+
+    val shouldRun: Boolean
+        get() = shouldRun(
+            switchedOn = prefs.getBoolean(SWITCHED_ON, false),
+            // Versions up to beta 11 didn't store it. For them, the phone counts as not restarted.
+            restarted = prefs.contains(SWITCHED_AT_BOOT) && prefs.getInt(SWITCHED_AT_BOOT, 0) != bootCount(),
+            startWithPhone = values.value.startWithPhone,
+        )
+
+    /** How often this phone was started. */
+    private fun bootCount() = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
 
     /** Changes the newest settings, so two changes at the same time don't undo each other. */
     @Synchronized
@@ -183,5 +202,6 @@ class SettingsStore(context: Context) {
         const val ADMIN_LOCAL_NETWORK = "admin_local_network"
         const val ADMIN_KEY_HASH = "admin_key_hash"
         const val SWITCHED_ON = "switched_on"
+        const val SWITCHED_AT_BOOT = "switched_at_boot"
     }
 }

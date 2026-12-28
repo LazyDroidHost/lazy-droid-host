@@ -3,4 +3,5 @@
     <string name="notification_channel">Web server</string>
     <string name="notification_channel_updates">New versions of your website</string>
     <string name="notification_channel_app">New versions of the app</string>
+    <string name="notification_channel_stopped">Websites offline</string>
 </resources>

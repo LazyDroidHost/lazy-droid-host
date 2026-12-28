@@ -101,9 +101,14 @@ website also works without one. A path prefix would break links that start with 
 - **After a restart of the phone** or an update of the app, the server starts again, but only if it was on before.
   On a phone with a screen lock, Android holds this back until the first unlock, because the app's storage is
   encrypted until then. Starting earlier would mean keeping the tunnel token outside of that encryption.
+- **Not only by that signal:** some manufacturers keep apps from starting by themselves, and then nobody tells the app that
+  the phone restarted or that it was updated. So it also looks after itself: when it's opened, every 15 minutes, and one to
+  two minutes after it handed an update to Android. If the server should run but doesn't, it starts again. If Android
+  forbids that, because battery saving is on, a notification says that the websites are offline.
 - **Battery saving:** the app asks to be left out of it. Some manufacturers have settings of their own on top,
   which an app can't read.
-- **The permanent notification** can be swiped away since Android 13. The service doesn't depend on it and goes on.
+- **The permanent notification** can be swiped away since Android 14, and an app can't prevent that. The service doesn't
+  depend on it and goes on. The app puts it back right away, so it always shows that the phone is serving.
 - **Last problems:** the app remembers the last ten, with when they started and how long they took. Interruptions
   under 30 seconds are left out, because every change of network causes one.
 

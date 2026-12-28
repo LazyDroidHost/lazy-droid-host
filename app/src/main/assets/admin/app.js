@@ -7,6 +7,8 @@ let key = null;
 let status = null;
 let shown = '';
 let timer = 0;
+/** After a tap on "Check now" for the app: when, and what the last check was before it. */
+let asked = null;
 
 /** el('button', {class: 'primary', onclick: f}, 'Text', otherElement) */
 function el(tag, attributes = {}, ...children) {
@@ -172,6 +174,17 @@ function render() {
   $('settings').replaceChildren(domainCard(), appCard(), backupCard());
   $('problems-section').hidden = !status.problems.length;
   $('problems').replaceChildren(...status.problems.map(problem));
+  if (asked && status.app.update.activity === 'idle' && status.app.update.checkedAt !== asked.before) {
+    // The new version shows up at the top, which may be out of sight. Long after the tap, leave the page alone.
+    if (status.app.update.available && Date.now() - asked.at < 60000) {
+      asked = null;
+      const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
+      window.scrollTo({ top: 0, behavior: calm ? 'auto' : 'smooth' });
+      document.querySelector('[data-focus="app-install"]')?.focus({ preventScroll: true });
+      return;
+    }
+    asked = null;
+  }
   if (focused) document.querySelector(`[data-focus="${CSS.escape(focused)}"]`)?.focus();
 }
 
@@ -276,7 +289,12 @@ function appCard() {
     app.update.problem && el('p', { class: 'bad' }, app.update.problem),
     app.update.activity === 'checking' ? working('Checking for a new version', null)
       : app.update.checkedAt && !app.update.available && el('p', { class: 'small muted' }, `This is the newest version. Last checked ${ago(app.update.checkedAt)}.`),
-    el('div', { class: 'row' }, el('button', { 'data-focus': 'app-check', onclick: () => send('POST', 'app/check') }, 'Check now')));
+    el('div', { class: 'row' }, el('button', { 'data-focus': 'app-check', onclick: checkApp }, 'Check now')));
+}
+
+function checkApp() {
+  asked = { at: Date.now(), before: status.app.update.checkedAt };
+  send('POST', 'app/check');
 }
 
 function backupCard() {

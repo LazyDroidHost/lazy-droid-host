@@ -28,7 +28,9 @@ The app isn't on Google Play, so Google Play Protect may show a warning about an
    with the screen off.
 
 Some brands, such as Xiaomi, Huawei, Oppo and Samsung, have battery settings of their own on top.
-[dontkillmyapp.com](https://dontkillmyapp.com) shows where to find them for your phone.
+[dontkillmyapp.com](https://dontkillmyapp.com) shows where to find them for your phone. If there is a setting called
+**Autostart** or similar, allow it for LazyDroidHost. Without it, the websites may come back late after an update or a
+restart.
 
 ## 3. Install a website
 
@@ -74,7 +76,7 @@ about 15 minutes.
 - **Keep it plugged in**, somewhere cool. A battery that is always full ages faster and can swell, so look at the phone
   now and then. If it can limit charging to 80%, turn that on.
 - **After a restart**, the websites come back by themselves. If the phone has a screen lock, unlock it once first.
-- **You can swipe the notification away.** The websites stay online. It comes back with the next start.
+- **The notification comes back** when you swipe it away, as long as the websites are online. To end both, tap **Stop**.
 - **To check on it**, open the app. It shows the last problems, also those that solved themselves.
 - **To manage it from your computer**, switch on the [admin page](ADMIN.md).
 
@@ -107,6 +109,7 @@ It's worth saving a backup even if you don't plan to move. Phones break.
 | The temporary address doesn't open | Some networks and ad blockers block `trycloudflare.com`. Try it on mobile data |
 | The temporary address is gone | It changes with every start. For one that stays, use [your own domain](OWN-DOMAIN.md) |
 | The website goes offline at night | Look at the battery settings in step 2 |
+| The websites stay offline after an update or a restart | Open the app, and they come back. Then allow **Autostart** and turn battery saving off for the app, as in step 2 |
 | "Port ... can't be opened" | Another app uses it. Change the port on the website's screen |
 | "Android didn't install it" during an update | Download the APK from the [Releases page](https://github.com/LazyDroidHost/lazy-droid-hosting/releases) and open it. Your settings stay |
 
