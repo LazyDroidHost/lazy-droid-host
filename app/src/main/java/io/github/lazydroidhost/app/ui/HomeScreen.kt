@@ -194,7 +194,7 @@ private fun SiteSummary(
     Card(onClick = open, modifier = Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(settings.name, style = MaterialTheme.typography.titleLarge)
-            Muted((deploy.live?.tag ?: "Welcome page") + ", port ${settings.port}")
+            Muted((deploy.live?.tag ?: "Welcome page") + ", port ${settings.port}" + if (settings.localNetwork) ", local network" else "")
             if (server is ServerState.Failed) Text(server.message, color = error)
             if (server is ServerState.Running) {
                 SelectionContainer {
@@ -240,11 +240,6 @@ private fun SettingsCard(settings: HostSettings, update: ((HostSettings) -> Host
                     if (locked) " This phone has a screen lock, so it first has to be unlocked once." else "",
                 settings.startWithPhone,
             ) { on -> update { it.copy(startWithPhone = on) } }
-            SwitchRow(
-                "Local network",
-                "Other devices on the same network can open the websites.",
-                settings.localNetwork,
-            ) { on -> update { it.copy(localNetwork = on) } }
         }
     }
 }

@@ -104,8 +104,12 @@ private fun AddressCard(
             }
             HorizontalDivider()
 
-            Text("On this phone" + if (all.localNetwork) " and network" else "", style = MaterialTheme.typography.titleMedium)
-            LocalAddresses(settings.port, all.localNetwork)
+            SwitchRow(
+                "Local network",
+                "Other devices on the same network can open this website. Off: only this phone and the addresses above.",
+                settings.localNetwork,
+            ) { on -> change { it.copy(localNetwork = on) } }
+            LocalAddresses(settings.port, settings.localNetwork)
         }
     }
 }

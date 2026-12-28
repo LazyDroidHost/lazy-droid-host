@@ -30,7 +30,7 @@ flowchart LR
 
 | Part | Notes |
 | --- | --- |
-| Web server | Ktor with the CIO engine, inside the app. One for each website. The first listens on `127.0.0.1:8090`, or on the local network if turned on |
+| Web server | Ktor with the CIO engine, inside the app. One for each website. The first listens on `127.0.0.1:8090`. Each can be opened to the local network by itself |
 | Tunnel | cloudflared, built from source and shipped in the APK. One child process for your own domain, and one for each temporary address |
 | Deployer | Finds, downloads, checks and unpacks releases, and switches versions |
 | Service | Foreground service with wake and Wi-Fi locks; starts at boot |

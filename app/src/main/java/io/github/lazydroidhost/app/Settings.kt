@@ -20,6 +20,8 @@ data class SiteSettings(
     val repo: Repo? = null,
     val updates: UpdateMode = UpdateMode.AUTOMATIC,
     val singlePageApp: Boolean = false,
+    /** Off: only this phone and the tunnels can connect. */
+    val localNetwork: Boolean = false,
     /** Whether this website has a temporary address, through a tunnel of its own. */
     val temporary: Boolean = false,
     /** What was typed as the repository, but not installed yet. */
@@ -38,8 +40,6 @@ data class HostSettings(
     /** Whether the tunnel for the user's own domain is on. All websites share it. */
     val ownDomain: Boolean = false,
     val tunnelToken: String? = null,
-    /** Off: only this phone and the tunnels can connect. */
-    val localNetwork: Boolean = false,
     val startWithPhone: Boolean = true,
 ) {
     fun site(id: String) = sites.firstOrNull { it.id == id }
@@ -51,7 +51,7 @@ data class HostSettings(
     fun freePort(): Int = (DEFAULT_PORT..PORTS.last).first { port -> sites.none { it.port == port } }
 
     /** The generated one would put the token in any log that prints the settings. */
-    override fun toString() = "HostSettings(sites=$sites, ownDomain=$ownDomain, localNetwork=$localNetwork)"
+    override fun toString() = "HostSettings(sites=$sites, ownDomain=$ownDomain)"
 
     companion object {
         /** Not 8080, which SMS Gateway uses: both apps suit the same spare phone. */
@@ -70,6 +70,9 @@ internal object SitesCodec {
 
     fun decode(text: String): List<SiteSettings>? = runCatching { json.decodeFromString<List<SiteSettings>>(text) }.getOrNull()
 
+    /** Hands the old switch for all websites on to each of them. */
+    fun withLocalNetwork(sites: List<SiteSettings>, all: Boolean) = if (all) sites.map { it.copy(localNetwork = true) } else sites
+
     fun legacy(repo: String?, updates: String?, public: String?, port: Int, singlePageApp: Boolean) = SiteSettings(
         id = SiteSettings.FIRST,
         port = port,
@@ -84,7 +87,7 @@ class SettingsStore(context: Context) {
     private val prefs = context.getSharedPreferences("host", Context.MODE_PRIVATE)
     private val _values = MutableStateFlow(
         HostSettings(
-            sites = prefs.getString(SITES, null)?.let(SitesCodec::decode) ?: listOf(
+            sites = (prefs.getString(SITES, null)?.let(SitesCodec::decode) ?: listOf(
                 SitesCodec.legacy(
                     repo = prefs.getString("repo", null),
                     updates = prefs.getString("updates", null),
@@ -92,10 +95,9 @@ class SettingsStore(context: Context) {
                     port = prefs.getInt("port", HostSettings.DEFAULT_PORT),
                     singlePageApp = prefs.getBoolean("single_page_app", false),
                 ),
-            ),
+            )).let { SitesCodec.withLocalNetwork(it, prefs.getBoolean(OLD_LOCAL_NETWORK, false)) },
             ownDomain = prefs.getBoolean(OWN_DOMAIN, prefs.getString("public", null) == "OWN_DOMAIN"),
             tunnelToken = prefs.getString(TUNNEL_TOKEN, null)?.let(SecretBox::decrypt),
-            localNetwork = prefs.getBoolean(LOCAL_NETWORK, false),
             startWithPhone = prefs.getBoolean(START_WITH_PHONE, true),
         ),
     )
@@ -117,7 +119,7 @@ class SettingsStore(context: Context) {
             if (settings.tunnelToken != before.tunnelToken) {
                 putString(TUNNEL_TOKEN, settings.tunnelToken?.let(SecretBox::encrypt))
             }
-            putBoolean(LOCAL_NETWORK, settings.localNetwork)
+            remove(OLD_LOCAL_NETWORK) // Now stored with each website.
             putBoolean(START_WITH_PHONE, settings.startWithPhone)
         }
         _values.value = settings
@@ -127,7 +129,10 @@ class SettingsStore(context: Context) {
         const val SITES = "sites"
         const val OWN_DOMAIN = "own_domain"
         const val TUNNEL_TOKEN = "tunnel_token"
-        const val LOCAL_NETWORK = "local_network"
+
+        /** Up to beta 8, one switch for all websites. */
+        const val OLD_LOCAL_NETWORK = "local_network"
+
         const val START_WITH_PHONE = "start_with_phone"
         const val SWITCHED_ON = "switched_on"
     }
