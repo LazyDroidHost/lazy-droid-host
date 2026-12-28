@@ -51,13 +51,27 @@ class GitHubReleases(
         throw IOException("GitHub redirected too often")
     }
 
-    override fun siteAsset(repo: Repo, tag: String): SiteAsset {
+    /**
+     * The tags of the last ten releases, with pre-releases, which "latest" leaves out. From the feed for news
+     * readers, which doesn't count against the API's limit either.
+     */
+    fun recentTags(repo: Repo): List<String> {
+        val feed = get("$web/$repo/releases.atom") { it.readText(MAX_JSON) }
+            ?: throw NotNowException("GitHub has no public repository named $repo.")
+        // Quotes in the release notes are escaped, so this only finds the links of the feed itself.
+        return FEED_TAG.findAll(feed).map { URI(it.groupValues[1]).path.substringAfter(TAG_PATH) }.toList()
+    }
+
+    override fun siteAsset(repo: Repo, tag: String) = asset(repo, tag, SITE_ZIP)
+
+    /** The file called [name] in the release [tag]. */
+    fun asset(repo: Repo, tag: String, name: String): SiteAsset {
         val release = releaseFromApi(repo, tag)
-        val asset = release?.assets?.firstOrNull { it.name == SITE_ZIP && it.state == "uploaded" }
-        if (release != null && asset == null) throw NotNowException("$tag has no $SITE_ZIP yet.")
+        val asset = release?.assets?.firstOrNull { it.name == name && it.state == "uploaded" }
+        if (release != null && asset == null) throw NotNowException("$tag has no $name yet.")
         val sha256 = asset?.digest?.removePrefix("sha256:")?.takeIf(SHA256::matches)
-            ?: checksumFile(repo, tag)
-            ?: throw NotNowException("$tag has no checksum for $SITE_ZIP yet.")
+            ?: checksumFile(repo, tag, name)
+            ?: throw NotNowException("$tag has no checksum for $name yet.")
         return SiteAsset(sha256.lowercase(), asset?.size)
     }
 
@@ -71,19 +85,23 @@ class GitHubReleases(
     }
 
     /** The checksum in the release's SHA256SUMS.txt, whose lines look like `<hash>  <file name>`. */
-    private fun checksumFile(repo: Repo, tag: String): String? {
+    private fun checksumFile(repo: Repo, tag: String, name: String): String? {
         val text = get(assetUrl(repo, tag, "SHA256SUMS.txt")) { it.readText(MAX_JSON) } ?: return null
         return text.lineSequence().map { it.trim().split(Regex("\\s+\\*?"), limit = 2) }
-            .firstOrNull { it.size == 2 && it[1] == SITE_ZIP && SHA256.matches(it[0]) }?.first()
+            .firstOrNull { it.size == 2 && it[1] == name && SHA256.matches(it[0]) }?.first()
     }
 
-    override fun download(repo: Repo, tag: String, target: File, onProgress: (Long, Long?) -> Unit): String {
-        val connection = follow(assetUrl(repo, tag, SITE_ZIP))
+    override fun download(repo: Repo, tag: String, target: File, onProgress: (Long, Long?) -> Unit) =
+        download(repo, tag, SITE_ZIP, target, onProgress)
+
+    /** Downloads the file called [name] in the release [tag] to [target], and returns its SHA-256. */
+    fun download(repo: Repo, tag: String, name: String, target: File, onProgress: (Long, Long?) -> Unit): String {
+        val connection = follow(assetUrl(repo, tag, name))
         try {
-            if (connection.responseCode == 404) throw NotNowException("$tag has no $SITE_ZIP yet.")
+            if (connection.responseCode == 404) throw NotNowException("$tag has no $name yet.")
             if (connection.responseCode != 200) throw IOException("GitHub answered HTTP ${connection.responseCode}")
             val total = connection.contentLengthLong.takeIf { it >= 0 }
-            if (total != null && total > MAX_ZIP) throw RefusedException(TOO_BIG)
+            if (total != null && total > MAX_ZIP) throw RefusedException("$name is larger than 500 MB.")
             val digest = MessageDigest.getInstance("SHA-256")
             var bytes = 0L
             connection.inputStream.use { input ->
@@ -93,7 +111,7 @@ class GitHubReleases(
                         val read = input.read(buffer)
                         if (read < 0) break
                         bytes += read
-                        if (bytes > MAX_ZIP) throw RefusedException(TOO_BIG)
+                        if (bytes > MAX_ZIP) throw RefusedException("$name is larger than 500 MB.")
                         output.write(buffer, 0, read)
                         digest.update(buffer, 0, read)
                         onProgress(bytes, total)
@@ -176,8 +194,8 @@ class GitHubReleases(
     companion object {
         const val SITE_ZIP = "site.zip"
         const val MAX_ZIP = 500L * 1024 * 1024
-        private const val TOO_BIG = "$SITE_ZIP is larger than 500 MB."
         private const val TAG_PATH = "/releases/tag/"
+        private val FEED_TAG = Regex("""href="([^"]*/releases/tag/[^"]+)"""")
         private const val MAX_REDIRECTS = 5
         private const val MAX_JSON = 4 * 1024 * 1024
         private val REDIRECTS = setOf(301, 302, 303, 307, 308)

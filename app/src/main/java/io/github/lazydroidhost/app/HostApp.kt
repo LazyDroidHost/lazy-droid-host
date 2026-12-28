@@ -8,6 +8,9 @@ import io.github.lazydroidhost.app.site.HostedSites
 import io.github.lazydroidhost.app.tunnel.CloudflaredTunnel
 import io.github.lazydroidhost.app.tunnel.TunnelState
 import io.github.lazydroidhost.app.tunnel.TunnelTarget
+import io.github.lazydroidhost.app.update.ApkInstaller
+import io.github.lazydroidhost.app.update.AppUpdater
+import io.github.lazydroidhost.app.update.GitHubAppReleases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -34,18 +37,32 @@ class HostApp : Application() {
     lateinit var domainTunnel: CloudflaredTunnel
         private set
 
+    /** For new versions of this app itself. */
+    lateinit var updater: AppUpdater
+        private set
+    val installer = ApkInstaller(this)
+
     override fun onCreate() {
         super.onCreate()
         settings = SettingsStore(this)
         problems = ProblemLog(File(filesDir, "problems.json"))
+        val github = GitHubReleases(userAgent = "LazyDroidHost/${BuildConfig.VERSION_NAME}")
         sites = HostedSites(
             context = this,
             settings = settings,
             problems = problems,
-            source = GitHubReleases(userAgent = "LazyDroidHost/${BuildConfig.VERSION_NAME}"),
+            source = github,
             scope = scope,
         )
         domainTunnel = CloudflaredTunnel(this)
+        updater = AppUpdater(
+            current = BuildConfig.VERSION_NAME,
+            releases = GitHubAppReleases(github),
+            recordFile = File(filesDir, "app-update.json"),
+            cacheDir = File(cacheDir, "app-update"),
+            scope = scope,
+            install = installer::install,
+        )
         scope.launch {
             combine(HostService.state.filter { it != HostState.Starting }, settings.values, ::domainTarget)
                 .distinctUntilChanged()
@@ -56,6 +73,15 @@ class HostApp : Application() {
             settings.values.map { it.ownDomain && it.tunnelToken != null }.distinctUntilChanged()
                 .collect { wanted -> if (!wanted) problems.report(ProblemSource.TUNNEL, null) }
         }
+    }
+
+    /** Looks for a new version of this app, if it's time to. With [alone], also installs it, if the user wants that. */
+    fun checkForAppUpdate(alone: Boolean) {
+        val mode = settings.values.value.appUpdates
+        // Debug builds are a different app to Android, so no release can update them.
+        if (BuildConfig.DEBUG || mode == UpdateMode.OFF) return
+        val install = alone && mode == UpdateMode.AUTOMATIC && installer.worksAlone
+        if (updater.due(install)) updater.check(install)
     }
 }
 

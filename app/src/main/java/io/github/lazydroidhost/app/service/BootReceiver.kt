@@ -3,6 +3,7 @@ package io.github.lazydroidhost.app.service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import io.github.lazydroidhost.app.BuildConfig
 import io.github.lazydroidhost.app.HostApp
 
 /**
@@ -16,6 +17,10 @@ class BootReceiver : BroadcastReceiver() {
             Intent.ACTION_BOOT_COMPLETED -> settings.values.value.startWithPhone
             Intent.ACTION_MY_PACKAGE_REPLACED -> true
             else -> false
+        }
+        if (intent.action == Intent.ACTION_MY_PACKAGE_REPLACED) {
+            // An update closes the app, also under the hands of whoever just tapped the button for it.
+            AppNotice.UPDATED.show(context, "LazyDroidHost was updated", "This is version ${BuildConfig.VERSION_NAME}.")
         }
         if (start && settings.switchedOn) HostService.start(context)
     }

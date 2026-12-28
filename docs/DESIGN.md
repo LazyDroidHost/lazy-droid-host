@@ -35,6 +35,7 @@ flowchart LR
 | Deployer | Finds, downloads, checks and unpacks releases, and switches versions |
 | Service | Foreground service with wake and Wi-Fi locks; starts at boot |
 | Updater | Updates the app itself from this repository's releases |
+| Backup | Saves the settings to a file, and restores them |
 
 The tunnel, service, updater and backup code starts as a copy from
 [SMS Gateway for Android](https://github.com/jpbaking/sms-gateway-android), where it already runs. It becomes
@@ -101,8 +102,34 @@ website also works without one. A path prefix would break links that start with 
   encrypted until then. Starting earlier would mean keeping the tunnel token outside of that encryption.
 - **Battery saving:** the app asks to be left out of it. Some manufacturers have settings of their own on top,
   which an app can't read.
+- **The permanent notification** can be swiped away since Android 13. The service doesn't depend on it and goes on.
 - **Last problems:** the app remembers the last ten, with when they started and how long they took. Interruptions
   under 30 seconds are left out, because every change of network causes one.
+
+## Updates of the app
+
+- **Finding them:** every six hours while the server runs, and when the app is opened. Test versions are pre-releases,
+  which `releases/latest` leaves out. So a test version reads the repository's release feed (`releases.atom`), which has
+  no hourly limit either. A full version only ever moves to the next full version.
+- **Checking them:** the SHA-256 of the download, and then Android itself, which only accepts the same signing key and
+  the same app.
+- **Asking first is the default.** An update takes the websites offline for a few seconds and changes temporary
+  addresses, and it needs Android's permission to install apps. "Install automatically" needs Android 12: before that,
+  Android asks every time.
+- **Each version is tried only once by itself.** If it fails, the old version goes on and the app shows why. A version
+  that never starts can't be undone from here, because Android doesn't go back to older versions.
+
+## Backup
+
+The backup is a readable JSON file with the websites, their ports and the settings. It leaves out:
+
+- **The tunnel token.** Anyone who finds the file could read it. And two phones on one tunnel take each other's
+  visitors, which is exactly what happens if the old phone is still on.
+- **The websites' files.** The phone downloads the newest releases again. If the backup's website is here already, its
+  versions stay.
+
+A restore replaces the whole list of websites. The app checks the file first, because the IDs in it become names of
+folders.
 
 ## Server code, later
 
