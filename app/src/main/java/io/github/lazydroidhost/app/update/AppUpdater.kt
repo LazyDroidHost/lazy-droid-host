@@ -64,8 +64,8 @@ class AppUpdater(
     private val record get() = _status.value.record
 
     init {
-        // After an update, its file is 50 MB of nothing.
-        if (record.available == null) scope.launch(Dispatchers.IO) { lock.withLock { cacheDir.deleteRecursively() } }
+        // After an update, its file is 50 MB of nothing. This can run late, when a new one is already there.
+        scope.launch(Dispatchers.IO) { lock.withLock { if (record.available == null) cacheDir.deleteRecursively() } }
     }
 
     /** Whether it's time for the regular check, or with [install], for an update that was found but not tried yet. */
