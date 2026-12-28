@@ -105,7 +105,7 @@ class HostService : Service() {
     private fun openAndClose() {
         if (destroyed) return
         val settings = app.settings.values.value
-        val wanted = settings.sites.associate { it.id to ServerState.Running(it.port, settings.localNetwork) }
+        val wanted = settings.sites.associate { it.id to ServerState.Running(it.port, it.localNetwork) }
         // First all that closes: another website may be waiting for the port.
         servers.entries.removeAll { (id, open) -> (wanted[id] != open.state).also { if (it) open.server.stop() } }
         _state.value = HostState.Running(wanted.mapValues { (id, state) -> if (id in servers) state else open(id, state) })
@@ -127,7 +127,7 @@ class HostService : Service() {
     }
 
     private suspend fun followSettings() =
-        app.settings.values.map { all -> all.localNetwork to all.sites.map { it.id to it.port } }.distinctUntilChanged()
+        app.settings.values.map { all -> all.sites.map { Triple(it.id, it.port, it.localNetwork) } }.distinctUntilChanged()
             .collect { work.launch { openAndClose() } }
 
     /** Another app can hold a port for a moment, for example while the phone starts. */

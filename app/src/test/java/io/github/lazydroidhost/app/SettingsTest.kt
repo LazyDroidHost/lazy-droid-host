@@ -37,6 +37,11 @@ class SettingsTest {
         assertEquals(SiteSettings("main", 8090), SitesCodec.legacy(null, null, "OWN_DOMAIN", 8090, false))
     }
 
+    @Test fun `hands the old local network switch on to each website`() {
+        assertEquals(listOf(true, true), SitesCodec.withLocalNetwork(listOf(blog, shop), true).map { it.localNetwork })
+        assertEquals(listOf(true, false), SitesCodec.withLocalNetwork(listOf(blog.copy(localNetwork = true), shop), false).map { it.localNetwork })
+    }
+
     @Test fun `gives a new website the first free port`() {
         assertEquals(8092, HostSettings(listOf(blog, shop)).freePort())
         assertEquals(8090, HostSettings(listOf(shop)).freePort())
