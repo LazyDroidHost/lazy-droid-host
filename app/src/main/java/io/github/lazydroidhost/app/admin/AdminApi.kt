@@ -11,6 +11,7 @@ import io.github.lazydroidhost.app.logs.LogQuery
 import io.github.lazydroidhost.app.program.ProgramState
 import io.github.lazydroidhost.app.program.Runners
 import io.github.lazydroidhost.app.service.ServerState
+import io.github.lazydroidhost.app.site.Asked
 import io.github.lazydroidhost.app.stats.StatsRange
 import io.github.lazydroidhost.app.tunnel.TunnelState
 import io.github.lazydroidhost.app.tunnel.TunnelToken
@@ -91,6 +92,7 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
                     "GET" to { site(id); ok(host.log(id, logQuery(request), output = true)) },
                     "DELETE" to { site(id); host.clearLog(id, output = true); AdminResponse(204, "") },
                 )
+                3 if path[2] == "app-settings" -> request.only(true, "PATCH" to { fillIn(id, fields(request)); ok(site(id)) })
                 3 -> request.only(
                     path[2] in setOf("check", "install"),
                     "POST" to { host.check(id, repoOf(id), install = path[2] == "install"); accepted(site(id)) },
@@ -281,14 +283,26 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
             ),
             last24h = RecentJson(recent.requests, recent.visitors, recent.views, recent.bytes),
             diskBytes = sizes.values.sum(),
-            program = deploy.live?.takeIf { it.isProgram }?.let { program(status.program, settings, it.signer) },
+            program = deploy.live?.takeIf { it.isProgram }?.let { program(status.program, settings, it.signer, deploy.trial?.back == false) },
+            appSettings = host.asked(settings.id)?.let(::appSettings),
         )
     }
 
-    private fun program(state: ProgramState, settings: SiteSettings, signer: String?) = ProgramJson(
+    private fun appSettings(asked: Asked) = AppSettingsJson(
+        asked.version.tag, asked.waiting,
+        asked.settings.map {
+            AppSettingJson(
+                it.name, it.label, it.help, it.type, it.choices, it.required, it.isSecret, it.generate, it.fallback,
+                filled = it.name in asked.filled, value = if (it.isSecret) null else asked.values[it.name],
+            )
+        },
+    )
+
+    private fun program(state: ProgramState, settings: SiteSettings, signer: String?, trial: Boolean) = ProgramJson(
         state = when (state) {
             ProgramState.Off -> "off"
             is ProgramState.NeedsRunner -> "needs-runner"
+            is ProgramState.NeedsSettings -> "needs-settings"
             ProgramState.Starting -> "starting"
             is ProgramState.Running -> "running"
             is ProgramState.Resting -> "resting"
@@ -296,6 +310,7 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
         runner = settings.runner.takeIf { it != 0 } ?: (state as? ProgramState.NeedsRunner)?.number,
         canChooseRunner = settings.runner == 0,
         signer = signer,
+        trial = trial,
     )
 
     private fun problemOf(state: ProgramState) = when (state) {
@@ -303,6 +318,7 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
         is ProgramState.NeedsRunner ->
             if (state.number == null) "All Runners are taken. Choose one that this web app shares with another one."
             else "This web app needs Runner ${state.number}. Somebody has to install it on the phone."
+        is ProgramState.NeedsSettings -> "This web app can't start yet. Fill in its settings: ${state.missing.joinToString()}."
         is ProgramState.Resting -> "${state.reason} It starts again by itself."
     }
 
@@ -328,6 +344,20 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
         fields["runner"]?.let { host.chooseRunner(id, runner(it, id)) }
         // Last, because this uses the settings.
         fields["repo"]?.let { host.install(id, repo(it)) }
+    }
+
+    /** The answers can be numbers and the like, because that's how somebody may think of them. Null takes one back. */
+    private fun fillIn(id: String, fields: JsonObject) {
+        site(id)
+        if (host.asked(id) == null) throw AdminException(409, "This website has no web app with settings.")
+        val changes = fields.mapValues { (name, value) ->
+            if (value is JsonNull) "" else (value as? JsonPrimitive)?.content ?: throw AdminException(400, "\"$name\" has to be text.")
+        }
+        try {
+            host.fillIn(id, changes)
+        } catch (e: IllegalArgumentException) {
+            throw AdminException(400, e.message.orEmpty())
+        }
     }
 
     /** Checks all fields first, so a request with a mistake changes nothing. */

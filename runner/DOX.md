@@ -12,7 +12,9 @@ Owns everything under `runner/`, with the interface in `src/main/aidl/` that `..
 - An older Runner has to work with a newer app, because the user may not update it. Only add methods at the end of `IRunner.aidl`, and never change one.
 - Only the app with the right name **and** the same signature may use it. Every call checks that, not only the first one.
 - A Runner may only use the network. Think twice before it gets another permission: every web app gets it too.
-- An update of a web app never touches its data. Only `remove` deletes it.
+- Only `restore` and `remove` touch the data of a web app. A copy only gets its name when it's whole, and `restore` can be done again after a crash.
+- Never follow a link in the data, also not with Kotlin's `deleteRecursively` or `walk`: it can lead to the data of another web app.
+- Unknown methods answer with 0 in an old Runner, without an error. The app has to ask `version()` first.
 - Since Android 10, an app can't start a file from its own storage. Android's loader, `/system/bin/linker64`, still can, so programs start through it. Android 9 has no such way, and starts them directly. Keep both.
 - No libraries. Each Runner has to stay tiny, because the app carries all of them.
 
@@ -22,6 +24,7 @@ Owns everything under `runner/`, with the interface in `src/main/aidl/` that `..
 
 ## Feature Map
 - **Run a program** — takes the files of a web app, starts and ends its program, and hands on what it prints. Start: `src/main/java/io/github/lazydroidhost/runner/RunnerService.kt`. Files: `src/main/aidl/`.
+- **Copy of the data** — keeps it before an update, puts it back, or deletes it. Start: `src/main/java/io/github/lazydroidhost/runner/RunnerService.kt`. Files: `src/main/aidl/`.
 - **Several Runners** — one app under five names, carried inside of the main app. Start: `build.gradle.kts`. Files: `src/main/AndroidManifest.xml`, `../app/build.gradle.kts`, `../gradle/libs.versions.toml`.
 
 ## Child DOX Index

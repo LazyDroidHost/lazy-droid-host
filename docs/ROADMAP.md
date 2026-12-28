@@ -23,8 +23,8 @@ updates itself.
 9. **See what happens** (done). [Statistics](STATISTICS.md) about visits, and about what the app and each website need.
 10. **Know what happened** (done). [Logs](LOGS.md) of the app and of each website.
 11. **Web apps with a program** (in testing). [Go and Rust](WEB-APPS.md), signed, and each in a Runner of its own.
-12. **Web apps, the rest.** A form for settings and secrets, a health check that goes back to the old version and its data by
-    itself, and WebSockets.
+12. **Web apps, the rest** (in testing). [Settings](WEB-APPS.md#its-settings) that the user fills in, updates that
+    [undo themselves](WEB-APPS.md#if-an-update-doesnt-work) if they don't work, and WebSockets.
 
 **Done when** the [demo site](https://github.com/LazyDroidHost/demo-static-generic) runs on a spare phone
 for 7 days, and in that time:

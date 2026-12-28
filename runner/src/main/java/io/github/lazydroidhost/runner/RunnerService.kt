@@ -12,6 +12,14 @@ import android.system.Os
 import android.system.OsConstants
 import java.io.File
 import java.io.IOException
+import java.nio.file.FileSystemException
+import java.nio.file.FileVisitResult
+import java.nio.file.Files
+import java.nio.file.LinkOption
+import java.nio.file.Path
+import java.nio.file.SimpleFileVisitor
+import java.nio.file.StandardCopyOption
+import java.nio.file.attribute.BasicFileAttributes
 import java.util.zip.ZipInputStream
 import kotlin.concurrent.thread
 
@@ -48,11 +56,11 @@ class RunnerService : Service() {
         override fun install(site: String, version: String, zip: ParcelFileDescriptor) = asked {
             val target = versionDir(site, version)
             val part = File(target.parentFile, ".part")
-            part.deleteRecursively()
+            part.deleteAll()
             if (!part.mkdirs()) throw IOException("Can't write to the storage of the Runner")
             ParcelFileDescriptor.AutoCloseInputStream(zip).use { unpack(ZipInputStream(it), part) }
             // The one that runs keeps its files open. Android only frees them when it ends.
-            target.parentFile!!.listFiles().orEmpty().filter { it != part }.forEach { it.deleteRecursively() }
+            target.parentFile!!.listFiles().orEmpty().filter { it != part }.forEach { it.deleteAll() }
             if (!part.renameTo(target)) throw IOException("Can't write to the storage of the Runner")
         }
 
@@ -64,7 +72,7 @@ class RunnerService : Service() {
             val file = inside(dir, program)
             val dataDir = inside(dataDir(site), name(data))
             val temp = inside(File(cacheDir, "programs"), name(site))
-            temp.deleteRecursively()
+            temp.deleteAll()
             if ((!dataDir.isDirectory && !dataDir.mkdirs()) || !temp.mkdirs()) throw IOException("Can't write to the storage of the Runner")
             val process = ProcessBuilder(command(file)).directory(dataDir).redirectErrorStream(true).apply {
                 environment().putAll(environment.toList().chunked(2).associate { (name, value) -> name to value })
@@ -103,7 +111,7 @@ class RunnerService : Service() {
 
         override fun remove(site: String) = asked {
             stopNow(site)
-            listOf(programDir(site), dataDir(site), inside(File(cacheDir, "programs"), name(site))).forEach { it.deleteRecursively() }
+            listOf(programDir(site), dataDir(site), copiesDir(site), inside(File(cacheDir, "programs"), name(site))).forEach { it.deleteAll() }
         }
 
         override fun usage(site: String): LongArray = asked {
@@ -111,7 +119,62 @@ class RunnerService : Service() {
             if (all.isEmpty()) longArrayOf() else longArrayOf(all.sumOf { it.cpuMs }, all.sumOf { memory(it.pid) })
         }
 
-        override fun disk(site: String): LongArray = asked { longArrayOf(size(dataDir(site)), size(programDir(site))) }
+        override fun disk(site: String): LongArray = asked { longArrayOf(size(dataDir(site)) + size(copiesDir(site)), size(programDir(site))) }
+
+        override fun version(): Int = asked { 2 }
+
+        override fun keep(site: String, data: String, copy: String) = asked {
+            stopNow(site)
+            val target = inside(copiesDir(site), name(copy))
+            if (target.isDirectory) return@asked
+            copiesDir(site).deleteAll()
+            val source = inside(dataDir(site), name(data))
+            val needed = size(source)
+            if (filesDir.usableSpace < needed + SPARE_BYTES) throw IOException("There isn't enough space on the phone for a copy of its data (${needed / 1_000_000} MB).")
+            // Only a whole copy gets the name.
+            val part = inside(copiesDir(site), "part")
+            if (!part.mkdirs()) throw IOException("Can't write to the storage of the Runner")
+            if (source.isDirectory) copy(source, part)
+            if (!part.renameTo(target)) throw IOException("Can't write to the storage of the Runner")
+        }
+
+        override fun restore(site: String, data: String, copy: String) = asked {
+            stopNow(site)
+            putBack(site, data, inside(copiesDir(site), name(copy)))
+        }
+
+        override fun forget(site: String) = asked { copiesDir(site).deleteAll() }
+    }
+
+    /**
+     * Moves a copy to the place of the data. If the phone goes off in between, the copy is either still there, and this is
+     * done again, or it's already in its place.
+     */
+    private fun putBack(site: String, data: String, copy: File) {
+        if (!copy.isDirectory) return
+        val target = inside(dataDir(site), name(data))
+        target.deleteAll()
+        target.parentFile!!.mkdirs()
+        if (!copy.renameTo(target)) throw IOException("Can't write to the storage of the Runner")
+    }
+
+    /** Files, folders and links with their times and rights. A program may leave other things behind, such as sockets, which mean nothing without it. */
+    private fun copy(source: File, target: File) {
+        val from = source.toPath()
+        val to = target.toPath()
+        Files.walkFileTree(from, object : SimpleFileVisitor<Path>() {
+            override fun preVisitDirectory(dir: Path, attributes: BasicFileAttributes): FileVisitResult {
+                Files.createDirectories(to.resolve(from.relativize(dir)))
+                return FileVisitResult.CONTINUE
+            }
+
+            override fun visitFile(file: Path, attributes: BasicFileAttributes): FileVisitResult {
+                if (attributes.isRegularFile || attributes.isSymbolicLink) {
+                    Files.copy(file, to.resolve(from.relativize(file)), StandardCopyOption.COPY_ATTRIBUTES, LinkOption.NOFOLLOW_LINKS)
+                }
+                return FileVisitResult.CONTINUE
+            }
+        })
     }
 
     /** Android only carries some kinds of exceptions over to the other app. */
@@ -121,7 +184,9 @@ class RunnerService : Service() {
         try {
             return work()
         } catch (e: IOException) {
-            throw IllegalStateException(e.message ?: e.javaClass.simpleName)
+            // Those of java.nio only say which file it is.
+            val about = (e as? FileSystemException)?.run { "Can't work with the file ${File(file).name}" + (reason?.let { ": $it" } ?: " (${javaClass.simpleName.removeSuffix("Exception")}).") }
+            throw IllegalStateException(about ?: e.message ?: e.javaClass.simpleName)
         } finally {
             Binder.restoreCallingIdentity(identity)
         }
@@ -132,6 +197,9 @@ class RunnerService : Service() {
     private fun programDir(site: String) = inside(File(filesDir, "programs"), name(site))
     private fun versionDir(site: String, version: String) = inside(programDir(site), name(version))
     private fun dataDir(site: String) = inside(File(filesDir, "data"), name(site))
+
+    /** What the data was like before a new version, until that has proved itself. */
+    private fun copiesDir(site: String) = inside(File(filesDir, "copies"), name(site))
 
     private fun name(text: String) = text.also { require(NAME.matches(it)) { "Not a name: ${it.take(100)}" } }
 
@@ -155,7 +223,41 @@ class RunnerService : Service() {
         }
     }
 
-    private fun size(dir: File): Long = dir.walk().filter { it.isFile }.sumOf { it.length() }
+    /** Unlike deleteRecursively, never follows a link: a web app can have one to the data of another web app. */
+    private fun File.deleteAll() {
+        // A link to nowhere doesn't "exist".
+        if (!Files.exists(toPath(), LinkOption.NOFOLLOW_LINKS)) return
+        Files.walkFileTree(toPath(), object : SimpleFileVisitor<Path>() {
+            override fun visitFile(file: Path, attributes: BasicFileAttributes): FileVisitResult {
+                Files.deleteIfExists(file)
+                return FileVisitResult.CONTINUE
+            }
+
+            override fun visitFileFailed(file: Path, e: IOException) = FileVisitResult.CONTINUE
+
+            override fun postVisitDirectory(dir: Path, e: IOException?): FileVisitResult {
+                // Not empty if something in it couldn't be deleted. Then the next step says what is wrong.
+                runCatching { Files.deleteIfExists(dir) }
+                return FileVisitResult.CONTINUE
+            }
+        })
+    }
+
+    /** Doesn't follow links: they could lead anywhere, also in a circle. */
+    private fun size(dir: File): Long {
+        var sum = 0L
+        if (dir.isDirectory) Files.walkFileTree(dir.toPath(), object : SimpleFileVisitor<Path>() {
+            override fun visitFile(file: Path, attributes: BasicFileAttributes): FileVisitResult {
+                if (attributes.isRegularFile) sum += attributes.size()
+                return FileVisitResult.CONTINUE
+            }
+
+            // A program that runs also deletes files.
+            override fun visitFileFailed(file: Path, e: IOException) = FileVisitResult.CONTINUE
+            override fun postVisitDirectory(dir: Path, e: IOException?) = FileVisitResult.CONTINUE
+        })
+        return sum
+    }
 
     // Programs
 
@@ -225,5 +327,8 @@ class RunnerService : Service() {
         /** Not "..", nor hidden, nor a path. */
         val NAME = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,200}")
         const val PATIENCE_MS = 10_000L
+
+        /** A phone without any space left has bigger problems than an old web app. */
+        const val SPARE_BYTES = 100_000_000L
     }
 }

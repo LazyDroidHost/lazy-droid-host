@@ -111,12 +111,42 @@ data class SiteJson(
     val diskBytes: Long,
     /** Null if it's a website without a program. */
     val program: ProgramJson?,
+    /** What its web app wants to know from the user. Null if there is nothing. */
+    val appSettings: AppSettingsJson?,
+)
+
+@Serializable
+data class AppSettingsJson(
+    /** The tag of the version that asks. */
+    val version: String,
+    /** Whether that version is on the phone, but only goes live once it knows enough. */
+    val waiting: Boolean,
+    val settings: List<AppSettingJson>,
+)
+
+@Serializable
+data class AppSettingJson(
+    val name: String,
+    val label: String,
+    val help: String?,
+    /** text, number, switch or choice */
+    val type: String,
+    val choices: List<String>,
+    val required: Boolean,
+    val secret: Boolean,
+    /** The phone made it up, unless somebody has filled it in. */
+    val generated: Boolean,
+    val default: String?,
+    /** Whether there is a value that isn't the default. */
+    val filled: Boolean,
+    /** What the program gets. Always null for a secret. */
+    val value: String?,
 )
 
 /** The program of a web app. */
 @Serializable
 data class ProgramJson(
-    /** off, needs-runner, starting, running or resting. The last one means that it ended, and starts again after a while. */
+    /** off, needs-runner, needs-settings, starting, running or resting. The last one means that it ended, and starts again after a while. */
     val state: String,
     /** The Runner it's in, or the one that somebody has to install on the phone. Null if all of them are taken. */
     val runner: Int?,
@@ -124,6 +154,8 @@ data class ProgramJson(
     val canChooseRunner: Boolean,
     /** The fingerprint of the key that the version is signed with. */
     val signer: String?,
+    /** Whether this version is new and still has to prove itself. If it fails, the one before it comes back. */
+    val trial: Boolean,
 )
 
 /** [sites] are the IDs of the web apps in it. */

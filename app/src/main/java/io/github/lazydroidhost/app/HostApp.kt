@@ -4,6 +4,7 @@ import android.app.Application
 import io.github.lazydroidhost.app.deploy.GitHubReleases
 import io.github.lazydroidhost.app.logs.Logs
 import io.github.lazydroidhost.app.logs.endings
+import io.github.lazydroidhost.app.program.ProgramValues
 import io.github.lazydroidhost.app.program.Runners
 import io.github.lazydroidhost.app.service.HostService
 import io.github.lazydroidhost.app.service.HostState
@@ -91,6 +92,7 @@ class HostApp : Application() {
             problems = problems,
             source = github,
             runners = runners,
+            values = ProgramValues(EncryptedStorage(this)),
             scope = scope,
             tell = { id, text -> logs.tellSite(id, text) },
             said = logs::printed,

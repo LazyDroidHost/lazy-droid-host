@@ -23,12 +23,31 @@ data class SiteVersion(
 }
 
 /**
+ * A new version of a web app that has to prove itself. If it doesn't, the version before it comes back, with the data as it was.
+ * On disk, because the phone can go off at any moment.
+ */
+@Serializable
+data class Trial(
+    /** Names the copy of the data. Never the same twice, so an old copy is never taken for a new one. */
+    val copy: String,
+    /** The folders of the version before, and of the new one. */
+    val from: String,
+    val to: String,
+    /** What the new release consisted of, and what was installed last before it. */
+    val identity: String,
+    val installedBefore: String? = null,
+    /** It didn't work: [from] is live again, and its data has to be put back before it starts. */
+    val back: Boolean = false,
+)
+
+/**
  * Where a site's versions are kept:
  *
  * ```
  * sites/<id>/<folder>/       the files of one version, never changed after the install
  * sites/<id>/<folder>.json   its SiteVersion, written last: without it, the folder is a leftover
  * sites/<id>/current         the name of the live folder
+ * sites/<id>/trial           the Trial of the live version, if there is one
  * ```
  *
  * Until a version is live, the welcome page is served.
@@ -38,6 +57,7 @@ class SiteStore(filesDir: File, siteId: String) {
     val welcome = File(filesDir, WELCOME)
     private val pointer = File(home, "current")
     private val incoming = File(home, ".incoming")
+    private val trialFile = File(home, "trial")
     private val json = Json { ignoreUnknownKeys = true }
 
     /** The folder to serve. Asked on every request, so it only reads the pointer. A web app has its own way to answer. */
@@ -85,19 +105,32 @@ class SiteStore(filesDir: File, siteId: String) {
         incoming.deleteRecursively()
     }
 
-    /** Makes a version live. Visitors get it from their next request on. */
-    fun activate(version: SiteVersion) {
+    fun folderOf(version: SiteVersion) = File(home, version.folder)
+
+    /** Makes a version live. Visitors get it from their next request on. With [trial], it has to prove itself first. */
+    fun activate(version: SiteVersion, trial: Trial? = null) {
         check(isWhole(File(home, version.folder))) { "${version.tag} is gone" }
+        // First the trial: without its version being live, it means nothing.
+        if (trial != null) write(trialFile, json.encodeToString(trial))
         write(pointer, version.folder)
+        if (trial == null) trialFile.delete()
     }
 
-    /** Deletes all but the newest [keep] versions. The live one always stays. */
+    /** The trial that goes on right now. */
+    fun trial(): Trial? = runCatching { json.decodeFromString<Trial>(trialFile.readText()) }.getOrNull()
+        ?.takeIf { (if (it.back) it.from else it.to) == currentFolder()?.name }
+
+    fun endTrial() { trialFile.delete() }
+
+    /** Deletes all but the newest [keep] versions. The live one always stays, and so does the one that may have to come back. */
     fun prune(keep: Int = 3) {
-        val live = currentFolder()?.name
-        versions().drop(keep).filter { it.folder != live }.forEach {
-            File(home, "${it.folder}.json").delete()
-            File(home, it.folder).deleteRecursively()
-        }
+        val needed = setOf(currentFolder()?.name, trial()?.from)
+        versions().drop(keep).filter { it.folder !in needed }.forEach(::delete)
+    }
+
+    fun delete(version: SiteVersion) {
+        File(home, "${version.folder}.json").delete()
+        File(home, version.folder).deleteRecursively()
     }
 
     /** The first page of a website, or the description of a web app. */

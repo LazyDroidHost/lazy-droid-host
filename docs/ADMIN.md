@@ -103,6 +103,8 @@ ldh status
 | `ldh clear-log blog` | Deletes this log, or without a name that of the app |
 | `ldh logs blog --output` | Shows what the program of a [web app](WEB-APPS.md) has printed |
 | `ldh set blog runner=1` | Lets a new web app share a Runner with others |
+| `ldh app-settings blog` | Shows what a [web app](WEB-APPS.md#its-settings) wants to know, and your answers |
+| `ldh app-settings blog SMTP_PORT=25 SMTP_PASSWORD` | Changes them. For a secret, give only its name, and `ldh` asks for it |
 | `ldh settings app-updates=automatic` | Shows or changes the settings of the app |
 | `ldh token` | Enters a new tunnel token |
 | `ldh backup phone.json`, `ldh restore phone.json` | Saves and restores the websites and settings |

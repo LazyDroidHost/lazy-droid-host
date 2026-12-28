@@ -1,18 +1,23 @@
 package io.github.lazydroidhost.app.deploy
 
+import io.github.lazydroidhost.app.program.DataStep
 import io.github.lazydroidhost.app.program.ProgramPackage
 import io.github.lazydroidhost.app.program.ProgramSignature
+import io.github.lazydroidhost.app.program.Trials
 import io.github.lazydroidhost.app.site.SiteStore
 import io.github.lazydroidhost.app.site.SiteVersion
+import io.github.lazydroidhost.app.site.Trial
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.Serializable
@@ -42,6 +47,9 @@ data class DeployRecord(
     val problem: String? = null,
     /** The fingerprint of the key that the web app of this repository is signed with. Null for a website without a program. */
     val signer: String? = null,
+    /** The folder of a version that is on the phone, but can't go live before the user has filled something in. */
+    val waiting: String? = null,
+    val waitingIdentity: String? = null,
 )
 
 sealed interface Activity {
@@ -57,7 +65,12 @@ data class DeployStatus(
     val record: DeployRecord = DeployRecord(),
     val versions: List<SiteVersion> = emptyList(),
     val live: SiteVersion? = null,
-)
+    /** The live version is being tried out, or the one before it has just come back. */
+    val trial: Trial? = null,
+) {
+    /** The version that [DeployRecord.waiting] is about. */
+    val waiting get() = versions.firstOrNull { it.folder == record.waiting }
+}
 
 /** Finds new releases, installs them, and switches between versions. One thing at a time. */
 class Deployer(
@@ -70,7 +83,11 @@ class Deployer(
     private val now: () -> Long = System::currentTimeMillis,
     /** Hears what happened, in words. Problems are in the [status]. */
     private val tell: (String) -> Unit = {},
-) {
+    /** What a web app still has to know from the user before it can start. */
+    private val lacks: (SiteVersion) -> List<String> = { emptyList() },
+    /** Why a web app can't be updated right now, or null if it can. */
+    private val hold: () -> String? = { null },
+) : Trials {
     private val lock = Mutex()
     private var deleted = false
     private val json = Json { ignoreUnknownKeys = true }
@@ -119,14 +136,89 @@ class Deployer(
         lock.withLock {
             if (deleted) return@withLock
             val record = readRecord()
+            if (version.folder == store.current()?.folder) return@withLock
             try {
-                store.activate(version)
+                if (version.isProgram) lacks(version).takeIf { it.isNotEmpty() }?.let { throw IllegalStateException("it needs ${it.joinToString()}. Fill it in under Settings.") }
+                val trial = store.trial()
+                // In the middle of a trial, there is a copy of the data from before it. An older version gets along better with that.
+                val back = trial?.takeIf { version.isProgram && version.repo == store.current()?.repo }?.copy(from = version.folder, back = true)
+                store.activate(version, back)
                 publish(record)
                 tell("${version.tag} is live now.")
             } catch (e: Exception) {
                 save(record.copy(problem = "Couldn't switch to ${version.tag}: ${e.message}"))
             }
         }
+    }
+
+    /** Goes live with a version that waited for the user to fill something in, if nothing is missing anymore. */
+    fun filledIn(): Job = scope.launch(Dispatchers.IO) {
+        lock.withLock {
+            if (deleted) return@withLock
+            val record = readRecord()
+            val version = store.versions().firstOrNull { it.folder == record.waiting } ?: return@withLock
+            if (lacks(version).isNotEmpty()) return@withLock
+            goLive(version, record.waitingIdentity.orEmpty(), record.installedTag)
+            save(record.copy(waiting = null, waitingIdentity = null, problem = null))
+            tell("${version.tag} has all it needs, and goes live.")
+        }
+    }
+
+    // How a new version of a web app does
+
+    override fun step(version: String): DataStep? = store.trial()?.let { trial ->
+        when {
+            !trial.back && trial.to == version -> DataStep.Keep(trial.copy)
+            trial.back && trial.from == version -> DataStep.Restore(trial.copy)
+            else -> null
+        }
+    }
+
+    override suspend fun passed(copy: String) = settle(copy, back = false) {
+        store.endTrial()
+        tell("${store.current()?.tag} works, and stays.")
+        readRecord()
+    }
+
+    override suspend fun restored(copy: String) = settle(copy, back = true) {
+        store.endTrial()
+        readRecord()
+    }
+
+    override suspend fun failed(copy: String, reason: String): Boolean {
+        var done = false
+        settle(copy, back = false) { trial ->
+            val record = readRecord()
+            val versions = store.versions()
+            val new = versions.first { it.folder == trial.to }
+            val old = versions.firstOrNull { it.folder == trial.from } ?: return@settle record
+            store.activate(old, trial.copy(back = true))
+            // Otherwise the next check would find it on the phone and go live with it.
+            store.delete(new)
+            done = true
+            val text = "${new.tag} didn't work, so ${old.tag} is back, with its data. $reason"
+            record.copy(
+                available = null, problem = text, installedTag = trial.installedBefore, signer = old.signer,
+                refusedTag = new.tag, refusedSha256 = trial.identity, refusedReason = text,
+            )
+        }
+        return done
+    }
+
+    /** Only if that trial still goes on: somebody may have chosen another version in the meantime. */
+    private suspend fun settle(copy: String, back: Boolean, work: (Trial) -> DeployRecord) = withContext(NonCancellable + Dispatchers.IO) {
+        lock.withLock {
+            val trial = store.trial()
+            if (!deleted && trial?.copy == copy && trial.back == back) save(work(trial))
+        }
+    }
+
+    /** With a trial, if this version takes over the data of the one before it. */
+    private fun goLive(version: SiteVersion, identity: String, installedBefore: String?) {
+        val live = store.current()
+        val takesOver = version.isProgram && live?.isProgram == true && live.repo == version.repo && live.folder != version.folder
+        if (!takesOver) return store.activate(version)
+        store.activate(version, Trial("copy-${now()}", live!!.folder, version.folder, identity, installedBefore))
     }
 
     /** Deletes the website's files, after whatever is still running. Nothing works here anymore afterwards. */
@@ -140,9 +232,14 @@ class Deployer(
     }
 
     private fun checked(repo: Repo, before: DeployRecord, install: Boolean, retry: Boolean, trust: Boolean): DeployRecord {
+        // One thing after the other: only one copy of the data is kept.
+        if (store.trial() != null && store.current()?.repo == repo.toString()) return before
         val tag = source.latestTag(repo)
             ?: return before.copy(available = null, problem = "$repo has no full release yet.")
-        if (tag == before.installedTag) return before.copy(available = null, problem = null)
+        if (tag == before.installedTag) {
+            val waiting = store.versions().firstOrNull { it.folder == before.waiting }
+            return before.copy(available = null, problem = waiting?.let(::waits))
+        }
         if (!install) {
             if (tag != before.available) tell("$tag is ready to install.")
             return before.copy(available = tag, problem = before.refusedReason.takeIf { tag == before.refusedTag })
@@ -151,11 +248,14 @@ class Deployer(
         // Already here, for example because the newest release was withdrawn on GitHub.
         val here = store.versions().filter { it.repo == repo.toString() }
         here.firstOrNull { it.tag == tag }?.let {
+            // A newer version of a web app has to prove itself, so it takes the whole way again.
+            if (it.isProgram && it.installedAt > (store.current()?.installedAt ?: Long.MAX_VALUE)) return@let store.delete(it)
             store.activate(it)
             tell("$tag is live now. It was still on the phone.")
             return DeployRecord(repo = before.repo, installedTag = tag, signer = it.signer)
         }
 
+        if (store.current()?.run { isProgram && this.repo == repo.toString() } == true) hold()?.let { throw NotNowException("$tag has to wait. $it") }
         val asset = source.siteAsset(repo, tag)
         val signature = if (asset.isProgram) source.signature(repo, tag) ?: throw NotNowException("$tag has no signature yet.") else null
         // A new signature can be right for the same file.
@@ -168,9 +268,17 @@ class Deployer(
             // The record can be lost, but the versions say it too.
             val known = before.signer ?: here.firstNotNullOfOrNull { it.signer }
             if (!trust && here.isNotEmpty()) refuseStranger(signer, known)
-            install(repo, tag, asset, signer)
-            tell("$tag was installed, and is live now.")
-            DeployRecord(repo = before.repo, installedTag = tag, signer = signer)
+            val version = install(repo, tag, asset, signer)
+            val done = DeployRecord(repo = before.repo, installedTag = tag, signer = signer)
+            // Nobody should lose what works because the next version has a question.
+            if (version.isProgram && store.current() != null && lacks(version).isNotEmpty()) {
+                tell("$tag was installed. ${waits(version)}")
+                done.copy(waiting = version.folder, waitingIdentity = identity, problem = waits(version))
+            } else {
+                goLive(version, identity, before.installedTag)
+                tell("$tag was installed, and is live now.")
+                done
+            }.also { store.prune() }
         } catch (e: RefusedException) {
             val reason = "$tag was refused. ${e.message}"
             before.copy(
@@ -192,7 +300,9 @@ class Deployer(
         )
     }
 
-    private fun install(repo: Repo, tag: String, asset: SiteAsset, signer: String?) {
+    private fun waits(version: SiteVersion) = "${version.tag} can't go live yet. Under Settings, fill in: ${lacks(version).joinToString()}."
+
+    private fun install(repo: Repo, tag: String, asset: SiteAsset, signer: String?): SiteVersion {
         cacheDir.mkdirs()
         val zip = File(cacheDir, "${asset.name}.part")
         try {
@@ -210,8 +320,7 @@ class Deployer(
             } else {
                 sitePackage.unpack(zip, folder)
             }
-            store.activate(store.finishInstall(repo.toString(), tag, sha256, now(), signer))
-            store.prune()
+            return store.finishInstall(repo.toString(), tag, sha256, now(), signer)
         } finally {
             zip.delete()
             store.abandonInstall()
@@ -221,7 +330,7 @@ class Deployer(
     private fun show(activity: Activity) = _status.update { it.copy(activity = activity) }
 
     private fun publish(record: DeployRecord) {
-        _status.value = DeployStatus(Activity.Idle, record, store.versions(), store.current())
+        _status.value = DeployStatus(Activity.Idle, record, store.versions(), store.current(), store.trial())
     }
 
     private fun readRecord(): DeployRecord =

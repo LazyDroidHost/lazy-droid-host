@@ -11,7 +11,7 @@ serialization = "1.13.0"
 junit = "4.13.2"
 okhttp = "5.5.1"
 # Not of a library: the version of the Runner, to be counted up when anything in runner/ changes, and how many there are.
-runner = "1"
+runner = "2"
 runners = "5"
 
 [libraries]

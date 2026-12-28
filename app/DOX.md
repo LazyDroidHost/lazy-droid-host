@@ -28,6 +28,10 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - This app never runs a program from a release itself: it could read the tunnel token. Only a Runner does, see `../runner/DOX.md`.
 - A program is installed only with a valid signature, and only from the key that signed the first version. Only the user can accept another key, by entering the repository again on the phone, the admin page or `ldh`.
 - Each web app gets a Runner of its own. Two share one only if the user says so. A web app never changes its Runner: its data is in there.
+- An update of a web app always has a way back: a copy of the data in the Runner, and `Trial` on disk, written before each step. The phone can go off at any moment, so every step can be done again. Don't delete a copy before the trial is over.
+- A web app that works never goes offline because the next version needs a setting. That version waits.
+- What the user fills in for a web app is a secret, all of it: encrypted through `EncryptedStorage`, only names in logs, never in a backup. The API and the form never give back what is marked as secret.
+- The rules for `settings` and `health` in `ldh.json` are in `program/ProgramSettings.kt` and `program/ProgramPackage.kt`, and again in `../cli/webapp.go`. Keep both the same.
 - The signed text in `program/ProgramSignature.kt` is a contract with `../cli/webapp.go`. `ProgramPackageTest.kt` checks a signature that `ldh` made.
 - Statistics never store the address of a visitor, a number made from it, or what follows a `?`. The salt in `SettingsStore` never leaves the phone, and never changes: visitors would count twice.
 - Files that `stats/History.kt` wrote must still be read. New fields need a default.
@@ -56,6 +60,8 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - **Web server** — serves the live version of one website by the rules of the package format. Start: `web/WebServer.kt`. Files: `web/SiteFiles.kt`, `web/MimeTypes.kt`, `src/main/assets/welcome/`.
 - **Install releases** — finds, downloads, checks, unpacks and activates a release, or refuses it. Start: `deploy/Deployer.kt`. Files: `deploy/`, `site/SiteStore.kt`.
 - **Web apps with a program** — checks the package and its signature, installs Runners, starts programs again when they end, and hands requests on to them. Start: `program/ProgramHost.kt`. Files: `program/`, `web/ProxyServer.kt`, `deploy/Deployer.kt`, `ui/ProgramCard.kt`, `update/ApkInstaller.kt`, `build.gradle.kts`, `../docs/WEB-APPS.md`.
+- **Settings of web apps** — what a web app wants to know, the form for it, and the encrypted answers. Start: `program/ProgramSettings.kt`. Files: `site/HostedSites.kt`, `ui/AppSettingsCard.kt`, `admin/AdminApi.kt`, `SecretBox.kt`, `src/main/assets/admin/app.js`.
+- **Safe updates of web apps** — tries a new version out, and goes back to the old one with its data. Start: `deploy/Deployer.kt`. Files: `program/ProgramHost.kt`, `program/RunnerStarter.kt`, `site/SiteStore.kt`, `../runner/`.
 - **Versions and rollback** — keeps three versions on the phone and switches between them. Start: `site/SiteStore.kt`. Files: `deploy/Deployer.kt`, `ui/SiteCard.kt`.
 - **Public address** — runs cloudflared, follows its log, and reconnects after network changes. Start: `tunnel/CloudflaredTunnel.kt`. Files: `tunnel/`, `ui/DomainCard.kt`, `ui/SiteScreen.kt`.
 - **Own-domain steps** — where to get the token, and how to add the route. Start: `ui/DomainGuide.kt`. Files: `ui/DomainCard.kt`, `../docs/OWN-DOMAIN.md`.

@@ -232,6 +232,7 @@ private fun SiteSummary(
             }
             when (val now = program) {
                 is ProgramState.NeedsRunner -> Text("It needs a Runner, see Details.", color = error)
+                is ProgramState.NeedsSettings -> Text("It needs a few settings, see Details.", color = error)
                 is ProgramState.Resting -> Text(now.reason, color = error)
                 ProgramState.Starting -> Muted("Its program is starting.")
                 ProgramState.Off, is ProgramState.Running -> Unit

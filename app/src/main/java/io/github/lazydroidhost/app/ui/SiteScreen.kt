@@ -84,6 +84,7 @@ internal fun SiteScreen(
                 val hasProgram = deploy.live?.isProgram == true
                 // First what somebody has to do.
                 if (hasProgram && program is ProgramState.NeedsRunner) ProgramCard(app, site, settings, all)
+                if (hasProgram && program is ProgramState.NeedsSettings || deploy.waiting != null) AppSettingsCard(app, site)
                 SiteCard(site.deployer, deploy, settings) { onTab(SiteTab.SETTINGS) }
                 if (hasProgram && program !is ProgramState.NeedsRunner) ProgramCard(app, site, settings, all)
                 AddressCard(site, settings, all, server, domain)
@@ -96,6 +97,7 @@ internal fun SiteScreen(
                     // There one can watch it arrive.
                     onTab(SiteTab.OVERVIEW)
                 }
+                AppSettingsCard(app, site)
                 AddressSettingsCard(site, settings, all, server, domain, ::change)
                 ServerSettingsCard(settings, all, program = deploy.live?.isProgram == true, ::change)
                 Remove(settings, program = deploy.live?.isProgram == true) {

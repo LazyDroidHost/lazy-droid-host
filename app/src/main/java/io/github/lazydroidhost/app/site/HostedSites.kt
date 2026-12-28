@@ -2,20 +2,26 @@ package io.github.lazydroidhost.app.site
 
 import android.content.Context
 import android.os.Build
+import android.util.Log
 import io.github.lazydroidhost.app.HostSettings
 import io.github.lazydroidhost.app.ProblemLog
 import io.github.lazydroidhost.app.ProblemSource
 import io.github.lazydroidhost.app.SettingsStore
 import io.github.lazydroidhost.app.SiteSettings
+import io.github.lazydroidhost.app.deploy.DeployStatus
 import io.github.lazydroidhost.app.deploy.Deployer
 import io.github.lazydroidhost.app.deploy.ReleaseSource
 import io.github.lazydroidhost.app.deploy.Repo
 import io.github.lazydroidhost.app.program.ProgramHost
+import io.github.lazydroidhost.app.program.ProgramManifest
 import io.github.lazydroidhost.app.program.ProgramPackage
+import io.github.lazydroidhost.app.program.ProgramSetting
 import io.github.lazydroidhost.app.program.ProgramState
+import io.github.lazydroidhost.app.program.ProgramValues
 import io.github.lazydroidhost.app.program.ProgramWish
 import io.github.lazydroidhost.app.program.RunnerStarter
 import io.github.lazydroidhost.app.program.Runners
+import io.github.lazydroidhost.app.program.Values
 import io.github.lazydroidhost.app.program.wish
 import io.github.lazydroidhost.app.reportTunnel
 import io.github.lazydroidhost.app.service.HostService
@@ -41,6 +47,7 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
 
 /** The working parts of one website. What the user chose for it is in [SiteSettings]. */
 class HostedSite internal constructor(
@@ -52,14 +59,48 @@ class HostedSite internal constructor(
     /** Runs its program, if it's a web app. */
     val program: ProgramHost,
     private val starter: RunnerStarter,
+    private val programPackage: ProgramPackage,
+    private val values: ProgramValues,
     internal val scope: CoroutineScope,
 ) {
+    // The files of a version never change.
+    private val manifests = ConcurrentHashMap<String, ProgramManifest>()
+
+    /** What a web app says about itself. Null for a website without a program. */
+    internal fun manifest(version: SiteVersion): ProgramManifest? = if (!version.isProgram) null else manifests[version.folder]
+        ?: runCatching { programPackage.manifest(store.folderOf(version)) }.getOrNull()?.also { manifests[version.folder] = it }
+
+    /** The labels of what a version still needs from the user. The phone makes up the rest here. */
+    internal fun lacks(version: SiteVersion): List<String> {
+        val settings = manifest(version)?.settings.orEmpty()
+        if (settings.isEmpty()) return emptyList()
+        // If the Keystore doesn't work, it stays missing, and the web app says so.
+        runCatching { values.generate(id, version.repo, settings) }.onFailure { Log.w("HostedSites", "Couldn't make up a value for $id", it) }
+        return values.missing(id, version.repo, settings).map { it.label }
+    }
+
+    /** The version whose settings the user fills in: the one that waits for them, or else the live one. */
+    fun asking(status: DeployStatus): SiteVersion? = (status.waiting ?: status.live)?.takeIf { manifest(it)?.settings?.isNotEmpty() == true }
+
+
     /** What its program uses, or null if none runs. [port] is that of the website. */
     fun programUse(port: Int): TunnelReading? = if (program.state.value is ProgramState.Running) starter.reading(port) else null
 
     /** The size of its data and of its files in the Runner, or null if no program runs. */
     fun programDisk(): Pair<Long, Long>? = if (program.state.value is ProgramState.Running) starter.disk() else null
 }
+
+/** The questions of a web app, and the answers so far. */
+class Asked(
+    val version: SiteVersion,
+    /** The version is only going live once it knows enough. */
+    val waiting: Boolean,
+    val settings: List<ProgramSetting>,
+    /** Has the secrets in it. */
+    val values: Map<String, String>,
+    /** The names of those that aren't just a default. */
+    val filled: Set<String>,
+)
 
 /** All websites on this phone. Their order is in the settings: here, a new one would look like a change to the websites. */
 class HostedSites(
@@ -68,6 +109,7 @@ class HostedSites(
     private val problems: ProblemLog,
     private val source: ReleaseSource,
     private val runners: Runners,
+    val values: ProgramValues,
     private val scope: CoroutineScope,
     /** Hears what happened to a website, by its ID. */
     private val tell: (String, String) -> Unit,
@@ -105,6 +147,31 @@ class HostedSites(
      */
     fun chooseRunner(id: String, number: Int) =
         settings.update { all -> all.withSite(id) { if (it.runner == 0) it.copy(runner = number) else it } }
+
+    /** What the web app of a website wants to know from the user, or null if there is nothing. */
+    fun asked(id: String): Asked? {
+        val site = get(id) ?: return null
+        val status = site.deployer.status.value
+        val version = site.asking(status) ?: return null
+        val settings = site.manifest(version)!!.settings
+        return Asked(version, waiting = version != status.live, settings, values.values(id, version.repo, settings).byName, values.filled(id, version.repo))
+    }
+
+    /** Saves what the user filled in for a web app, and starts it with that. Throws [IllegalArgumentException] if something doesn't fit. */
+    fun fillIn(id: String, changes: Map<String, String>) {
+        val site = get(id) ?: return
+        val version = site.asking(site.deployer.status.value)
+        val settings = version?.let(site::manifest)?.settings.orEmpty()
+        for ((name, text) in changes) {
+            val setting = settings.firstOrNull { it.name == name }
+            require(setting != null) { "This web app has no setting \"$name\"." }
+            setting.problem(text)?.let { throw IllegalArgumentException(it) }
+        }
+        if (changes.isEmpty()) return
+        values.change(id, version!!.repo, settings, changes)
+        tell(id, "Settings of the web app changed: ${changes.keys.joinToString()}.")
+        site.deployer.filledIn()
+    }
 
     /** Removes a website with all its versions from this phone. */
     @Synchronized
@@ -150,6 +217,7 @@ class HostedSites(
         }
         site.tunnel.close()
         site.deployer.delete()
+        values.forget(site.id)
         problems.forget(site.id)
         onRemoved(site.id)
     }
@@ -158,19 +226,33 @@ class HostedSites(
         val store = SiteStore(context.filesDir, id)
         val programPackage = ProgramPackage(Build.SUPPORTED_ABIS.toList())
         val starter = RunnerStarter(context, id, store, programPackage)
-        val site = HostedSite(
+        lateinit var site: HostedSite
+        val deployer = Deployer(
+            store, source, File(context.cacheDir, "deploy-$id"), scope, programPackage = programPackage, tell = { tell(id, it) },
+            lacks = { site.lacks(it) }, hold = { oldRunner(id) },
+        )
+        site = HostedSite(
             id = id,
             store = store,
-            deployer = Deployer(store, source, File(context.cacheDir, "deploy-$id"), scope, programPackage = programPackage, tell = { tell(id, it) }),
+            deployer = deployer,
             tunnel = CloudflaredTunnel(context),
-            program = ProgramHost(starter, tell = { tell(id, it) }, said = { said(id, it) }),
+            program = ProgramHost(starter, deployer, tell = { tell(id, it) }, said = { said(id, it) }),
             starter = starter,
+            programPackage = programPackage,
+            values = values,
             scope = CoroutineScope(SupervisorJob(scope.coroutineContext[Job]) + Dispatchers.Default),
         )
         connect(site)
         run(site)
         watch(site)
         return site
+    }
+
+    /** Without a copy of its data, a web app isn't updated. */
+    private fun oldRunner(id: String): String? {
+        val number = settings.values.value.site(id)?.runner ?: return null
+        val version = runners.installed.value[number] ?: return null
+        return if (version < RunnerStarter.COPIES_SINCE) "Runner $number needs an update first, which somebody has to tap on the phone." else null
     }
 
     private fun connect(site: HostedSite) = site.scope.launch {
@@ -187,7 +269,13 @@ class HostedSites(
             site.deployer.status.map { it.live }.distinctUntilChanged(),
             settings.values,
             runners.installed.map { it.keys },
-        ) { serving, live, settings, installed -> wish(serving, live, settings, site.id, installed) }
+            values.all,
+        ) { serving, live, settings, installed, _ ->
+            val manifest = live?.let(site::manifest)
+            val lacks = live?.let(site::lacks).orEmpty()
+            val given = if (manifest == null) Values.NONE else values.values(site.id, live.repo, manifest.settings)
+            wish(serving, live, settings, site.id, installed, lacks, given, manifest?.health)
+        }
         site.scope.launch { site.program.follow(wishes) }
         site.scope.launch {
             // One that is there and that nobody uses: nothing to ask about.

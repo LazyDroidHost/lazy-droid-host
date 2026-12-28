@@ -41,6 +41,24 @@ class RunnerStarter(
 
     @Volatile private var session: Session? = null
 
+    override suspend fun prepare(target: ProgramTarget, step: DataStep?) = connected(context, target.runner) { runner, _ ->
+        // An old Runner has no copies. Where one is needed, the update waits for the new Runner, see HostedSites.
+        if (runner.version() < COPIES_SINCE) {
+            if (step is DataStep.Keep) throw IOException("Runner ${target.runner} is too old to keep a copy of the data.")
+            return@connected
+        }
+        when (step) {
+            is DataStep.Keep -> runner.keep(id, dataName(target), step.copy)
+            is DataStep.Restore -> runner.restore(id, dataName(target), step.copy)
+            null -> runner.forget(id)
+        }
+    }
+
+    override suspend fun forget(target: ProgramTarget) { withContext(Dispatchers.IO) { session?.runner?.forget(id) } }
+
+    /** The folder for its data in the Runner. */
+    private fun dataName(target: ProgramTarget) = target.repo.replace('/', '_').lowercase()
+
     override suspend fun run(target: ProgramTarget, port: Int, said: (String) -> Unit): String =
         connected(context, target.runner) { runner, gone ->
             val folder = File(store.home, target.version)
@@ -49,7 +67,7 @@ class RunnerStarter(
 
             val ended = CompletableDeferred<Int>()
             val (reading, writing) = ParcelFileDescriptor.createPipe()
-            val environment = mapOf(
+            val environment = target.values.byName + mapOf(
                 "PORT" to "$port",
                 "HOST" to "127.0.0.1",
                 "LDH_VERSION" to target.tag,
@@ -61,7 +79,7 @@ class RunnerStarter(
                 val listening = thread(name = "output of $id") { runCatching { listen(reading, said) } }
                 try {
                     val pid = writing.use {
-                        runner.start(id, target.version, program, target.repo.replace('/', '_').lowercase(), environment.flatMap { (name, value) -> listOf(name, value) }.toTypedArray(), it, object : IEnding.Stub() {
+                        runner.start(id, target.version, program, dataName(target), environment.flatMap { (name, value) -> listOf(name, value) }.toTypedArray(), it, object : IEnding.Stub() {
                             override fun ended(code: Int) { ended.complete(code) }
                         })
                     }
@@ -129,6 +147,9 @@ class RunnerStarter(
 
     companion object {
         private const val LONGEST_LINE = 4_000
+
+        /** The version of the Runner that can keep a copy of the data, and put it back. */
+        const val COPIES_SINCE = 2
 
         /** Programs say this by a number, which few people know. */
         internal fun explain(code: Int) = when (code) {

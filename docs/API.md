@@ -23,6 +23,7 @@ curl -H "Authorization: Bearer ldh-7k3m-..." http://192.168.1.50:8089/api/v1/sta
 | `POST sites/<id>/check` | Looks for a new release |
 | `POST sites/<id>/install` | Looks for a new release and installs it |
 | `POST sites/<id>/versions/<version id>/activate` | Goes live with a version that is on the phone |
+| `PATCH sites/<id>/app-settings` | Fills in what its [web app](WEB-APPS.md#its-settings) wants to know |
 | `GET settings`, `PATCH settings` | `startWithPhone`, `appUpdates`, `ownDomain`, `statistics`, `appLogDays`, `siteLogDays`, and to write only: `tunnelToken` |
 | `GET stats?range=7d` | What the websites did, and what the app needed for it. `range` is `24h`, `7d`, `30d` or `12m` |
 | `GET sites/<id>/stats?range=7d` | The same for one website |
@@ -71,15 +72,37 @@ curl -H "Authorization: Bearer ldh-7k3m-..." http://192.168.1.50:8089/api/v1/sta
 **For a [web app with a program](WEB-APPS.md)**, `program` says how that is doing:
 
 ```json
-{ "state": "running", "runner": 1, "canChooseRunner": false, "signer": "d09c808561bd6c86..." }
+{ "state": "running", "runner": 1, "canChooseRunner": false, "signer": "d09c808561bd6c86...", "trial": false }
 ```
 
-- `state` is `off`, `needs-runner`, `starting`, `running` or `resting`. The last one means that it ended, and starts again after
+- `state` is `off`, `needs-runner`, `needs-settings`, `starting`, `running` or `resting`. The last one means that it ended, and starts again after
   a while. `problems` says why.
 - With `needs-runner`, somebody has to install the Runner with the number `runner` on the phone. If that is null, all of them are
   taken. While `canChooseRunner` is true, `PATCH` with `{"runner": 2}` lets the web app share one that is already there.
+- `trial` is true while a new version [has to prove itself](WEB-APPS.md#if-an-update-doesnt-work). If it fails, the version before it
+  comes back.
 - `signer` is the fingerprint of the key that the version is signed with.
 - `runners` in `status` lists the Runners on the phone, as `{"number": 1, "version": 1, "sites": ["main"]}`.
+
+**If a web app wants to know something from the user**, `appSettings` has its [settings](WEB-APPS.md#settings). Otherwise it's null.
+
+```json
+{
+  "version": "v1.2.0",
+  "waiting": false,
+  "settings": [
+    {
+      "name": "SMTP_PASSWORD", "label": "Password of the mail server", "help": null, "type": "text", "choices": [],
+      "required": false, "secret": true, "generated": false, "default": null, "filled": true, "value": null
+    }
+  ]
+}
+```
+
+- `PATCH sites/<id>/app-settings` with `{"SMTP_PORT": 25, "SMTP_PASSWORD": null}` changes some of them, and starts the web app
+  again. `null` goes back to the default, or lets the phone make up a new secret. The answer is the website.
+- `value` is what the program gets. **It's always null for a secret.** `filled` says whether there is one that isn't the default.
+- With `waiting`, this version is on the phone, but only goes live once all that is `required` is filled in.
 
 ## Statistics
 

@@ -28,4 +28,21 @@ interface IRunner {
 
     /** The size of its data, and of its files. */
     long[] disk(String site);
+
+    // Since version 2. Version 1 answers with 0 here, and does nothing for the others.
+
+    /** Which of these a Runner knows. */
+    int version();
+
+    /**
+     * Before a new version touches the data in the folder [data], keeps a copy of it under the name [copy], and deletes
+     * older copies. Does nothing if that copy is there already. The program has to be stopped.
+     */
+    void keep(String site, String data, String copy);
+
+    /** Puts the copy back in the place of the data. Does nothing if there is no such copy, because that has happened already. */
+    void restore(String site, String data, String copy);
+
+    /** Deletes the copies. The data stays. */
+    void forget(String site);
 }

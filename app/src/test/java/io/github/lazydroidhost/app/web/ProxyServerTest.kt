@@ -172,4 +172,67 @@ class ProxyServerTest {
         act = { _, socket -> socket.say("HTTP/1.1 103 Early Hints\r\nLink: a\r\n\r\nHTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok") }
         assertTrue(get("/").endsWith("ok"))
     }
+
+    private val upgrade = "GET /live?a=1 HTTP/1.1\r\nHost: app.example.com\r\nConnection: keep-alive, Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Key: abc\r\nSec-WebSocket-Protocol: chat\r\n\r\n"
+
+    @Test fun `lets a WebSocket through, in both directions`() {
+        val closed = CountDownLatch(1)
+        act = { _, socket ->
+            // The first bytes come together with the head.
+            socket.say("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: xyz\r\n\r\nwelcome")
+            val input = socket.getInputStream()
+            while (true) {
+                val byte = input.read()
+                if (byte < 0) break
+                socket.getOutputStream().run { write(byte + 1); flush() }
+            }
+            closed.countDown()
+        }
+        Socket("127.0.0.1", port).use { socket ->
+            socket.soTimeout = 5_000
+            socket.say(upgrade)
+            val input = socket.getInputStream()
+            val head = input.head()
+            assertTrue(head, head.startsWith("HTTP/1.1 101"))
+            for (line in listOf("Upgrade: websocket", "Connection: Upgrade", "Sec-WebSocket-Accept: xyz")) assertEquals(head, 1, Regex("(?i)$line\r\n").findAll(head).count())
+            assertEquals("welcome", String(ByteArray(7).also { java.io.DataInputStream(input).readFully(it) }))
+            for (byte in listOf(0, 65, 254, 128)) {
+                socket.getOutputStream().run { write(byte); flush() }
+                assertEquals(byte + 1, input.read())
+            }
+        }
+        assertTrue("the program should notice that the visitor left", closed.await(5, TimeUnit.SECONDS))
+        val asked = got.single()
+        for (line in listOf("Upgrade: websocket", "Connection: Upgrade", "Sec-WebSocket-Key: abc", "Sec-WebSocket-Protocol: chat")) assertEquals(asked, 1, Regex("(?i)$line\r\n").findAll(asked).count())
+        val end = System.nanoTime() + 5_000_000_000
+        while (hits.isEmpty() && System.nanoTime() < end) Thread.sleep(10)
+        assertEquals(listOf("/live", 101), hits.single().let { listOf(it.path, it.status) })
+    }
+
+    @Test fun `the visitor notices when the program closes a WebSocket or refuses it`() {
+        act = { _, socket -> socket.say("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\nbye") }
+        Socket("127.0.0.1", port).use { socket ->
+            socket.soTimeout = 5_000
+            socket.say(upgrade)
+            assertTrue(socket.getInputStream().readBytes().decodeToString().endsWith("bye"))
+        }
+        act = { _, socket -> socket.say("HTTP/1.1 403 Forbidden\r\nContent-Length: 2\r\n\r\nno") }
+        val answer = ask(upgrade.replace("keep-alive, Upgrade", "Upgrade, close"))
+        assertTrue(answer, answer.startsWith("HTTP/1.1 403") && answer.endsWith("no"))
+    }
+
+    @Test fun `a WebSocket ends with the server`() {
+        act = { _, socket ->
+            socket.say("HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n")
+            socket.getInputStream().read()
+        }
+        Socket("127.0.0.1", port).use { socket ->
+            socket.soTimeout = 5_000
+            socket.say(upgrade)
+            val input = socket.getInputStream()
+            input.head()
+            server.stop()
+            assertEquals(-1, runCatching { input.read() }.getOrElse { if (it is java.net.SocketTimeoutException) 0 else -1 })
+        }
+    }
 }

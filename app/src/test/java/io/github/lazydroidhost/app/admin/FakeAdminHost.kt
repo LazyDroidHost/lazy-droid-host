@@ -10,6 +10,7 @@ import io.github.lazydroidhost.app.logs.LogPage
 import io.github.lazydroidhost.app.logs.LogQuery
 import io.github.lazydroidhost.app.program.ProgramState
 import io.github.lazydroidhost.app.service.ServerState
+import io.github.lazydroidhost.app.site.Asked
 import io.github.lazydroidhost.app.stats.Hit
 import io.github.lazydroidhost.app.stats.StatsJson
 import io.github.lazydroidhost.app.stats.StatsRange
@@ -34,6 +35,11 @@ class FakeAdminHost(override var settings: HostSettings) : AdminHost {
     val programs = mutableMapOf<String, ProgramState>()
     override var runners = mapOf<Int, Long>()
     override fun chooseRunner(id: String, number: Int) { settings = settings.withSite(id) { it.copy(runner = number) } }
+    val asks = mutableMapOf<String, Asked>()
+    override fun asked(id: String) = asks[id]
+    override fun fillIn(id: String, changes: Map<String, String>) {
+        changes.forEach { (name, text) -> require(asks.getValue(id).settings.any { it.name == name }) { "No $name." }; done += "fill in $id $name=$text" }
+    }
     val visits = mutableMapOf<String?, Int>()
     var usage: UsageJson? = null
     val done = mutableListOf<String>()

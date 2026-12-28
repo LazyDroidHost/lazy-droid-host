@@ -3,7 +3,6 @@ package io.github.lazydroidhost.app.program
 import io.github.lazydroidhost.app.deploy.RefusedException
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonElement
 import java.io.File
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
@@ -14,8 +13,10 @@ data class ProgramManifest(
     /** The path of the program in the package. `{abi}` stands for the kind of processor, such as arm64-v8a. */
     val program: String,
     val name: String? = null,
-    /** What the user should fill in. Not possible yet. */
-    val settings: List<JsonElement> = emptyList(),
+    /** What the user can fill in. */
+    val settings: List<ProgramSetting> = emptyList(),
+    /** A page that says if all is well, such as /healthz. A new version has to answer there before it stays. */
+    val health: String? = null,
 )
 
 /** Checks an unpacked `ldh-app.zip` by the rules in docs/WEB-APPS.md. */
@@ -25,12 +26,7 @@ class ProgramPackage(
 ) {
     /** The path of the program for this phone. Throws [RefusedException] if there is none that can run. */
     fun program(folder: File): String {
-        val manifest = try {
-            json.decodeFromString<ProgramManifest>(File(folder, MANIFEST).readText())
-        } catch (e: IllegalArgumentException) {
-            throw RefusedException("$MANIFEST can't be read: ${e.message?.lineSequence()?.first()?.take(200)}")
-        }
-        if (manifest.settings.isNotEmpty()) throw RefusedException("It has settings to fill in, which this version of LazyDroidHost doesn't know yet.")
+        val manifest = manifest(folder)
         val path = manifest.program
         if (path.split('/').any { it.isEmpty() || it == ".." || it == "." } || '\\' in path) {
             throw RefusedException("\"program\" in $MANIFEST has to be a path in the package, like bin/server.")
@@ -41,6 +37,18 @@ class ProgramPackage(
         if (found.isEmpty()) throw RefusedException("It has no program at ${paths.first()}.")
         val problems = found.associateWith { problem(File(folder, it)) }
         return problems.entries.firstOrNull { it.value == null }?.key ?: throw RefusedException(problems.values.first()!!)
+    }
+
+    /** What a web app says about itself. Throws [RefusedException] if this version can't work with it. */
+    fun manifest(folder: File): ProgramManifest {
+        val manifest = try {
+            json.decodeFromString<ProgramManifest>(File(folder, MANIFEST).readText())
+        } catch (e: IllegalArgumentException) {
+            throw RefusedException("$MANIFEST can't be read: ${e.message?.lineSequence()?.first()?.take(200)}")
+        }
+        ProgramSetting.check(manifest.settings)
+        if (manifest.health?.matches(HEALTH) == false) throw RefusedException("\"health\" in $MANIFEST has to be a path, like /healthz.")
+        return manifest
     }
 
     /** Why this phone can't start [file], or null if it can. */
@@ -60,6 +68,7 @@ class ProgramPackage(
     companion object {
         const val MANIFEST = "ldh.json"
         private const val ABI = "{abi}"
+        private val HEALTH = Regex("/[!-~]{0,200}")
         private const val HEAD = 20
         private const val SHARED = 3
         private const val NOT_ANDROID = "Its program isn't built for Android. The guide to web apps says how."
