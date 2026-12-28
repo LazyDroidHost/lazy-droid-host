@@ -56,7 +56,7 @@ internal fun SiteScreen(app: HostApp, site: HostedSite, settings: SiteSettings, 
 
     Page(settings.name, back) {
         if (server is ServerState.Failed) Text(server.message, color = MaterialTheme.colorScheme.error)
-        SiteCard(site.deployer, deploy, settings, ::change)
+        SiteCard(site.deployer, deploy, settings, ::change) { app.sites.install(site.id, it) }
         AddressCard(site, settings, all, server, domain, ::change)
         SiteSettingsCard(settings, all, ::change)
         Remove(settings) {
@@ -80,6 +80,7 @@ private fun AddressCard(
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Addresses", style = MaterialTheme.typography.titleLarge)
+            if (settings.repo == null) Muted("Visitors see a welcome page until you install a website above.")
 
             Text("Your own domain", style = MaterialTheme.typography.titleMedium)
             when {

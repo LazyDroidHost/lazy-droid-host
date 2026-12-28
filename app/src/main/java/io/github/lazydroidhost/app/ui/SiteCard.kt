@@ -56,6 +56,7 @@ internal fun SiteCard(
     status: DeployStatus,
     settings: SiteSettings,
     change: ((SiteSettings) -> SiteSettings) -> Unit,
+    install: (Repo) -> Unit,
 ) {
     var editing by rememberSaveable { mutableStateOf(false) }
     val repo = settings.repo
@@ -63,11 +64,14 @@ internal fun SiteCard(
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Website", style = MaterialTheme.typography.titleLarge)
             if (repo == null || editing) {
-                RepoField(repo, onCancel = { editing = false }.takeIf { repo != null }) { chosen ->
+                RepoField(
+                    initial = repo?.toString() ?: settings.typedRepo,
+                    // Kept for a new website, so going back, for example to add its route, doesn't lose it.
+                    onType = { text -> if (repo == null) change { it.copy(typedRepo = text) } },
+                    onCancel = { editing = false }.takeIf { repo != null },
+                ) { chosen ->
                     editing = false
-                    change { it.copy(repo = chosen) }
-                    // Entering a repository is a yes to its current release, also with "Ask first".
-                    deployer.check(chosen, install = true, retry = true)
+                    install(chosen)
                 }
             } else {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -91,9 +95,9 @@ internal fun SiteCard(
 }
 
 @Composable
-private fun RepoField(current: Repo?, onCancel: (() -> Unit)?, onSave: (Repo) -> Unit) {
+private fun RepoField(initial: String, onType: (String) -> Unit, onCancel: (() -> Unit)?, onSave: (Repo) -> Unit) {
     val focus = LocalFocusManager.current
-    var text by rememberSaveable { mutableStateOf(current?.toString().orEmpty()) }
+    var text by rememberSaveable { mutableStateOf(initial) }
     val repo = Repo.parse(text)
 
     // The keyboard would otherwise cover the button that belongs to the field.
@@ -112,7 +116,10 @@ private fun RepoField(current: Repo?, onCancel: (() -> Unit)?, onSave: (Repo) ->
     Muted("A public GitHub repository whose releases have a site.zip.")
     OutlinedTextField(
         value = text,
-        onValueChange = { text = it },
+        onValueChange = {
+            text = it
+            onType(it)
+        },
         label = { Text("Repository") },
         placeholder = { Text("owner/repo") },
         isError = text.isNotBlank() && repo == null,

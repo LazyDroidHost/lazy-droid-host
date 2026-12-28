@@ -22,6 +22,8 @@ data class SiteSettings(
     val singlePageApp: Boolean = false,
     /** Whether this website has a temporary address, through a tunnel of its own. */
     val temporary: Boolean = false,
+    /** What was typed as the repository, but not installed yet. */
+    val typedRepo: String = "",
 ) {
     val name get() = repo?.name ?: "New website"
 
