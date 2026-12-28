@@ -48,6 +48,8 @@ class HostedSites(
     private val problems: ProblemLog,
     private val source: ReleaseSource,
     private val scope: CoroutineScope,
+    /** For what else is kept for a website, when it's removed. */
+    private val onRemoved: (String) -> Unit,
 ) {
     private val _all = MutableStateFlow(settings.values.value.sites.map { create(it.id) })
     val all: StateFlow<List<HostedSite>> = _all.asStateFlow()
@@ -104,6 +106,7 @@ class HostedSites(
         site.tunnel.close()
         site.deployer.delete()
         problems.forget(site.id)
+        onRemoved(site.id)
     }
 
     private fun create(id: String): HostedSite {

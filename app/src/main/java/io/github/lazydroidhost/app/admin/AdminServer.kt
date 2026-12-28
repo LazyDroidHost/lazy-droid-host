@@ -21,6 +21,8 @@ import io.ktor.utils.io.readRemaining
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.io.readByteArray
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 /**
  * Serves the admin page and the API behind it, on a port of its own.
@@ -32,9 +34,10 @@ import kotlinx.io.readByteArray
 class AdminServer(
     private val api: AdminApi,
     private val keyHash: () -> String?,
+    context: CoroutineContext = EmptyCoroutineContext,
     /** The content of a file of the page, or null if there is none with that name. */
     private val page: (String) -> ByteArray?,
-) : HttpServer() {
+) : HttpServer(context) {
     override fun Application.module() {
         intercept(ApplicationCallPipeline.Call) { context.answer() }
     }
@@ -72,7 +75,8 @@ class AdminServer(
                 // Only hints for the page. Anyone could send these headers, so nothing is allowed because of them.
                 val cloudflare = request.header("Cf-Ray") != null
                 val connection = ConnectionJson(cloudflare, cloudflare && request.header("Cf-Access-Jwt-Assertion") != null)
-                api.handle(AdminRequest(request.httpMethod.value, path, body.decodeToString(), connection))
+                val query = request.queryParameters.entries().associate { (name, values) -> name to values.first() }
+                api.handle(AdminRequest(request.httpMethod.value, path, body.decodeToString(), connection, query))
             }
         }
         respondText(answer.json, ContentType.Application.Json.withCharset(Charsets.UTF_8), HttpStatusCode.fromValue(answer.status))

@@ -11,7 +11,7 @@ class BackupTest {
     private val blog = SiteSettings("main", 8090, Repo("me", "blog"), localNetwork = true)
     private val shop = SiteSettings("a1b2c3d4", 9000, Repo("me", "shop"), UpdateMode.ASK, singlePageApp = true, temporary = true)
     private val draft = SiteSettings("x", 8092, typedRepo = "me/pa")
-    private val settings = HostSettings(listOf(blog, shop, draft), ownDomain = true, startWithPhone = false, appUpdates = UpdateMode.OFF)
+    private val settings = HostSettings(listOf(blog, shop, draft), ownDomain = true, startWithPhone = false, appUpdates = UpdateMode.OFF, statistics = false)
 
     private fun refused(text: String) = assertThrows(BackupException::class.java) { Backup.read(text) }.message.orEmpty()
 

@@ -3,12 +3,12 @@
 The app has an **admin page**: a website for you alone, to manage the phone from a browser on another device. The same
 works from the command line, with a small program called `ldh`.
 
-You can add, change and remove websites, install releases, go back to an older version, change settings, save a backup,
-and update the app.
+You can add, change and remove websites, install releases, go back to an older version, see the [statistics](STATISTICS.md),
+change settings, save a backup, and update the app.
 
 ## Switch it on
 
-It's off until you want it. In the app, on the home screen:
+It's off until you want it. In the app, under **Connect**:
 
 1. Turn on **Admin page**. The app shows a **key**, for example `ldh-7k3m-…`. It's the password.
 2. Tap **Copy**, or write it down. **It's shown only once.** If you lose it, tap **New key**. The old one then stops working.
@@ -96,6 +96,8 @@ ldh status
 | `ldh rollback blog` | Goes back to the version before, or to the one you name |
 | `ldh set blog port=8095 local-network=on` | Changes settings of a website |
 | `ldh remove blog` | Removes a website from the phone |
+| `ldh stats`, `ldh stats blog` | Shows visits, errors, and what the app needs. Add `--range 7d`, `30d` or `12m` for more than 24 hours |
+| `ldh clear-stats blog` | Deletes these numbers, for one website or without a name for all |
 | `ldh settings app-updates=automatic` | Shows or changes the settings of the app |
 | `ldh token` | Enters a new tunnel token |
 | `ldh backup phone.json`, `ldh restore phone.json` | Saves and restores the websites and settings |

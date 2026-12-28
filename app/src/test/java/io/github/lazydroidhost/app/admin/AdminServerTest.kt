@@ -47,7 +47,7 @@ class AdminServerTest {
         assertEquals("text/html; charset=UTF-8", home.contentType)
         assertTrue(home.getHeaderField("Content-Security-Policy").startsWith("default-src 'none'; script-src 'self'"))
         assertEquals("DENY", home.getHeaderField("X-Frame-Options"))
-        listOf("app.js" to "text/javascript; charset=UTF-8", "style.css" to "text/css; charset=UTF-8", "logo.svg" to "image/svg+xml").forEach { (name, type) ->
+        listOf("app.js" to "text/javascript; charset=UTF-8", "stats.js" to "text/javascript; charset=UTF-8", "style.css" to "text/css; charset=UTF-8", "logo.svg" to "image/svg+xml").forEach { (name, type) ->
             val file = request("/$name")
             assertEquals(name, 200, file.responseCode)
             assertEquals(type, file.contentType)
@@ -57,7 +57,7 @@ class AdminServerTest {
     @Test fun `the page uses only its own files, so the browser's rules don't break it`() {
         val html = File(page, "index.html").readText()
         assertNull(Regex("""(src|href)="(https?:)?//|<style|\sstyle=|\son[a-z]+=|<script(?! src)""").find(html)?.value)
-        assertNull(Regex("""innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(""").find(File(page, "app.js").readText())?.value)
+        assertNull(Regex("""innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(""").find(File(page, "app.js").readText() + File(page, "stats.js").readText())?.value)
     }
 
     @Test fun `leads nowhere else`() {
@@ -105,5 +105,12 @@ class AdminServerTest {
         assertEquals(ConnectionJson(cloudflare = false, access = false), connection())
         assertEquals(ConnectionJson(cloudflare = true, access = false), connection("Cf-Ray" to "1"))
         assertEquals(ConnectionJson(cloudflare = true, access = true), connection("Cf-Ray" to "1", "Cf-Access-Jwt-Assertion" to "x"))
+    }
+
+    @Test fun `passes on what follows the question mark`() {
+        val answer = request("/api/v1/stats?range=7d", "GET", null, good)
+        assertEquals(200, answer.responseCode)
+        assertTrue(answer.body.contains("\"range\":\"7d\""))
+        assertEquals(400, request("/api/v1/stats?range=x", "GET", null, good).responseCode)
     }
 }

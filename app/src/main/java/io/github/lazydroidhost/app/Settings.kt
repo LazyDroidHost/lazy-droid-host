@@ -4,12 +4,15 @@ import android.content.Context
 import android.provider.Settings
 import androidx.core.content.edit
 import io.github.lazydroidhost.app.deploy.Repo
+import io.github.lazydroidhost.app.stats.VisitorIds
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
+import java.security.SecureRandom
+import java.util.Base64
 
 enum class UpdateMode { AUTOMATIC, ASK, OFF }
 
@@ -54,6 +57,8 @@ data class HostSettings(
     val startWithPhone: Boolean = true,
     /** For new versions of this app. Not automatic at first: that needs a permission, and changes temporary addresses. */
     val appUpdates: UpdateMode = UpdateMode.ASK,
+    /** Whether visits and the use of the phone are counted while the server runs. */
+    val statistics: Boolean = true,
     val admin: AdminSettings = AdminSettings(),
 ) {
     fun site(id: String) = sites.firstOrNull { it.id == id }
@@ -144,6 +149,7 @@ class SettingsStore(private val context: Context) {
             appUpdates = prefs.getString(APP_UPDATES, null).let { stored ->
                 UpdateMode.entries.firstOrNull { it.name == stored } ?: UpdateMode.ASK
             },
+            statistics = prefs.getBoolean(STATISTICS, true),
         ),
     )
     val values: StateFlow<HostSettings> = _values.asStateFlow()
@@ -162,6 +168,20 @@ class SettingsStore(private val context: Context) {
             startWithPhone = values.value.startWithPhone,
         )
 
+    /**
+     * Makes numbers out of the addresses of visitors. Created once, and never in a backup: with it, somebody could try all
+     * addresses and find out whose number it is. If the phone lost it, visitors from before count again as new ones.
+     */
+    val visitorSalt: ByteArray by lazy {
+        val stored = prefs.getString(VISITOR_SALT, null)?.let(SecretBox::decrypt)
+            ?.let { runCatching { Base64.getDecoder().decode(it) }.getOrNull() }
+        stored ?: ByteArray(VisitorIds.SALT_BYTES).also { salt ->
+            SecureRandom().nextBytes(salt)
+            // If the Keystore doesn't work, this one lasts until the app ends.
+            runCatching { prefs.edit { putString(VISITOR_SALT, SecretBox.encrypt(Base64.getEncoder().encodeToString(salt))) } }
+        }
+    }
+
     /** How often this phone was started. */
     private fun bootCount() = Settings.Global.getInt(context.contentResolver, Settings.Global.BOOT_COUNT, 0)
 
@@ -179,6 +199,7 @@ class SettingsStore(private val context: Context) {
             remove(OLD_LOCAL_NETWORK) // Now stored with each website.
             putBoolean(START_WITH_PHONE, settings.startWithPhone)
             putString(APP_UPDATES, settings.appUpdates.name)
+            putBoolean(STATISTICS, settings.statistics)
             putBoolean(ADMIN, settings.admin.enabled)
             putInt(ADMIN_PORT, settings.admin.port)
             putBoolean(ADMIN_LOCAL_NETWORK, settings.admin.localNetwork)
@@ -197,6 +218,8 @@ class SettingsStore(private val context: Context) {
 
         const val START_WITH_PHONE = "start_with_phone"
         const val APP_UPDATES = "app_updates"
+        const val STATISTICS = "statistics"
+        const val VISITOR_SALT = "visitor_salt"
         const val ADMIN = "admin"
         const val ADMIN_PORT = "admin_port"
         const val ADMIN_LOCAL_NETWORK = "admin_local_network"

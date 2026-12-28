@@ -21,7 +21,7 @@ receive your site's visitors.
 3. Pick any operating system. Cloudflare shows an install command with a long text that starts with `eyJ`. That
    text is the token.
 4. Copy the command, but **don't run it anywhere**. The phone takes the place of that computer.
-5. On the home screen of the app, turn on **My own domain**, paste the whole command, and tap **Save**. The app picks out the token.
+5. In the app, under **Connect**, turn on **My own domain**, paste the whole command, and tap **Save**. The app picks out the token.
 6. Tap **Start**, if the app isn't awake yet. After up to half a minute, the app says **Connected**.
 
 **Is the tunnel there already?** Select it, and copy the token from the **Tunnel token** card on its **Overview** tab.

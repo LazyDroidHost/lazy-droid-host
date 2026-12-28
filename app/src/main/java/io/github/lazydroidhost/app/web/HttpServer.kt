@@ -3,10 +3,14 @@ package io.github.lazydroidhost.app.web
 import io.ktor.server.application.Application
 import io.ktor.server.cio.CIO
 import io.ktor.server.engine.EmbeddedServer
+import io.ktor.server.application.serverConfig
+import io.ktor.server.engine.connector
 import io.ktor.server.engine.embeddedServer
+import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
-/** A web server on one port. What it answers is up to [module]. */
-abstract class HttpServer {
+/** A web server on one port. What it answers is up to [module]. All its work runs with [context]. */
+abstract class HttpServer(private val context: CoroutineContext = EmptyCoroutineContext) {
     private var server: EmbeddedServer<*, *>? = null
 
     protected abstract fun Application.module()
@@ -14,7 +18,16 @@ abstract class HttpServer {
     /** Throws if the port can't be opened, for example because another app has it. */
     fun start(port: Int, host: String) {
         check(server == null) { "Already running" }
-        val starting = embeddedServer(CIO, port = port, host = host) { module() }
+        val config = serverConfig {
+            parentCoroutineContext = context
+            module { module() }
+        }
+        val starting = embeddedServer(CIO, config) {
+            connector {
+                this.port = port
+                this.host = host
+            }
+        }
         starting.start(wait = false)
         server = starting
     }

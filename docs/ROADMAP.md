@@ -20,6 +20,7 @@ updates itself.
 
 8. **Manage it from elsewhere** (done). An [admin page](ADMIN.md) in the browser, an [API](API.md), and `ldh` for the
    command line.
+9. **See what happens** (done). [Statistics](STATISTICS.md) about visits, and about what the app and each website need.
 
 **Done when** the [demo site](https://github.com/LazyDroidHost/lazy-droid-hosting-demo) runs on a spare phone
 for 7 days, and in that time:

@@ -41,11 +41,11 @@ A website comes from a **repository** on GitHub, which is the place where its fi
 2. Under **Repository**, enter `LazyDroidHost/lazy-droid-hosting-demo` and tap **Install**.
 3. After a few seconds, its version shows up under **On this phone**, marked **Live**.
 
-Go back to the home screen and tap **Open**. The phone now shows the website that it serves itself.
+Go back to **Websites** and tap **Open**. The phone now shows the website that it serves itself.
 
 ## 4. Put it online
 
-**To try it out**, tap **Settings** on the website's card, and turn on **Temporary address**. After up to half a minute, an
+**To try it out**, tap **Details** on the website's card, and turn on **Temporary address**. After up to half a minute, an
 address appears that ends in `trycloudflare.com`. Open it on another device. Anyone who has the address can see the
 website. The address changes with every start.
 
@@ -78,19 +78,20 @@ about 15 minutes.
 - **After a restart**, the websites come back by themselves. If the phone has a screen lock, unlock it once first.
 - **The notification comes back** when you swipe it away, as long as the websites are online. To end both, tap **Stop**.
 - **To check on it**, open the app. It shows the last problems, also those that solved themselves.
-- **To manage it from your computer**, switch on the [admin page](ADMIN.md).
+- **To see who visits**, and how much of the phone the websites need, open [**Statistics**](STATISTICS.md).
+- **To manage it from your computer**, switch on the [admin page](ADMIN.md) under **Connect**.
 
 ## Update the app
 
-The app looks for new versions of itself and shows a notification. Tap **Update** at the top of the home screen. The first
+The app looks for new versions of itself and shows a notification. Tap **Update** at the top of **Websites**. The first
 time, Android asks you to allow the app to install apps. It only installs its own updates.
 
-With Android 12 or newer, the phone can do this alone: under **This app**, select **Install automatically**. During an
+With Android 12 or newer, the phone can do this alone: under **Settings** > **This app**, select **Install automatically**. During an
 update, the websites are offline for a few seconds, and temporary addresses change.
 
 ## Move to another phone
 
-1. On the old phone, under **Backup**, tap **Save to a file**. Send the file to the new phone, for example by email. There
+1. On the old phone, under **Settings** > **Backup**, tap **Save to a file**. Send the file to the new phone, for example by email. There
    are no passwords in it.
 2. Tap **Stop** on the old phone.
 3. On the new phone, do steps 1 and 2 of this guide. Then tap **Restore** and choose the file. The websites that were on

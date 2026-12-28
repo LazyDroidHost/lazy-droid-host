@@ -8,6 +8,7 @@ import io.github.lazydroidhost.app.UpdateMode
 import io.github.lazydroidhost.app.deploy.Activity
 import io.github.lazydroidhost.app.deploy.Repo
 import io.github.lazydroidhost.app.service.ServerState
+import io.github.lazydroidhost.app.stats.StatsRange
 import io.github.lazydroidhost.app.tunnel.TunnelState
 import io.github.lazydroidhost.app.tunnel.TunnelToken
 import io.github.lazydroidhost.app.tunnel.addressOf
@@ -28,6 +29,8 @@ class AdminRequest(
     val path: List<String>,
     val body: String = "",
     val connection: ConnectionJson = ConnectionJson(cloudflare = false, access = false),
+    /** What follows a "?". */
+    val query: Map<String, String> = emptyMap(),
 )
 
 class AdminResponse(val status: Int, val json: String)
@@ -70,6 +73,11 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
                     "PATCH" to { changeSite(id, fields(request)); ok(site(id)) },
                     "DELETE" to { site(id); host.removeSite(id); AdminResponse(204, "") },
                 )
+                3 if path[2] == "stats" -> request.only(
+                    true,
+                    "GET" to { site(id); ok(host.stats(id, range(request))) },
+                    "DELETE" to { site(id); host.clearStats(id); AdminResponse(204, "") },
+                )
                 3 -> request.only(
                     path[2] in setOf("check", "install"),
                     "POST" to { host.check(id, repoOf(id), install = path[2] == "install"); accepted(site(id)) },
@@ -84,6 +92,11 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
                 )
                 else -> throw notFound()
             }
+            "stats" -> request.only(
+                path.size == 1,
+                "GET" to { ok(host.stats(null, range(request))) },
+                "DELETE" to { host.clearStats(null); AdminResponse(204, "") },
+            )
             "app" -> request.only(
                 path.size == 2 && path[1] in setOf("check", "install"),
                 "POST" to { if (path[1] == "install") installApp() else host.checkApp(); accepted(app()) },
@@ -95,6 +108,11 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
             )
             else -> throw notFound()
         }
+    }
+
+    private fun range(request: AdminRequest): StatsRange = request.query["range"].let { given ->
+        if (given == null) StatsRange.DAY
+        else StatsRange.of(given) ?: throw AdminException(400, "\"range\" has to be ${StatsRange.entries.joinToString(" or ") { it.id }}.")
     }
 
     private fun AdminRequest.only(exists: Boolean, vararg methods: Pair<String, () -> AdminResponse>): AdminResponse {
@@ -122,6 +140,7 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
         settings = settings(),
         sites = sites(),
         problems = host.problems.map { ProblemJson(it.source.name.lowercase(), it.site, it.message, it.since, it.until) },
+        usage = host.usage(),
     )
 
     private fun app() = host.appUpdate.let { (step, record) ->
@@ -173,7 +192,7 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
     }
 
     private fun settings() = host.settings.let {
-        SettingsJson(it.startWithPhone, nameOf(it.appUpdates), it.ownDomain, it.tunnelToken != null)
+        SettingsJson(it.startWithPhone, nameOf(it.appUpdates), it.ownDomain, it.tunnelToken != null, it.statistics)
     }
 
     private fun sites(): List<SiteJson> {
@@ -191,6 +210,8 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
         val record = deploy.record.takeIf { it.repo == settings.repo?.toString() }
         val activity = deploy.activity
         val runs = status.server is ServerState.Running
+        val sizes = host.versionSizes(settings.id)
+        val recent = host.stats(settings.id, StatsRange.DAY).total
         return SiteJson(
             id = settings.id,
             name = settings.name,
@@ -202,7 +223,7 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
             temporaryAddress = settings.temporary,
             live = deploy.live?.tag,
             available = record?.available,
-            versions = deploy.versions.map { VersionJson(it.folder, it.tag, it.repo, it.installedAt, it == deploy.live) },
+            versions = deploy.versions.map { VersionJson(it.folder, it.tag, it.repo, it.installedAt, it == deploy.live, sizes[it.folder]) },
             addresses = if (!runs) emptyList() else listOfNotNull(
                 routes.addressOf(settings.port)?.let { AddressJson("domain", it) },
                 (status.temporary as? TunnelState.Connected)?.url?.let { AddressJson("temporary", it) },
@@ -220,6 +241,8 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
                 record?.problem,
                 if (settings.temporary && runs) problemOf(status.temporary) else null,
             ),
+            last24h = RecentJson(recent.requests, recent.visitors, recent.views, recent.bytes),
+            diskBytes = sizes.values.sum(),
         )
     }
 
@@ -264,6 +287,7 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
             val edit: (HostSettings) -> HostSettings = when (name) {
                 "startWithPhone" -> yesNo(name, value).let { on -> { all -> all.copy(startWithPhone = on) } }
                 "appUpdates" -> mode(name, value).let { mode -> { all -> all.copy(appUpdates = mode) } }
+                "statistics" -> yesNo(name, value).let { on -> { all -> all.copy(statistics = on) } }
                 "ownDomain" -> yesNo(name, value).let { on ->
                     if (!on) keepConnection(request);
                     { all -> all.copy(ownDomain = on) }

@@ -24,6 +24,9 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - The server comes back by itself after an update, a crash or a restart, unless the user stopped it. `shouldRun` in `Settings.kt` decides, and only `Watchdog.revive` acts on it. Don't rely on `BootReceiver` alone: some phones never call it. To test that, disable it with `adb shell pm disable` on a rooted emulator.
 - Anything that has to survive a restart of the phone goes through `SettingsStore`, `SiteStore` or `ProblemLog`. Memory is lost whenever Android ends the app.
 
+- Statistics never store the address of a visitor, a number made from it, or what follows a `?`. The salt in `SettingsStore` never leaves the phone, and never changes: visitors would count twice.
+- Files that `stats/History.kt` wrote must still be read. New fields need a default.
+- Counting must never delay or break an answer, and everything in it that grows with visitors has a limit.
 - The admin page and `../cli/` use the API, and so do other people's programs. Within `v1`, only add to it, and keep `../docs/API.md` in line.
 - Everything in the API needs the key. It must not change the settings of the admin page, stop the app, or give out secrets. `AdminApiTest.kt` checks that.
 - The admin page is plain HTML, CSS and JavaScript without a build step. No cookies, no code or fonts from elsewhere, no inline scripts or styles, and text from outside never becomes HTML.
@@ -31,6 +34,7 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 ## Work Guidance
 - Text in the app is English, written directly in the Kotlin code. `src/main/res/values/strings.xml` only has what Android itself shows.
 - The app is always dark. Colors come from `ui/Theme.kt`.
+- A chart shows one thing in one color, `ChartColor`, which is checked against the dark and the light background. Its numbers are also there as text.
 
 ## Verification
 - From the repository root: `./gradlew testDebugUnitTest lintDebug assembleDebug`.
@@ -49,9 +53,10 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - **App updates** — finds new versions of the app itself, downloads and checks them, and hands them to Android. Start: `update/AppUpdater.kt`. Files: `update/`, `ui/AppCards.kt`, `service/AppNotice.kt`, `service/BootReceiver.kt`.
 - **Backup** — the settings as a file, and back. Start: `Backup.kt`. Files: `ui/BackupCard.kt`, `site/HostedSites.kt`.
 - **Admin page and API** — manages the phone from a browser or a program, on its own port and with a key. Start: `admin/AdminApi.kt`. Files: `admin/`, `src/main/assets/admin/`, `ui/AdminCard.kt`, `service/HostService.kt`, `../docs/API.md`.
+- **Statistics** — counts visits, keeps them by hour, day and month, and measures what the app and each website need. Start: `stats/Statistics.kt`. Files: `stats/`, `web/WebServer.kt`, `service/HostService.kt`, `ui/StatsView.kt`, `ui/Chart.kt`, `../docs/STATISTICS.md`.
 - **Last problems** — remembers what went wrong, and for how long. Start: `ProblemLog.kt`. Files: `HostApp.kt`, `ui/HealthCards.kt`.
 - **Settings** — what the user chose, with the token encrypted. Start: `Settings.kt`. Files: `SecretBox.kt`, `ui/HomeScreen.kt`, `ui/SiteScreen.kt`.
-- **Screens** — the home screen with all websites, and one screen per website, made of cards. Start: `ui/HomeScreen.kt`. Files: `ui/`.
+- **Screens** — four sections with a menu at the bottom, or at the side on wide screens, and one screen per website with tabs. All made of cards. Start: `ui/AppScreen.kt`. Files: `ui/HomeScreen.kt`, `ui/SiteScreen.kt`, `ui/`.
 
 ## Child DOX Index
 - (none)

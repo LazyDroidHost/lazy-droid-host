@@ -23,7 +23,10 @@ curl -H "Authorization: Bearer ldh-7k3m-..." http://192.168.1.50:8089/api/v1/sta
 | `POST sites/<id>/check` | Looks for a new release |
 | `POST sites/<id>/install` | Looks for a new release and installs it |
 | `POST sites/<id>/versions/<version id>/activate` | Goes live with a version that is on the phone |
-| `GET settings`, `PATCH settings` | `startWithPhone`, `appUpdates`, `ownDomain`, and to write only: `tunnelToken` |
+| `GET settings`, `PATCH settings` | `startWithPhone`, `appUpdates`, `ownDomain`, `statistics`, and to write only: `tunnelToken` |
+| `GET stats?range=7d` | What the websites did, and what the app needed for it. `range` is `24h`, `7d`, `30d` or `12m` |
+| `GET sites/<id>/stats?range=7d` | The same for one website |
+| `DELETE stats`, `DELETE sites/<id>/stats` | Deletes these numbers |
 | `POST app/check`, `POST app/install` | Looks for a new version of the app, and installs it |
 | `GET backup`, `PUT backup` | The websites and settings as a file. `PUT` replaces all websites |
 
@@ -42,13 +45,15 @@ curl -H "Authorization: Bearer ldh-7k3m-..." http://192.168.1.50:8089/api/v1/sta
   "live": "v1.2.0",
   "available": null,
   "versions": [
-    { "id": "v1.2.0-3b493402", "tag": "v1.2.0", "repo": "me/blog", "installedAt": 1798434609278, "live": true }
+    { "id": "v1.2.0-3b493402", "tag": "v1.2.0", "repo": "me/blog", "installedAt": 1798434609278, "live": true, "bytes": 812345 }
   ],
   "addresses": [{ "kind": "domain", "url": "https://blog.example.com" }],
   "activity": "idle",
   "percent": null,
   "checkedAt": 1798434665612,
-  "problems": []
+  "problems": [],
+  "last24h": { "requests": 208, "visitors": 48, "views": 105, "bytes": 4784000 },
+  "diskBytes": 812345
 }
 ```
 
@@ -56,6 +61,51 @@ curl -H "Authorization: Bearer ldh-7k3m-..." http://192.168.1.50:8089/api/v1/sta
   `temporaryAddress`. A request with a mistake changes nothing.
 - `kind` is `domain`, `temporary` or `local`.
 - `activity` is `idle`, `checking`, `downloading` or `unpacking`.
+
+## Statistics
+
+What the numbers mean is in [Statistics](STATISTICS.md).
+
+```json
+{
+  "site": null,
+  "range": "7d",
+  "collecting": true,
+  "total": {
+    "requests": 13400, "visitors": 1535, "views": 10100, "bytes": 176000000, "bots": 820, "errors": 181,
+    "medianMs": 0.9, "slowMs": 5.2, "cpuMs": 40200
+  },
+  "series": [{ "time": 1797955200000, "requests": 1900, "visitors": 276, "views": 1400, "bytes": 25000000, "errors": 20, "cpuMs": 5700 }],
+  "pages": [{ "name": "/", "count": 5200 }],
+  "missing": [], "referrers": [], "countries": [], "statuses": [{ "name": "200", "count": 9800 }],
+  "sites": [{ "id": "main", "name": "blog", "total": {} }],
+  "load": [{ "time": 1797955200000, "cpuPercent": 1.4, "memoryBytes": 168000000, "mostMemoryBytes": 201000000 }]
+}
+```
+
+- `series` and `load` have one entry for each hour, day or month, by the phone's time zone, from the oldest to the newest.
+  The numbers in `load` are null while the server was off.
+- `visitors` can't be added up: whoever came on two days is in both, but only once in `total`.
+- `pages` and the other lists have the 20 most common entries. Across several websites, the same page can be from any of them.
+- `sites` and `load` are empty for a single website. In `sites`, `total` has the same fields as above.
+- `cpuMs` is processor time, as far as it can be told apart by website.
+
+**What the app needs right now** is in `status`, as `usage`, or null if the phone doesn't say:
+
+```json
+{
+  "cpuPercent": 2.6, "memoryBytes": 162000000, "diskBytes": 47600000, "cores": 8,
+  "phoneMemoryBytes": 8000000000, "phoneFreeMemoryBytes": 3100000000,
+  "phoneDiskBytes": 256000000000, "phoneFreeDiskBytes": 91000000000,
+  "parts": [
+    { "kind": "site", "site": "main", "cpuPercent": 0.4, "memoryBytes": null, "diskBytes": 812345 },
+    { "kind": "shared", "site": null, "cpuPercent": 2.2, "memoryBytes": 162000000, "diskBytes": 46787655 }
+  ]
+}
+```
+
+`cpuPercent` counts for all cores together. `kind` is `site`, `domain` for the tunnel of your own domain, `admin` for this
+API and its page, or `shared`. What can't be measured for one part is null there, and in `shared`.
 
 ## Things that take a while
 
