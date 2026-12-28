@@ -212,8 +212,9 @@ other apps, which Android keeps apart from the main one:
 - They may only use the network, have no screen, and do nothing by themselves. The main app holds on to them, and they end with it.
 - They let nobody in but the main app, which they recognize by its name **and** its signature. The signature alone isn't enough:
   a web app that was taken over has that of its Runner.
-- They travel inside of the main app, 160 kB each. Nothing has to be downloaded, and they always fit the app.
-- Their version only changes when they do. Before Android 12, each update needs a tap.
+- They travel inside of the main app, 57 kB each. Nothing has to be downloaded, and they always fit the app.
+- Their version only changes when they do. Before Android 12, each update needs a tap, so an old Runner has to go on working with a
+  new app. Only updates of its web app wait for the tap if they need something that the old Runner can't do.
 
 | We didn't take | Because |
 | --- | --- |
@@ -235,8 +236,22 @@ start. Other apps on the phone could find it, so it's no secret and no protectio
 
 **Data** belongs to the repository. If a website gets another repository, the new web app doesn't see the old one's data.
 
-**What comes next:** a form for settings and secrets, a health check that goes back to the old version and its data by itself,
-and WebSockets.
+**Settings** come from the user, described by the package. The program gets them as environment variables, which every language can
+read. All of them are encrypted with a key in Android's Keystore, not only the secrets, because people also type a password into the
+wrong field. They belong to the repository, like the data.
+
+**Safe updates.** A program can change its database so that the version before can't read it anymore. So going back needs the old
+data too:
+
+- The Runner copies the data while no program runs. A copy of a database in use could be broken.
+- What is going on is written down before each step: which version is on trial, and that its data has to be put back. So the phone can
+  go off at any moment. Each copy has a new name, so an old one is never mistaken for it.
+- Putting it back means moving the copy, which can't be done halfway.
+- A trial takes a minute. Longer would find more, but also lose more of what visitors have stored in the meantime.
+- One crash can be bad luck, so there is a second try. A program that never answers gets none, because visitors are waiting.
+- Links in the data are copied as links, and never followed when something is deleted. They could lead to the data of another web app.
+
+**WebSockets** are handed on byte by byte. LazyDroidHost doesn't look into them, so statistics only count that there was one.
 
 | Other languages | Plan |
 | --- | --- |

@@ -1,7 +1,10 @@
 package io.github.lazydroidhost.app
 
+import android.content.Context
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
+import androidx.core.content.edit
+import io.github.lazydroidhost.app.program.ValueStorage
 import java.security.KeyStore
 import java.util.Base64
 import javax.crypto.Cipher
@@ -48,4 +51,13 @@ object SecretBox {
             )
         }.generateKey()
     }
+}
+
+/** Texts in a file of this app, encrypted. */
+class EncryptedStorage(context: Context) : ValueStorage {
+    private val prefs = context.getSharedPreferences("web-apps", Context.MODE_PRIVATE)
+
+    override fun read(key: String) = prefs.getString(key, null)?.let(SecretBox::decrypt)
+    override fun write(key: String, text: String?) = prefs.edit { if (text == null) remove(key) else putString(key, SecretBox.encrypt(text)) }
+    override fun keys(): Set<String> = prefs.all.keys.toSet()
 }

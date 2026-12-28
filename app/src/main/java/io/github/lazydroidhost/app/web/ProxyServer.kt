@@ -11,6 +11,7 @@ import io.ktor.http.cio.decodeChunked
 import io.ktor.http.cio.parseResponse
 import io.ktor.http.content.OutgoingContent
 import io.ktor.network.selector.SelectorManager
+import io.ktor.network.sockets.Socket
 import io.ktor.network.sockets.aSocket
 import io.ktor.network.sockets.openReadChannel
 import io.ktor.network.sockets.openWriteChannel
@@ -32,12 +33,16 @@ import io.ktor.utils.io.readAvailable
 import io.ktor.utils.io.writeFully
 import io.ktor.utils.io.writeStringUtf8
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeout
 import java.io.IOException
+import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
 /** Hands every request on to the program of a web app, which listens on the port [target] on this phone. Null while it doesn't. */
@@ -72,7 +77,9 @@ class ProxyServer(
         } catch (_: TimeoutCancellationException) {
             return notYet()
         }
-        socket.use {
+        // A WebSocket goes on after this, and then closes it.
+        var handedOn = false
+        try {
             val output = socket.openWriteChannel()
             val input = socket.openReadChannel()
             coroutineScope {
@@ -87,10 +94,63 @@ class ProxyServer(
                     }
                 }
                 try {
-                    answer(input)
+                    val answer = head(input)
+                    when {
+                        answer == null -> respondText("The web app didn't answer this request.", status = HttpStatusCode.BadGateway)
+                        answer.status == HttpStatusCode.SwitchingProtocols.value && upgrade() != null -> {
+                            sending.join()
+                            handedOn = true
+                            respond(Tunnel(answer.headersOf(keep = setOf("upgrade")), socket, input, output))
+                        }
+                        else -> answer(answer, input)
+                    }
                 } finally {
                     sending.cancel()
                 }
+            }
+        } finally {
+            if (!handedOn) socket.close()
+        }
+    }
+
+    /** What the visitor wants to switch to on this connection, most likely "websocket". */
+    private fun ApplicationCall.upgrade(): String? = request.header(HttpHeaders.Upgrade)
+        ?.takeIf { request.headers.getAll(HttpHeaders.Connection).orEmpty().any { "upgrade" in it.lowercase() } && request.httpMethod == HttpMethod.Get }
+
+    /** From here on, both sides send whatever they like, until one of them closes. */
+    private class Tunnel(
+        override val headers: Headers,
+        private val socket: Socket,
+        private val fromProgram: ByteReadChannel,
+        private val toProgram: ByteWriteChannel,
+    ) : OutgoingContent.ProtocolUpgrade() {
+        override suspend fun upgrade(input: ByteReadChannel, output: ByteWriteChannel, engineContext: CoroutineContext, userContext: CoroutineContext): Job =
+            CoroutineScope(engineContext).launch {
+                try {
+                    coroutineScope {
+                        val directions = listOf(launch { pass(input, toProgram) }, launch { pass(fromProgram, output) })
+                        // Whoever goes first: the other side can't do anything with half a connection.
+                        select { directions.forEach { it.onJoin {} } }
+                        directions.forEach { it.cancel() }
+                    }
+                } finally {
+                    socket.close()
+                }
+            }
+
+        private suspend fun pass(from: ByteReadChannel, to: ByteWriteChannel) {
+            val buffer = ByteArray(BUFFER)
+            try {
+                while (true) {
+                    val read = from.readAvailable(buffer)
+                    if (read < 0) break
+                    to.writeFully(buffer, 0, read)
+                    to.flush()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (_: IOException) {
+                // One side is gone.
             }
         }
     }
@@ -134,23 +194,25 @@ class ProxyServer(
             request.header(HttpHeaders.Host)?.let { append("X-Forwarded-Host: $it\r\n") }
         }
         if (chunked) append("Transfer-Encoding: chunked\r\n")
-        append("Connection: close\r\n\r\n")
+        val upgrade = upgrade()
+        append(if (upgrade == null) "Connection: close\r\n\r\n" else "Upgrade: $upgrade\r\nConnection: Upgrade\r\n\r\n")
     }
 
     // The answer
 
-    private suspend fun ApplicationCall.answer(input: ByteReadChannel) {
-        val answer = try {
-            // Some programs first say that they're listening.
-            var found = parseResponse(input)
-            while (found != null && found.status in 100..199) found = parseResponse(input)
-            found
-        } catch (e: CancellationException) {
-            throw e
-        } catch (_: Exception) {
-            null
-        } ?: return respondText("The web app didn't answer this request.", status = HttpStatusCode.BadGateway)
+    /** Status and headers. Null if the program says nothing, or nonsense. */
+    private suspend fun head(input: ByteReadChannel): Response? = try {
+        // Some programs first say that they're listening.
+        var found = parseResponse(input)
+        while (found != null && found.status in 100..199 && found.status != HttpStatusCode.SwitchingProtocols.value) found = parseResponse(input)
+        found
+    } catch (e: CancellationException) {
+        throw e
+    } catch (_: Exception) {
+        null
+    }
 
+    private suspend fun ApplicationCall.answer(answer: Response, input: ByteReadChannel) {
         val status = HttpStatusCode(answer.status, answer.statusText.toString())
         val type = answer.headers[HttpHeaders.ContentType]?.toString()
         if (request.httpMethod == HttpMethod.Get && status == HttpStatusCode.OK && type?.startsWith("text/html", ignoreCase = true) == true) {
@@ -158,13 +220,14 @@ class ProxyServer(
         }
         val length = answer.headers[HttpHeaders.ContentLength]?.toString()?.trim()?.toLongOrNull()
         val bare = request.httpMethod == HttpMethod.Head || answer.status == 204 || answer.status == 304
-        val headers = headersOf(answer)
+        val headers = answer.headersOf()
         respond(if (bare) Bare(status, length, headers) else Body(status, length, headers, answer, input) { attributes.put(SENT, it) })
     }
 
-    private fun headersOf(answer: Response) = Headers.build {
-        val all = Headers.build { for (i in 0 until answer.headers.size) append(answer.headers.nameAt(i).toString(), answer.headers.valueAt(i).toString()) }
-        val dropped = connectionHeaders(all)
+    private fun Response.headersOf(keep: Set<String> = emptySet()) = Headers.build {
+        val all = Headers.build { for (i in 0 until headers.size) append(headers.nameAt(i).toString(), headers.valueAt(i).toString()) }
+        val dropped = connectionHeaders(all) - keep
+        if (keep.isNotEmpty()) append(HttpHeaders.Connection, "Upgrade")
         all.forEach { name, values -> if (name.lowercase() !in dropped && !name.equals(HttpHeaders.ContentLength, ignoreCase = true)) appendAll(name, values) }
     }
 

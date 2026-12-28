@@ -12,13 +12,39 @@ Go program with a database, and the workflow that builds, packs and signs it.
 
 1. **Add a website** with the repository, as usual.
 2. LazyDroidHost sees that it's a web app, and asks you to **install Runner 1**. Android asks if that's okay.
-3. The web app starts. Everything else works as for a website: port, own domain, temporary address, local network,
+3. Some web apps then ask for **settings**, such as your e-mail address or a password. Fill them in and tap **Save**.
+4. The web app starts. Everything else works as for a website: port, own domain, temporary address, local network,
    statistics and logs.
 
 What the program prints is under **Log** > **Printed by the program**, or with `ldh logs blog --output`.
 
 If the program ends, it starts again by itself: after a second at first, then after longer and longer breaks, up to
 5 minutes.
+
+### Its settings
+
+- They're under **Settings** > **Settings of the web app**, on the admin page, and with `ldh app-settings blog`.
+- They're encrypted on the phone. **Secrets are never shown again**, only replaced.
+- Some secrets nobody has to know, for example the key for the logins of its users. The phone makes them up by itself.
+- When you save, the web app starts again. Its data stays.
+- They aren't in a [backup](GETTING-STARTED.md#move-to-another-phone).
+
+### If an update doesn't work
+
+A new version of a web app has to prove itself:
+
+1. The old version ends, and the phone makes **a copy of its data**.
+2. The new version starts. It has a minute to say that all is well.
+3. It's watched for another minute, while visitors already use it.
+4. If all goes well, it stays, and the copy is deleted. If not, **the old version comes back, with its data as it was**.
+
+The phone doesn't try that release again by itself. To do that anyway, tap **Check now** with "Install automatically", or
+**Install** with "Ask first".
+
+- **What visitors store while a bad version is watched is lost** when the old one comes back.
+- The copy needs as much space as the data. If there isn't enough, the old version stays.
+- If a new version asks for a setting that the old one didn't have, **the old one stays online** until you have filled it in.
+- Going back by hand while the new version is still being watched also brings the data back. Later, only the version changes.
 
 ### What a Runner is
 
@@ -39,8 +65,8 @@ their own.
 
 ### Its data
 
-- **Updates never touch the data.** Going back to an older version doesn't either, so an older version has to get along with
-  what a newer one has stored.
+- **LazyDroidHost never changes the data**, except to [put it back](#if-an-update-doesnt-work) after an update that didn't work.
+  If you go back to an older version later, that one has to get along with what the newer one has stored.
 - Removing the web app deletes its data.
 - The data isn't in a [backup](GETTING-STARTED.md#move-to-another-phone), which only has your settings. If you can't lose
   it, the web app needs a way to download it.
@@ -61,10 +87,10 @@ repository again under **Settings**. Ask them first.
 - **Listen on `HOST` and `PORT`.** Both are environment variables, which are named values that a program gets when it starts.
   Within a minute, the port has to be open.
 - **Store everything in the folder `LDH_DATA`.** It also starts in there. All other folders can be gone after an update.
-- **Bring its own settings.** Either they have defaults, or the web app asks for them when it's opened the first time. A form
-  for them in LazyDroidHost is [planned](ROADMAP.md).
-- **Protect that first time.** Until somebody has set a password, whoever opens the web app first can do it. Do that before you
-  add a public address.
+- **Get its settings** from the [form in LazyDroidHost](#settings), which it finds as environment variables. Or ask for them when
+  it's opened the first time. Then protect that first time: until somebody has set a password, whoever opens it first can do it.
+- **Say how it is**, at a [health page](#a-health-page). That's optional, but without it nobody notices a new version that runs
+  and doesn't work.
 
 | Variable | What is in it |
 | --- | --- |
@@ -81,7 +107,8 @@ repository again under **Settings**. Ask them first.
 `X-Forwarded-For` has the visitor's address, and `X-Forwarded-Proto` says `https` or `http`. What the web app does with that is
 up to it. LazyDroidHost's own logs and statistics [don't store who visited](LOGS.md#privacy).
 
-**Not possible yet:** WebSockets. Streams from the web app to the browser ("server-sent events") work.
+**Live connections:** WebSockets work, and so do streams from the web app to the browser ("server-sent events"). Both end when the
+web app starts again, so the page has to connect again by itself.
 
 ### 2. Build it for Android
 
@@ -123,7 +150,48 @@ Put the program and the files it needs into a folder, with an `ldh.json` at the 
 }
 ```
 
-Then let [`ldh`](ADMIN.md#the-command-line) check and pack it:
+#### Settings
+
+What the user should fill in goes into `ldh.json` too:
+
+```json
+{
+  "program": "bin/server",
+  "health": "/healthz",
+  "settings": [
+    { "name": "ADMIN_MAIL", "label": "Your e-mail address", "help": "Gets a message when somebody signs up.", "required": true },
+    { "name": "SMTP_PASSWORD", "label": "Password of the mail server", "secret": true },
+    { "name": "SMTP_PORT", "label": "Port of the mail server", "type": "number", "default": 587 },
+    { "name": "SIGN_UP", "label": "Anybody can sign up", "type": "switch" },
+    { "name": "COLORS", "label": "Colors", "type": "choice", "choices": ["light", "dark"], "default": "dark" },
+    { "name": "SESSION_KEY", "label": "Key for the logins", "generate": true }
+  ]
+}
+```
+
+| Field | What it does |
+| --- | --- |
+| `name` | The environment variable: capital letters, digits and `_`. Not one from the table above, and none that starts with `LDH_`, `LD_` or `ANDROID_` |
+| `label`, `help` | What the user reads |
+| `type` | `text`, if there is none. Or `number`, `switch` (the program gets `true` or `false`), or `choice` with `choices` |
+| `default` | Used until the user fills in something else |
+| `required` | The web app doesn't start without it |
+| `secret` | A password field, and never shown again. Only for text, and without a default |
+| `generate` | The phone makes up a secret with 64 letters and digits. The user doesn't have to do anything, but can type another one, for example from an older phone |
+
+**What isn't filled in and has no default isn't there** for the program. Only a `switch` is always there.
+
+**Ask for little.** An update with a new `required` setting only goes live once somebody has filled it in. A default is friendlier.
+
+#### A health page
+
+With `"health": "/healthz"`, LazyDroidHost opens this page of a new version every few seconds, during its
+[first minute](#if-an-update-doesnt-work). It has to answer with a status from 200 to 399. Check there what the web app can't do
+without, for example its database, but not other servers: if one of those is down, that's no reason to go back.
+
+#### Pack it with ldh
+
+Let [`ldh`](ADMIN.md#the-command-line) check and pack it:
 
 ```sh
 ldh pack build        # makes ldh-app.zip
@@ -189,5 +257,8 @@ gh release upload v1.0.0 ldh-app.zip.sig --repo me/guestbook
 | "has no signature yet" | The release needs an `ldh-app.zip.sig`, see [step 4](#4-sign-it) |
 | "signed with another key" | See [Whom you trust](#whom-you-trust) |
 | "didn't open the port in PORT" | The program has to listen on `HOST` and `PORT`, not on a fixed port |
+| "can't go live yet", "can't start yet" | Fill in the [settings of the web app](#its-settings) |
+| "didn't work, so v1.0.0 is back" | See [If an update doesn't work](#if-an-update-doesnt-work). The reason is behind it, and what the program printed is under **Log** |
+| "has to wait. Runner 1 needs an update first" | Open the web app in LazyDroidHost on the phone, and tap **Update Runner 1**. Only phones with Android 11 or older ask for that |
 | "ended with the error code 1" | Look at what the program printed, under **Log** |
 | It can't reach other servers by name | In Go, build with `CGO_ENABLED=1` |

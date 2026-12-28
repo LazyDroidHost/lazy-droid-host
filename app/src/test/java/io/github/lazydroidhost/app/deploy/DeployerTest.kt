@@ -1,5 +1,6 @@
 package io.github.lazydroidhost.app.deploy
 
+import io.github.lazydroidhost.app.program.DataStep
 import io.github.lazydroidhost.app.program.PROGRAM
 import io.github.lazydroidhost.app.program.ProgramPackage
 import io.github.lazydroidhost.app.program.newKey
@@ -71,7 +72,8 @@ class DeployerTest {
             signers[tag] = signer
         }
 
-        override fun signature(repo: Repo, tag: String) = signers[tag]?.let { sign(it, repo, tag, sha(tag)) }
+        private val signatures = mutableMapOf<Any, String>()
+        override fun signature(repo: Repo, tag: String) = signers[tag]?.let { key -> signatures.getOrPut(listOf(key, tag, sha(tag))) { sign(key, repo, tag, sha(tag)) } }
 
         override fun siteAsset(repo: Repo, tag: String) = SiteAsset(
             if (tag in wrongChecksum) "0".repeat(64) else sha(tag), zips.getValue(tag).length(),
@@ -307,5 +309,140 @@ class DeployerTest {
         check()
         assertNull(live)
         assertTrue(record.problem!!, "isn't built for Android" in record.problem!!)
+    }
+
+    // A new version of a web app has to prove itself
+
+    private fun web(tag: String, manifest: String = """{"program":"server"}""") = github.publishProgram(tag, mine, "ldh.json" to manifest, "server" to PROGRAM + tag)
+    private val folder get() = store.current()!!.folder
+    private fun step() = deployer.step(folder)
+
+    @Test fun `the first version has nothing to prove, the second one has`() {
+        web("v1")
+        check()
+        assertNull(step())
+        web("v2")
+        check()
+        val step = step() as DataStep.Keep
+        // Nothing else happens until that's over.
+        web("v3")
+        check()
+        assertEquals("v2", live)
+        runBlocking { deployer.passed("another") }
+        assertNotNull(step())
+        runBlocking { deployer.passed(step.copy) }
+        assertNull(step())
+        assertNull(record.problem)
+        check()
+        assertEquals("v3", live)
+        assertTrue((step() as DataStep.Keep).copy != step.copy)
+    }
+
+    @Test fun `goes back to the version before, with its data, and doesn't try again by itself`() {
+        web("v1")
+        check()
+        val old = folder
+        web("v2")
+        check()
+        val copy = step()!!.copy
+        assertTrue(runBlocking { deployer.failed(copy, "It crashed.") })
+        assertEquals("v1", live)
+        assertEquals(DataStep.Restore(copy), step())
+        assertTrue(record.problem!!, "v2 didn't work, so v1 is back" in record.problem!! && "It crashed." in record.problem!!)
+        assertEquals(listOf(old), store.versions().map { it.folder })
+        // Also after the phone was off in between.
+        deployer = newDeployer()
+        assertEquals(DataStep.Restore(copy), step())
+        runBlocking { deployer.restored(copy) }
+        assertNull(step())
+
+        val downloads = github.downloads
+        check()
+        check()
+        assertEquals("v1" to downloads, live to github.downloads)
+        assertTrue("v2 didn't work" in record.problem!!)
+        check(retry = true)
+        assertEquals("v2", live)
+        assertTrue(step() is DataStep.Keep)
+        runBlocking { deployer.failed(step()!!.copy, "Again.") }
+        runBlocking { deployer.restored(step()!!.copy) }
+        web("v3")
+        check()
+        assertEquals("v3", live)
+    }
+
+    @Test fun `going back by hand in the middle of it also brings the data back`() {
+        web("v1")
+        check()
+        web("v2")
+        check()
+        val copy = step()!!.copy
+        runBlocking { deployer.switchTo(store.versions().first { it.tag == "v1" }).join() }
+        assertEquals("v1", live)
+        assertEquals(DataStep.Restore(copy), step())
+        assertTrue(!runBlocking { deployer.failed(copy, "Too late.") })
+        runBlocking { deployer.restored(copy) }
+        // Later on, versions change without touching the data.
+        runBlocking { deployer.switchTo(store.versions().first { it.tag == "v2" }).join() }
+        assertEquals("v2", live)
+        assertNull(step())
+    }
+
+    @Test fun `keeps the version that may have to come back`() {
+        for (tag in listOf("v1", "v2", "v3")) {
+            web(tag)
+            check()
+            step()?.let { runBlocking { deployer.passed(it.copy) } }
+        }
+        runBlocking { deployer.switchTo(store.versions().first { it.tag == "v1" }).join() }
+        web("v4")
+        check()
+        assertTrue(store.versions().any { it.tag == "v1" })
+        runBlocking { deployer.failed(step()!!.copy, "It crashed.") }
+        assertEquals("v1", live)
+        // Not v3, which was left on purpose.
+        github.zips.remove("v4")
+        check()
+        assertEquals("v1", live)
+    }
+
+    @Test fun `waits until the user has filled in what is new`() {
+        val missing = mutableListOf<String>()
+        deployer = Deployer(
+            store, github, temp.newFolder(), CoroutineScope(Dispatchers.Default), programPackage = ProgramPackage(listOf("armeabi-v7a")), now = { clock++ },
+            lacks = { if (it.tag == "v1") emptyList() else missing },
+        )
+        web("v1")
+        check()
+        missing += "Your address"
+        web("v2")
+        check()
+        assertEquals("v1", live)
+        assertEquals("v2", deployer.status.value.waiting?.tag)
+        assertTrue("Your address" in record.problem!!)
+        check()
+        assertTrue("Your address" in record.problem!!)
+        runBlocking { deployer.filledIn().join() }
+        assertEquals("v1", live)
+        missing.clear()
+        runBlocking { deployer.filledIn().join() }
+        assertEquals("v2", live)
+        assertNull(record.problem)
+        assertTrue(step() is DataStep.Keep)
+    }
+
+    @Test fun `a web app without a safety net isn't updated`() {
+        var hold: String? = null
+        deployer = Deployer(store, github, temp.newFolder(), CoroutineScope(Dispatchers.Default), programPackage = ProgramPackage(listOf("armeabi-v7a")), now = { clock++ }, hold = { hold })
+        hold = "Runner 1 needs an update first."
+        web("v1")
+        check()
+        assertEquals("v1", live)
+        web("v2")
+        check()
+        assertEquals("v1" to "v2 has to wait. Runner 1 needs an update first.", live to record.problem)
+        hold = null
+        check()
+        assertEquals("v2", live)
     }
 }

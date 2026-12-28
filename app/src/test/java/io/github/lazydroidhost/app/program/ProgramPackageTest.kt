@@ -61,7 +61,7 @@ class ProgramPackageTest {
     @Test fun `says what is wrong with a package`() {
         assertTrue("can't be read" in refusal(folder("no json")))
         assertTrue("can't be read" in refusal(folder("{}")))
-        assertTrue("settings" in refusal(folder("""{"program":"server","settings":[{"key":"A"}]}""", "server" to program())))
+        for (health in listOf("healthz", "http://a/b", "/a b")) assertTrue(health, "health" in refusal(folder("""{"program":"server","health":"$health"}""", "server" to program())))
         for (path in listOf("../server", "/server", "a//b", "", "a\\\\b")) assertTrue(path, "path in the package" in refusal(folder("""{"program":"$path"}""")))
         assertTrue("no program at server" in refusal(folder("""{"program":"server"}""")))
         assertTrue("isn't built for Android" in refusal(folder("""{"program":"server"}""", "server" to "#!/bin/sh and more than that")))

@@ -40,6 +40,7 @@ import kotlinx.coroutines.withContext
 @Composable
 internal fun ProgramCard(app: HostApp, site: HostedSite, settings: SiteSettings, all: HostSettings) {
     val state by site.program.state.collectAsStateWithLifecycle()
+    val deploy by site.deployer.status.collectAsStateWithLifecycle()
     val installed by app.runners.installed.collectAsStateWithLifecycle()
     val problem by app.runners.problem.collectAsStateWithLifecycle()
     Card(Modifier.fillMaxWidth()) {
@@ -48,6 +49,7 @@ internal fun ProgramCard(app: HostApp, site: HostedSite, settings: SiteSettings,
             when (val now = state) {
                 ProgramState.Off -> Muted("It starts together with the web server.")
                 is ProgramState.NeedsRunner -> ChooseRunner(app, settings, all, now.number, installed.keys)
+                is ProgramState.NeedsSettings -> Text("It starts once its settings are filled in.")
                 ProgramState.Starting -> Working("Starting", null)
                 is ProgramState.Running -> {
                     Text("Running, started ${ago(now.since)}.")
@@ -57,6 +59,10 @@ internal fun ProgramCard(app: HostApp, site: HostedSite, settings: SiteSettings,
                     Text(now.reason, color = MaterialTheme.colorScheme.error)
                     Muted("It starts again by itself. What it printed is under Log.")
                 }
+            }
+            deploy.trial?.let { trial ->
+                val old = deploy.versions.firstOrNull { it.folder == trial.from }?.tag
+                if (!trial.back && old != null) Muted("${deploy.live?.tag} is new. If it fails in its first minute, $old comes back, with its data.")
             }
             if (state !is ProgramState.NeedsRunner && settings.runner != 0) {
                 val others = all.sites.filter { it.runner == settings.runner && it.id != settings.id }.map { it.name }

@@ -19,6 +19,7 @@ import io.github.lazydroidhost.app.service.HostService
 import io.github.lazydroidhost.app.service.HostState
 import io.github.lazydroidhost.app.service.ServerState
 import io.github.lazydroidhost.app.service.localAddresses
+import io.github.lazydroidhost.app.site.Asked
 import io.github.lazydroidhost.app.stats.StatsJson
 import io.github.lazydroidhost.app.stats.StatsRange
 import io.github.lazydroidhost.app.stats.UsageJson
@@ -64,6 +65,11 @@ interface AdminHost {
     /** The version of each Runner on the phone, by its number. */
     val runners: Map<Int, Long>
     fun chooseRunner(id: String, number: Int)
+
+    /** What the web app of a website wants to know, or null if there is nothing. */
+    fun asked(id: String): Asked?
+    /** Throws [IllegalArgumentException] if something doesn't fit. */
+    fun fillIn(id: String, changes: Map<String, String>)
 
     fun restore(backup: HostSettings)
     fun checkApp()
@@ -128,6 +134,9 @@ class AppAdminHost(private val app: HostApp) : AdminHost {
 
     override val runners get() = app.runners.installed.value
     override fun chooseRunner(id: String, number: Int) = remote { app.sites.chooseRunner(id, number) }
+
+    override fun asked(id: String) = app.sites.asked(id)
+    override fun fillIn(id: String, changes: Map<String, String>) = remote { app.sites.fillIn(id, changes) }
 
     override fun restore(backup: HostSettings) = remote { app.sites.restore(backup) }
     override fun checkApp() { app.updater.check(install = false) }

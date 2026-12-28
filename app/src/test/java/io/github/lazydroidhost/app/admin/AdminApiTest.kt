@@ -14,8 +14,10 @@ import io.github.lazydroidhost.app.deploy.Repo
 import io.github.lazydroidhost.app.logs.LogEntry
 import io.github.lazydroidhost.app.logs.LogPage
 import io.github.lazydroidhost.app.logs.LoggedRequest
+import io.github.lazydroidhost.app.program.ProgramSetting
 import io.github.lazydroidhost.app.program.ProgramState
 import io.github.lazydroidhost.app.service.ServerState
+import io.github.lazydroidhost.app.site.Asked
 import io.github.lazydroidhost.app.site.SiteVersion
 import io.github.lazydroidhost.app.stats.StatsJson
 import io.github.lazydroidhost.app.tunnel.Route
@@ -281,9 +283,9 @@ class AdminApiTest {
 
     @Test fun `says how a program is doing`() {
         assertEquals(null, call("GET", "sites/main").read<SiteJson>().program)
-        assertEquals(ProgramJson("running", 1, false, "abcd"), program(1, ProgramState.Running(40000, 0)).program)
+        assertEquals(ProgramJson("running", 1, false, "abcd", trial = false), program(1, ProgramState.Running(40000, 0)).program)
         val missing = program(0, ProgramState.NeedsRunner(2))
-        assertEquals(ProgramJson("needs-runner", 2, true, "abcd"), missing.program)
+        assertEquals(ProgramJson("needs-runner", 2, true, "abcd", trial = false), missing.program)
         assertTrue("Runner 2" in missing.problems.single())
         assertTrue("Choose one" in program(0, ProgramState.NeedsRunner(null)).problems.single())
         val ended = program(1, ProgramState.Resting("It crashed."))
@@ -305,5 +307,23 @@ class AdminApiTest {
         assertEquals(listOf("output main", "clear output main"), host.done)
         call("GET", "sites/none/output").error(404)
         call("GET", "output").error(404)
+    }
+
+    @Test fun `fills in what a web app wants to know, and never gives a secret away`() {
+        call("PATCH", "sites/main/app-settings", """{"A":"1"}""").error(409)
+        val settings = listOf(ProgramSetting("MAIL", "Your address", required = true), ProgramSetting("KEY", secret = true), ProgramSetting("COUNT", type = "number"))
+        host.asks["main"] = Asked(SiteVersion("v1-ab", "me/blog", "v1", "ab", 1000, "abcd"), waiting = true, settings, mapOf("KEY" to "hidden", "MAIL" to "me@example.com"), setOf("KEY", "MAIL"))
+        val answer = call("GET", "sites/main")
+        assertFalse("hidden" in answer.json)
+        val asked = answer.read<SiteJson>().appSettings!!
+        assertEquals(listOf("v1", true), listOf(asked.version, asked.waiting))
+        assertEquals(listOf("me@example.com", null, null), asked.settings.map { it.value })
+        assertEquals(listOf(true, true, false), asked.settings.map { it.filled })
+        call("PATCH", "sites/main/app-settings", """{"MAIL":"you@example.com","COUNT":3,"KEY":null}""").read<SiteJson>()
+        assertEquals(listOf("fill in main MAIL=you@example.com", "fill in main COUNT=3", "fill in main KEY="), host.done)
+        assertTrue("OTHER" in call("PATCH", "sites/main/app-settings", """{"OTHER":"1"}""").error(400))
+        call("PATCH", "sites/main/app-settings", """{"MAIL":["a"]}""").error(400)
+        call("PATCH", "sites/none/app-settings", """{"MAIL":"a"}""").error(404)
+        assertTrue("MAIL" in program(1, ProgramState.NeedsSettings(listOf("MAIL"))).problems.single())
     }
 }

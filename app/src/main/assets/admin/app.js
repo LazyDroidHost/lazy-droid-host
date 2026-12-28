@@ -18,7 +18,7 @@ function el(tag, attributes = {}, ...children) {
     else if (value === true) element.setAttribute(name, '');
     else if (value !== false && value != null) element.setAttribute(name, value);
   }
-  element.append(...children.flat().filter((child) => child != null && child !== false));
+  element.append(...children.flat(Infinity).filter((child) => child != null && child !== false));
   return element;
 }
 
@@ -281,6 +281,8 @@ function siteCard(site) {
     el('div', { class: 'row' },
       site.available && !busyText && button('Install', () => send('POST', `sites/${site.id}/install`), 'primary'),
       site.repo && !busyText && button('Check now', () => send('POST', `sites/${site.id}/${site.updates === 'automatic' ? 'install' : 'check'}`)),
+      site.appSettings && (site.appSettings.waiting || site.program?.state === 'needs-settings')
+        && button('Fill in settings', () => editAppSettings(site.id), 'primary'),
       site.program?.state === 'needs-runner' && button('Choose a Runner', () => chooseRunner(site.id)),
       button('Statistics', () => { location.hash = `statistics/${site.id}/24h`; }),
       button('Log', () => { location.hash = `logs/${site.id}`; }),
@@ -293,7 +295,8 @@ function programLine(site) {
   const { program } = site;
   const texts = { starting: 'Its program is starting', running: 'Its program is running', resting: 'Its program is resting' };
   if (!program || !texts[program.state]) return null;
-  return el('p', { class: 'small' }, `${texts[program.state]}, in Runner ${program.runner}.`);
+  return el('p', { class: 'small' }, `${texts[program.state]}, in Runner ${program.runner}.`,
+    program.trial && ' This version is new. If it fails in its first minute, the one before it comes back, with its data.');
 }
 
 /** The phone always asks before it installs something, so here one can only share a Runner that is already there. */
@@ -537,12 +540,57 @@ function editSite(id) {
   // The repository is only worth its space when there is more than one.
   const mixed = new Set(site.versions.map((version) => version.repo)).size > 1;
   $('dialog').firstElementChild.append(
+    ...(site.appSettings ? [el('h3', {}, 'Settings of the web app'), el('div', {}, el('button', { onclick: () => editAppSettings(id) }, 'Change them'))] : []),
     ...(site.versions.length ? [el('h3', {}, 'On the phone')] : []),
     ...site.versions.map((version) => el('div', { class: 'version' },
       el('div', {}, version.tag, el('div', { class: 'small muted' }, `${mixed ? version.repo + ', ' : ''}installed ${ago(version.installedAt)}${version.bytes == null ? '' : ', ' + size(version.bytes)}`)),
       version.live ? el('span', { class: 'ok' }, 'Live') : el('button', { onclick: () => activate(version) }, 'Go live'))),
     el('hr'),
     el('div', {}, el('button', { class: 'danger', onclick: remove }, 'Remove this website')));
+}
+
+/** What a web app wants to know. The phone never sends a secret back, so it only says that there is one. */
+function editAppSettings(id) {
+  const asked = status.sites.find((one) => one.id === id)?.appSettings;
+  if (!asked) return;
+  const input = (one) => $('app-' + one.name);
+  const now = (one) => one.type === 'switch' ? String(input(one).checked) : input(one).value;
+  const before = (one) => one.secret ? '' : one.value ?? (one.type === 'switch' ? 'false' : '');
+
+  function field(one) {
+    const id = 'app-' + one.name;
+    if (one.type === 'switch') return yesNo(id, one);
+    const needed = one.required && !one.filled && one.value == null;
+    const note = !one.secret || !one.filled ? '' : one.generated ? 'Saved. The phone made it up, unless somebody typed one. ' : 'Saved. ';
+    return [
+      el('label', { for: id }, one.label + (needed ? ' (needed)' : '')),
+      one.type === 'choice' ? select(id, one.value ?? '', { ...(one.value == null && { '': 'Choose one' }), ...Object.fromEntries(one.choices.map((text) => [text, text])) })
+        : el('input', {
+          id, type: one.secret ? 'password' : 'text', inputmode: one.type === 'number' ? 'decimal' : null, value: one.secret ? '' : one.value ?? '',
+          placeholder: one.secret && one.filled ? 'Type to replace it' : null, autocomplete: one.secret ? 'new-password' : 'off', required: needed, spellcheck: 'false',
+        }),
+      (note || one.help) && el('p', { class: 'small muted' }, note, one.help),
+      one.secret && one.filled && !one.required && el('label', { class: 'check' }, el('input', { type: 'checkbox', id: id + '-remove' }),
+        el('span', {}, one.generated ? 'Make up a new one' : 'Remove it')),
+    ];
+  }
+  const yesNo = (id, one) => el('label', { class: 'check' }, el('input', { type: 'checkbox', id, checked: one.value === 'true' }),
+    el('span', {}, one.label, one.help && el('span', { class: 'small muted' }, one.help)));
+
+  form('Settings of the web app', [
+    el('p', { class: 'muted' }, asked.waiting ? `${asked.version} needs them before it can go live. Until then, everything stays as it is.`
+      : "They're encrypted on the phone. When you save, the web app starts again."),
+    location.protocol !== 'https:' && asked.settings.some((one) => one.secret)
+      && el('p', { class: 'small muted' }, "This connection isn't encrypted. On a network you don't trust, enter secrets on the phone."),
+    asked.settings.map(field),
+  ], 'Save', () => {
+    const changes = {};
+    for (const one of asked.settings) {
+      if ($(`app-${one.name}-remove`)?.checked) changes[one.name] = null;
+      else if (now(one) !== before(one)) changes[one.name] = now(one);
+    }
+    return !Object.keys(changes).length || send('PATCH', `sites/${id}/app-settings`, changes, 'Saved.');
+  });
 }
 
 function download(text, type, name) {
