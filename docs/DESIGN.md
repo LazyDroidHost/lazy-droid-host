@@ -87,6 +87,16 @@ moving anything.
 Later, several sites are told apart by hostname and not by path, because a path prefix breaks links that
 start with `/`.
 
+## Left alone in a drawer
+
+- **After a restart of the phone** or an update of the app, the server starts again, but only if it was on before.
+  On a phone with a screen lock, Android holds this back until the first unlock, because the app's storage is
+  encrypted until then. Starting earlier would mean keeping the tunnel token outside of that encryption.
+- **Battery saving:** the app asks to be left out of it. Some manufacturers have settings of their own on top,
+  which an app can't read.
+- **Last problems:** the app remembers the last ten, with when they started and how long they took. Interruptions
+  under 30 seconds are left out, because every change of network causes one.
+
 ## Server code, later
 
 Programs that a site needs to run bring two problems:

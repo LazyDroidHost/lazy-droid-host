@@ -1,6 +1,7 @@
 package io.github.lazydroidhost.app.ui
 
 import android.Manifest
+import android.app.KeyguardManager
 import android.os.Build
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -31,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -42,6 +44,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.lazydroidhost.app.BuildConfig
 import io.github.lazydroidhost.app.HostApp
@@ -64,6 +67,7 @@ fun StatusScreen(app: HostApp) {
     val settings by app.settings.values.collectAsStateWithLifecycle()
     val tunnel by app.tunnel.state.collectAsStateWithLifecycle()
     val deploy by app.deployer.status.collectAsStateWithLifecycle()
+    val problems by app.problems.problems.collectAsStateWithLifecycle()
 
     fun apply(changed: HostSettings) {
         val reopen = changed.port != settings.port || changed.localNetwork != settings.localNetwork
@@ -82,8 +86,10 @@ fun StatusScreen(app: HostApp) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             ServerCard(state, deploy.live, (tunnel as? TunnelState.Connected)?.url)
+            if (state is HostState.Running) BatteryCard()
             SiteCard(app.deployer, deploy, settings, ::apply)
             PublicCard(app.tunnel, tunnel, state is HostState.Running, settings, ::apply)
+            ProblemsCard(problems)
             SettingsCard(settings, ::apply)
             Text(
                 "Version ${BuildConfig.VERSION_NAME}",
@@ -169,10 +175,23 @@ private fun SettingsCard(settings: HostSettings, apply: (HostSettings) -> Unit) 
     val focus = LocalFocusManager.current
     var port by rememberSaveable(settings.port) { mutableStateOf(settings.port.toString()) }
     val typed = port.toIntOrNull()?.takeIf { it in HostSettings.PORTS }
+    // Until the first unlock after a restart, Android keeps the storage of apps encrypted.
+    val keyguard = LocalContext.current.getSystemService(KeyguardManager::class.java)
+    var locked by remember { mutableStateOf(false) }
+    LifecycleResumeEffect(Unit) {
+        locked = keyguard.isDeviceSecure
+        onPauseOrDispose { }
+    }
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
             Text("Settings", style = MaterialTheme.typography.titleLarge)
+            SwitchRow(
+                "Start with the phone",
+                "After a restart, the site comes back by itself, unless you stopped it." +
+                    if (locked) " This phone has a screen lock, so it first has to be unlocked once." else "",
+                settings.startWithPhone,
+            ) { apply(settings.copy(startWithPhone = it)) }
             SwitchRow(
                 "Local network",
                 "Other devices on the same network can open the site.",

@@ -7,7 +7,7 @@ serves a static site from a phone, puts it online through a built-in Cloudflare 
 new release by itself.
 
 > **In development.** There are early [test builds](https://github.com/LazyDroidHost/lazy-droid-hosting/releases).
-> They don't start with the phone yet, and they aren't tested for days on end. The
+> They aren't tested for days on end yet. The
 > [demo site](https://github.com/LazyDroidHost/lazy-droid-hosting-demo) and its release workflow are
 > ready to look at.
 
@@ -46,6 +46,7 @@ If you want something that works today, look at these:
 
 ## Documentation
 
+- [Use your own domain](docs/OWN-DOMAIN.md): the Cloudflare part, step by step
 - [Roadmap](docs/ROADMAP.md): what comes in which version, and when v0.1 is done
 - [Design](docs/DESIGN.md): how the app is put together, and why
 - [Site package format](docs/SITE-PACKAGE.md): what a release needs, so the app can install it

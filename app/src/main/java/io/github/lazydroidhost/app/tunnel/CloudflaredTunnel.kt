@@ -39,25 +39,28 @@ sealed interface TunnelState {
     data object NotBundled : TunnelState
     data object WaitingForNetwork : TunnelState
     data object Connecting : TunnelState
-    /** [url] is null until Cloudflare has told us. [warning] is set if visitors can't get to the site. */
-    data class Connected(val url: String?, val warning: String? = null) : TunnelState
-    data class Reconnecting(val reason: String) : TunnelState
+    /**
+     * [url] is null until Cloudflare has told us. [warning] is set if visitors can't get to the site, and
+     * [needsRoute] if that's because the tunnel is new and Cloudflare has no address for it yet.
+     */
+    data class Connected(val url: String?, val warning: String? = null, val needsRoute: Boolean = false) : TunnelState
+    /** [reason] is null if the connection was just lost. */
+    data class Reconnecting(val reason: String?) : TunnelState
 }
 
 /** The state once connected, from what cloudflared has reported so far. */
 internal fun connectedState(target: TunnelTarget, temporaryUrl: String?, routes: List<Route>?): TunnelState.Connected {
     if (target.token == null) return TunnelState.Connected(temporaryUrl)
-    if (routes == null) return TunnelState.Connected(null)
+    // Cloudflare sends the routes right after connecting, but nothing at all while there are none.
+    if (routes.isNullOrEmpty()) return TunnelState.Connected(null, needsRoute = true)
     val ours = routes.filter { it.leadsTo(target.port) }
     // A route for the whole hostname is a better address to show than one for a part of it.
     val route = ours.firstOrNull { it.path.isEmpty() && "*" !in it.hostname } ?: ours.firstOrNull { "*" !in it.hostname }
     return TunnelState.Connected(
         url = route?.let { "https://${it.hostname}" },
-        warning = when {
-            ours.isNotEmpty() -> null
-            routes.isEmpty() -> "This tunnel has no public hostname yet. Add one in Cloudflare, with the service http://localhost:${target.port}."
-            else -> "Cloudflare sends visitors to ${routes.map { it.service }.distinct().joinToString()}. " +
-                "Change the service to http://localhost:${target.port} in Cloudflare."
+        warning = if (ours.isNotEmpty()) null else {
+            "Cloudflare sends visitors to ${routes.map { it.service }.distinct().joinToString()}, which isn't this app. " +
+                "In Cloudflare, open the Routes tab of the tunnel and change the service URL to http://localhost:${target.port}."
         },
     )
 }
@@ -209,18 +212,20 @@ class CloudflaredTunnel(private val context: Context) {
                             is LogEvent.Registered -> {
                                 connections += event.connection
                                 connected = true
+                                lastError = null
                                 showConnected()
                             }
                             is LogEvent.Dropped -> {
                                 event.connection?.let { connections -= it }
                                 if (connections.isEmpty()) run.connected = null
                                 if (connections.isEmpty() && watcher.network.value != null) {
-                                    _state.value = TunnelState.Reconnecting(lastError ?: "Lost the connection to Cloudflare")
+                                    _state.value = TunnelState.Reconnecting(lastError)
                                 }
                             }
                             is LogEvent.TemporaryUrl -> { temporaryUrl = event.url; showConnected() }
                             is LogEvent.Routes -> { routes = event.routes; showConnected() }
-                            is LogEvent.Error -> lastError = event.message
+                            // While connected, errors are about single visitors, not about the connection.
+                            is LogEvent.Error -> if (connections.isEmpty()) lastError = event.message
                             null -> Unit
                         }
                     }
@@ -243,7 +248,7 @@ class CloudflaredTunnel(private val context: Context) {
 
             if (restartReason != null) {
                 note("Restarting cloudflared: $restartReason")
-                _state.value = TunnelState.Reconnecting(restartReason)
+                _state.value = TunnelState.Reconnecting(null)
                 withContext(NonCancellable) { kill(process) }
                 exit.await()
                 reader.join()

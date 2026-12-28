@@ -69,7 +69,7 @@ internal fun PublicCard(
                 PublicMode.OWN_DOMAIN -> Token(settings, apply)
             }
             if (settings.public == PublicMode.TEMPORARY || (settings.public == PublicMode.OWN_DOMAIN && settings.tunnelToken != null)) {
-                if (serverRuns) Status(state) else Muted("Connects when the web server starts.")
+                if (serverRuns) Status(state, settings.port) else Muted("Connects when the web server starts.")
                 Log(tunnel)
             }
         }
@@ -95,15 +95,11 @@ private fun Token(settings: HostSettings, apply: (HostSettings) -> Unit) {
         apply(settings.copy(tunnelToken = token))
         text = ""
     }
-    Muted(
-        "1. In Cloudflare, create a tunnel of the type Cloudflared, and copy its token or install command.\n" +
-            "2. Give the tunnel a public hostname with the service http://localhost:${settings.port}.\n" +
-            "3. Paste the token here.",
-    )
+    TokenSteps()
     OutlinedTextField(
         value = text,
         onValueChange = { text = it },
-        label = { Text("Tunnel token") },
+        label = { Text("Token or install command") },
         isError = text.isNotBlank() && token == null,
         supportingText = { if (text.isNotBlank() && token == null) Text("This isn't a complete tunnel token.") },
         singleLine = true,
@@ -118,17 +114,22 @@ private fun Token(settings: HostSettings, apply: (HostSettings) -> Unit) {
 }
 
 @Composable
-private fun Status(state: TunnelState) {
+private fun Status(state: TunnelState, port: Int) {
     val error = MaterialTheme.colorScheme.error
     when (state) {
         TunnelState.Off, TunnelState.Connecting -> Text("Connecting…")
         TunnelState.NotBundled -> Text("This phone's processor isn't supported.", color = error)
         TunnelState.WaitingForNetwork -> Text("Waiting for a network.", color = error)
-        is TunnelState.Reconnecting -> Text("Not connected. Trying again. ${state.reason}", color = error)
+        is TunnelState.Reconnecting -> Text(listOfNotNull("Not connected. Trying again.", state.reason).joinToString(" "), color = error)
         is TunnelState.Connected -> {
             Text("Connected", color = MaterialTheme.colorScheme.primary)
             state.url?.let { SelectionContainer { Text(it, style = MaterialTheme.typography.bodyLarge) } }
-            state.warning?.let { Text(it, color = error) }
+            state.warning?.let {
+                Text(it, color = error)
+                ServiceUrl(port)
+                CloudflareLinks()
+            }
+            if (state.needsRoute) RouteSteps(port)
         }
     }
 }
