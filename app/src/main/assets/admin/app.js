@@ -89,9 +89,28 @@ $('sign-out').addEventListener('click', () => { stored.clear(); showLogin(); });
 function showMain() {
   $('login').hidden = true;
   $('main').hidden = false;
+  route();
   render();
   plan();
 }
+
+/** The part of the address behind the "#": the page, and for statistics also which website and time. */
+function route() {
+  const [page, ...rest] = location.hash.slice(1).split('/').map(decodeURIComponent);
+  const view = ['websites', 'statistics', 'settings'].includes(page) ? page : 'websites';
+  for (const name of ['websites', 'statistics', 'settings']) $('view-' + name).hidden = name !== view;
+  for (const tab of document.querySelectorAll('.tabs a')) {
+    if (tab.getAttribute('href') === '#' + view) tab.setAttribute('aria-current', 'page');
+    else tab.removeAttribute('aria-current');
+  }
+  showStats(view === 'statistics' ? rest : null);
+}
+
+window.addEventListener('hashchange', () => {
+  if (!key || !status) return;
+  route();
+  window.scrollTo(0, 0);
+});
 
 function busy() {
   return status && (status.app.update.activity !== 'idle' || status.sites.some((site) => site.activity !== 'idle'));
@@ -111,6 +130,7 @@ async function refresh() {
     status = fresh;
     $('offline').hidden = true;
     render();
+    refreshStats();
   } catch (error) {
     if (key !== used) return;
     if (error.code === 401) { stored.clear(); return showLogin('The key was changed on the phone.'); }
@@ -162,7 +182,9 @@ function working(text, percent) {
 function render() {
   // Nothing new: leave the page alone, also what is selected or focused in it.
   const minute = Math.floor(status.time / 60000);
-  const now = JSON.stringify({ ...status, time: minute, phone: { ...status.phone, freeBytes: Math.floor(status.phone.freeBytes / 1e8) } });
+  // The use of the phone always changes a little. It has a line of its own, which is kept up to date below.
+  const now = JSON.stringify({ ...status, time: minute, usage: null, phone: { ...status.phone, freeBytes: Math.floor(status.phone.freeBytes / 1e8) } });
+  if ($('usage-cpu')) for (const [id, text] of Object.entries(usageTexts())) $(id).textContent = text;
   if (now === shown) return;
   shown = now;
   const focused = document.activeElement?.dataset?.focus;
@@ -223,7 +245,19 @@ function tiles() {
   list.push(tile('Free space', `${(phone.freeBytes / 1e9).toFixed(1)} GB`, phone.freeBytes < 1e9));
   list.push(tile('Your own domain', { off: 'Off', connecting: 'Connecting', connected: 'Connected', problem: 'Not connected' }[domain.state], domain.state === 'problem'));
   list.push(tile('App', app.version), tile('Android', phone.android));
+  if (status.usage) {
+    const texts = usageTexts();
+    for (const [name, id] of [['Processor', 'usage-cpu'], ['Memory', 'usage-memory'], ['Storage', 'usage-disk']]) {
+      list.push(el('div', {}, el('dt', {}, `${name} for the app`), el('dd', { id }, texts[id])));
+    }
+  }
   return list;
+}
+
+function usageTexts() {
+  const { usage } = status;
+  if (!usage) return {};
+  return { 'usage-cpu': percent(usage.cpuPercent), 'usage-memory': size(usage.memoryBytes), 'usage-disk': size(usage.diskBytes) };
 }
 
 function siteCard(site) {
@@ -234,12 +268,15 @@ function siteCard(site) {
     el('p', { class: 'muted' }, `${site.live || 'Welcome page'}, port ${site.port}`),
     site.addresses.map((address) => el('p', {}, link(address.url))),
     site.problems.map((text) => el('p', { class: 'bad' }, text)),
+    status.settings.statistics && site.last24h && site.repo && el('p', { class: 'small' },
+      `Last 24 hours: ${many(site.last24h.visitors, 'visitor')}, ${many(site.last24h.requests, 'request')}, ${size(site.last24h.bytes)}`),
     site.available && el('p', {}, `${site.available} is ready to install.`),
     busyText ? working(busyText, site.percent)
       : site.checkedAt && el('p', { class: 'small muted' }, `Last checked ${ago(site.checkedAt)}.`),
     el('div', { class: 'row' },
       site.available && !busyText && button('Install', () => send('POST', `sites/${site.id}/install`), 'primary'),
       site.repo && !busyText && button('Check now', () => send('POST', `sites/${site.id}/${site.updates === 'automatic' ? 'install' : 'check'}`)),
+      button('Statistics', () => { location.hash = `statistics/${site.id}/24h`; }),
       button('Settings', () => editSite(site.id))),
   );
 }
@@ -283,6 +320,7 @@ function appCard() {
   return el('div', { class: 'card' },
     el('h3', {}, 'The app'),
     setting('Start with the phone', 'startWithPhone', 'After a restart, the websites come back by themselves.'),
+    setting('Statistics', 'statistics', 'Counts visits and what the app needs, on the phone only and without storing who visited.'),
     el('label', { for: 'app-updates' }, 'New versions'),
     select('app-updates', settings.appUpdates, MODES, (event) => send('PATCH', 'settings', { appUpdates: event.target.value })),
     settings.appUpdates === 'automatic' && !app.update.alone && el('p', { class: 'small bad' }, "This phone can't update the app by itself, so it asks first."),
@@ -391,7 +429,7 @@ function editSite(id) {
   $('dialog').firstElementChild.append(
     ...(site.versions.length ? [el('h3', {}, 'On the phone')] : []),
     ...site.versions.map((version) => el('div', { class: 'version' },
-      el('div', {}, version.tag, el('div', { class: 'small muted' }, `${mixed ? version.repo + ', ' : ''}installed ${ago(version.installedAt)}`)),
+      el('div', {}, version.tag, el('div', { class: 'small muted' }, `${mixed ? version.repo + ', ' : ''}installed ${ago(version.installedAt)}${version.bytes == null ? '' : ', ' + size(version.bytes)}`)),
       version.live ? el('span', { class: 'ok' }, 'Live') : el('button', { onclick: () => activate(version) }, 'Go live'))),
     el('hr'),
     el('div', {}, el('button', { class: 'danger', onclick: remove }, 'Remove this website')));
@@ -420,7 +458,7 @@ function restoreBackup() {
   input.click();
 }
 
-// Start
+// Start. The other script has to be there first.
 
 async function start() {
   key = stored.read();
@@ -435,4 +473,4 @@ async function start() {
     if (error.code === 0) setTimeout(() => { if (!key && !$('key').value) start(); }, 5000);
   }
 }
-start();
+document.addEventListener('DOMContentLoaded', start);

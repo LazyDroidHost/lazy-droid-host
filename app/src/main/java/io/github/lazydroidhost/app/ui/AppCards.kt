@@ -92,7 +92,7 @@ private const val DURING_UPDATE = "The websites are offline for a few seconds, a
 
 /** Which version this is, and how the next one gets here. [showUpdate] brings [AppUpdateCard] into view. */
 @Composable
-internal fun AboutCard(app: HostApp, settings: HostSettings, showUpdate: suspend () -> Unit) {
+internal fun AboutCard(app: HostApp, settings: HostSettings, showUpdate: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val status by app.updater.status.collectAsStateWithLifecycle()
@@ -134,13 +134,13 @@ internal fun AboutCard(app: HostApp, settings: HostSettings, showUpdate: suspend
                             record.problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
                                 ?: record.checkedAt?.let { Muted("This is the newest version. Last checked ${ago(it)}.") }
                         } else {
-                            Muted("${record.available} is ready to install, see the top of this screen.")
+                            Muted("${record.available} is ready to install, see the top of Websites.")
                         }
                         OutlinedButton(
                             onClick = {
                                 scope.launch {
                                     app.updater.check(install = false).join()
-                                    // Only after a tap. The regular checks must not move the screen under somebody's finger.
+                                    // Only after a tap. The regular checks must not change the screen under somebody's finger.
                                     if (app.updater.status.value.record.available != null) showUpdate()
                                 }
                             },

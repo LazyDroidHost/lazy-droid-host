@@ -125,12 +125,32 @@ website also works without one. A path prefix would break links that start with 
 - **Each version is tried only once by itself.** If it fails, the old version goes on and the app shows why. A version
   that never starts can't be undone from here, because Android doesn't go back to older versions.
 
+## Statistics
+
+- **Visitors without a list of them.** The app turns each address into a number with HMAC-SHA256 and a salt, which is made
+  once per install and encrypted with a key in Android's Keystore. The number goes into a HyperLogLog sketch, which only
+  remembers how rare the rarest numbers were. So one person counts once over months, and neither the address nor the
+  number is stored. The salt isn't in a backup: with it, somebody could try all addresses.
+- **IPv6:** only the first half of the address counts, because devices change the second half all the time.
+- **Cloudflare's headers** say who a visitor is. They only count if the request comes from the phone itself, where the tunnel
+  ends. On the local network, anybody could make them up.
+- **Processor time per website:** Android only knows the whole app. Each web server's coroutines carry a meter, which reads the
+  thread's clock whenever one of them starts or stops working. On emulators under load, this found the right website for
+  more than half of the app's time. The rest is Kotlin's and Android's own work, and shows as "shared".
+- **Memory per website** isn't shown, because files go from storage to the network without staying in memory. Only the
+  tunnel of a temporary address is a program of its own.
+- **Small files:** one for each day and website, with its hours only for two days. After two months, days are added to their
+  month. The newest numbers are written every five minutes, to spare the flash storage.
+- **Lists have an end:** names that are rare fall out when a day has more than 300. Otherwise, whoever asks for made-up
+  addresses could fill the phone.
+
 ## Backup
 
 The backup is a readable JSON file with the websites, their ports and the settings. It leaves out:
 
 - **The tunnel token, and the admin page.** Anyone who finds the file could read the token. And two phones on one tunnel take each other's
   visitors, which is exactly what happens if the old phone is still on.
+- **The statistics.**
 - **The websites' files.** The phone downloads the newest releases again. If the backup's website is here already, its
   versions stay.
 

@@ -6,6 +6,13 @@ import io.github.lazydroidhost.app.SiteSettings
 import io.github.lazydroidhost.app.deploy.DeployStatus
 import io.github.lazydroidhost.app.deploy.Repo
 import io.github.lazydroidhost.app.service.ServerState
+import io.github.lazydroidhost.app.stats.Hit
+import io.github.lazydroidhost.app.stats.StatsJson
+import io.github.lazydroidhost.app.stats.StatsRange
+import io.github.lazydroidhost.app.stats.Traffic
+import io.github.lazydroidhost.app.stats.UsageJson
+import io.github.lazydroidhost.app.stats.numbers
+import io.github.lazydroidhost.app.stats.top
 import io.github.lazydroidhost.app.tunnel.TunnelState
 import io.github.lazydroidhost.app.update.AppUpdateStatus
 
@@ -19,6 +26,9 @@ class FakeAdminHost(override var settings: HostSettings) : AdminHost {
     val deploys = mutableMapOf<String, DeployStatus>()
     val servers = mutableMapOf<String, ServerState>()
     val temporary = mutableMapOf<String, TunnelState>()
+    val sizes = mutableMapOf<String, Map<String, Long>>()
+    val visits = mutableMapOf<String?, Int>()
+    var usage: UsageJson? = null
     val done = mutableListOf<String>()
 
     override fun change(edit: (HostSettings) -> HostSettings) { settings = edit(settings) }
@@ -42,6 +52,14 @@ class FakeAdminHost(override var settings: HostSettings) : AdminHost {
 
     override fun check(id: String, repo: Repo, install: Boolean) { done += "check $id $repo $install" }
     override fun activate(id: String, versionId: String) { done += "activate $id $versionId" }
+    override fun usage(): UsageJson? = usage
+    override fun versionSizes(id: String) = sizes[id].orEmpty()
+    override fun stats(id: String?, range: StatsRange) = Traffic().let { traffic ->
+        repeat(visits[id] ?: 0) { traffic.add(Hit("/", 200, 1000, 2000, true, false, it.toLong() shl 52, null, null)) }
+        StatsJson(id, range.id, true, traffic.numbers(), emptyList(), traffic.pages.top(), emptyList(), emptyList(), emptyList(), emptyList())
+    }
+
+    override fun clearStats(id: String?) { done += "clear $id" }
     override fun restore(backup: HostSettings) { done += "restore ${backup.sites.size}" }
     override fun checkApp() { done += "check app" }
     override fun installApp() { done += "install app" }

@@ -35,6 +35,7 @@ object Backup {
         val ownDomain: Boolean = false,
         val startWithPhone: Boolean = true,
         val appUpdates: UpdateMode = UpdateMode.ASK,
+        val statistics: Boolean = true,
     )
 
     fun write(settings: HostSettings): String = json.encodeToString(
@@ -43,6 +44,7 @@ object Backup {
             ownDomain = settings.ownDomain,
             startWithPhone = settings.startWithPhone,
             appUpdates = settings.appUpdates,
+            statistics = settings.statistics,
         ),
     )
 
@@ -62,6 +64,6 @@ object Backup {
         if (!valid || sites.distinctBy { it.id }.size < sites.size || sites.distinctBy { it.port }.size < sites.size) {
             throw BackupException("This backup is damaged.")
         }
-        return HostSettings(sites, content.ownDomain, null, content.startWithPhone, content.appUpdates)
+        return HostSettings(sites, content.ownDomain, null, content.startWithPhone, content.appUpdates, content.statistics)
     }
 }

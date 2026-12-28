@@ -1,5 +1,7 @@
 package io.github.lazydroidhost.app.web
 
+import io.github.lazydroidhost.app.stats.CpuMeter
+import io.github.lazydroidhost.app.stats.Hit
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -11,8 +13,10 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 import java.io.File
+import java.lang.management.ManagementFactory
 import java.net.HttpURLConnection
 import java.net.URI
+import java.util.concurrent.TimeUnit
 
 /** Real requests against the real server, on a free port. */
 class WebServerTest {
@@ -112,5 +116,88 @@ class WebServerTest {
 
     @Test fun `doesn't name the software it runs`() {
         assertNull(request("/").getHeaderField("Server"))
+    }
+
+    /** Collects what the server says about its requests. */
+    private class Notes : Watch {
+        val hits = java.util.concurrent.LinkedBlockingQueue<Hit>()
+        override val meter = CpuMeter { ManagementFactory.getThreadMXBean().currentThreadCpuTime }
+        override var counting = true
+        override fun visitor(address: String): Long? = address.hashCode().toLong()
+        override fun add(hit: Hit) { hits += hit }
+        fun next(): Hit = hits.poll(5, TimeUnit.SECONDS)!!
+    }
+
+    private fun restart(notes: Notes) {
+        server.stop()
+        server = WebServer(notes) { SiteFiles(site) }
+        server.start(0, "127.0.0.1")
+        port = runBlocking { server.port() }
+    }
+
+    @Test fun `says what it answered, and to whom`() {
+        val notes = Notes()
+        restart(notes)
+        val browser = "User-Agent" to "Mozilla/5.0 Firefox/140.0"
+        val home = request("/?token=secret", "GET", browser, "CF-Connecting-IP" to "203.0.113.7", "CF-IPCountry" to "DE", "Referer" to "https://news.example.com/x")
+        assertEquals("home one", home.body)
+        notes.next().run {
+            assertEquals(listOf("/", 200, 8L, true, false), listOf(path, status, bytes, page, bot))
+            assertEquals("203.0.113.7".hashCode().toLong(), visitor)
+            assertEquals("news.example.com" to "DE", referrer to country)
+            assertTrue("$micros", micros in 1..5_000_000)
+        }
+        request("/", "GET", browser, "If-None-Match" to home.getHeaderField("ETag")).responseCode
+        notes.next().run { assertEquals(listOf(304, 0L, true), listOf(status, bytes, page)) }
+        request("/digits.txt", "GET", browser, "Range" to "bytes=2-4").body
+        notes.next().run { assertEquals(listOf(206, 3L, false, null), listOf(status, bytes, page, visitor)) }
+        request("/", "HEAD", browser).responseCode
+        notes.next().run { assertEquals(listOf(200, 0L, false), listOf(status, bytes, page)) }
+        // By hand, because Java's client leaves this header out.
+        java.net.Socket("127.0.0.1", port).use {
+            it.getOutputStream().write("GET / HTTP/1.1\r\nHost: x\r\nUser-Agent: Firefox\r\nSec-Purpose: prefetch;prerender\r\nConnection: close\r\n\r\n".toByteArray())
+            it.getInputStream().readBytes()
+        }
+        assertEquals(false, notes.next().page)
+        request("/nothing", "GET", browser).responseCode
+        notes.next().run { assertEquals(listOf("/nothing", 404, 8L, false), listOf(path, status, bytes, page)) }
+        request("/", "POST", browser).responseCode
+        assertEquals(405, notes.next().status)
+        request("/guide", "GET").responseCode
+        notes.next().run { assertEquals(307 to false, status to page) }
+        notes.counting = false
+        request("/").body
+        assertNull(notes.hits.poll(300, TimeUnit.MILLISECONDS))
+    }
+
+    @Test fun `counts the processor time of one website, not that of its neighbor`() {
+        val quiet = Notes()
+        restart(quiet)
+        val other = Notes()
+        val neighbor = WebServer(other) { SiteFiles(site) }
+        neighbor.start(0, "127.0.0.1")
+        try {
+            File(site, "big.bin").writeBytes(ByteArray(2_000_000))
+            val before = quiet.meter.millis
+            val busy = runBlocking { neighbor.port() }
+            repeat(100) { assertEquals(2_000_000, URI("http://127.0.0.1:$busy/big.bin").toURL().readBytes().size) }
+            assertTrue("${other.meter.millis} ms", other.meter.millis > 10)
+            assertTrue("${quiet.meter.millis - before} ms", quiet.meter.millis - before < 5)
+        } finally {
+            neighbor.stop()
+        }
+    }
+
+    @Test fun `answers even if counting fails`() {
+        server.stop()
+        server = WebServer(object : Watch {
+            override val meter = CpuMeter { 0 }
+            override val counting = true
+            override fun visitor(address: String) = throw IllegalStateException("broken")
+            override fun add(hit: Hit) = throw IllegalStateException("broken")
+        }) { SiteFiles(site) }
+        server.start(0, "127.0.0.1")
+        port = runBlocking { server.port() }
+        repeat(3) { assertEquals("home one", request("/").body) }
     }
 }

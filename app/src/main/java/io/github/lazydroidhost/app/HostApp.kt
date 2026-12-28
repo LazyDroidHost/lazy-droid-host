@@ -6,6 +6,10 @@ import io.github.lazydroidhost.app.service.HostService
 import io.github.lazydroidhost.app.service.HostState
 import io.github.lazydroidhost.app.service.Watchdog
 import io.github.lazydroidhost.app.site.HostedSites
+import io.github.lazydroidhost.app.stats.PhoneMeters
+import io.github.lazydroidhost.app.stats.Statistics
+import io.github.lazydroidhost.app.stats.UsageJson
+import io.github.lazydroidhost.app.stats.VisitorIds
 import io.github.lazydroidhost.app.tunnel.CloudflaredTunnel
 import io.github.lazydroidhost.app.tunnel.TunnelState
 import io.github.lazydroidhost.app.tunnel.TunnelTarget
@@ -43,10 +47,23 @@ class HostApp : Application() {
         private set
     val installer = ApkInstaller(this)
 
+    lateinit var meters: PhoneMeters
+        private set
+    lateinit var statistics: Statistics
+        private set
+
     override fun onCreate() {
         super.onCreate()
         settings = SettingsStore(this)
         problems = ProblemLog(File(filesDir, "problems.json"))
+        meters = PhoneMeters(this)
+        statistics = Statistics(
+            dir = File(filesDir, "stats"),
+            meters = meters,
+            visitorIds = { VisitorIds(settings.visitorSalt) },
+            enabled = { settings.values.value.statistics },
+            sites = { settings.values.value.sites.map { Statistics.Site(it.id, it.name, it.port) } },
+        )
         val github = GitHubReleases(userAgent = "LazyDroidHost/${BuildConfig.VERSION_NAME}")
         sites = HostedSites(
             context = this,
@@ -54,6 +71,7 @@ class HostApp : Application() {
             problems = problems,
             source = github,
             scope = scope,
+            onRemoved = { statistics.forget(it) },
         )
         domainTunnel = CloudflaredTunnel(this)
         updater = AppUpdater(
@@ -64,6 +82,8 @@ class HostApp : Application() {
             scope = scope,
             install = { apk, asked ->
                 Watchdog.lookSoon(this)
+                // Android ends the app without asking.
+                statistics.save()
                 installer.install(apk, asked)
             },
         )
@@ -78,6 +98,13 @@ class HostApp : Application() {
                 .collect { wanted -> if (!wanted) problems.report(ProblemSource.TUNNEL, null) }
         }
     }
+
+    /** What the app needs right now. Not on the main thread: it reads files. */
+    fun usage(): UsageJson = meters.json(
+        statistics.usage(),
+        siteDisk = sites.all.value.associate { site -> site.id to meters.versions(site.store).values.sum() },
+        withAdmin = settings.values.value.admin.run { enabled && keyHash != null },
+    )
 
     /** Looks for a new version of this app, if it's time to. With [alone], also installs it, if the user wants that. */
     fun checkForAppUpdate(alone: Boolean) {

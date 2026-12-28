@@ -13,6 +13,7 @@ import io.github.lazydroidhost.app.deploy.DeployStatus
 import io.github.lazydroidhost.app.deploy.Repo
 import io.github.lazydroidhost.app.service.ServerState
 import io.github.lazydroidhost.app.site.SiteVersion
+import io.github.lazydroidhost.app.stats.StatsJson
 import io.github.lazydroidhost.app.tunnel.Route
 import io.github.lazydroidhost.app.tunnel.TunnelState
 import io.github.lazydroidhost.app.update.AppUpdateRecord
@@ -50,18 +51,22 @@ class AdminApiTest {
         host.domain = TunnelState.Connected(routes = listOf(Route("blog.example.com", "", "http://localhost:8090"), Route("x.example.com", "", "http://nas:80")))
         host.problems = listOf(Problem(ProblemSource.UPDATES, "offline", 1000, 2000, "main"))
         host.temporary["main"] = TunnelState.Connected("https://a.trycloudflare.com")
+        host.sizes["main"] = mapOf("v1-ab" to 700)
+        host.visits["main"] = 3
         val answer = call("GET", "status")
         assertFalse(answer.json.contains("secret"))
         val status = answer.read<StatusJson>()
         assertEquals(5000, status.time)
         assertEquals("connected", status.domain.state)
         assertEquals(listOf("main", null), status.domain.routes.map { it.site })
-        assertEquals(SettingsJson(startWithPhone = true, appUpdates = "ask", ownDomain = true, hasTunnelToken = true), status.settings)
+        assertEquals(SettingsJson(startWithPhone = true, appUpdates = "ask", ownDomain = true, hasTunnelToken = true, statistics = true), status.settings)
         val (first, second) = status.sites
         assertEquals("v1", first.live)
         assertEquals("v2", first.available)
+        assertEquals(RecentJson(requests = 3, visitors = 3, views = 3, bytes = 3000) to 700L, first.last24h to first.diskBytes)
+        assertEquals(0L to 0L, second.last24h.requests to second.diskBytes)
         assertEquals("downloading" to 40, first.activity to first.percent)
-        assertEquals(listOf(VersionJson("v1-ab", "v1", "me/blog", 1000, true)), first.versions)
+        assertEquals(listOf(VersionJson("v1-ab", "v1", "me/blog", 1000, true, 700)), first.versions)
         assertEquals(listOf("https://blog.example.com", "https://a.trycloudflare.com"), first.addresses.map { it.url })
         assertEquals(listOf("Port 8091 can't be opened."), second.problems)
         assertTrue(second.addresses.isEmpty())
@@ -138,7 +143,7 @@ class AdminApiTest {
     @Test fun `changes settings`() {
         val token = Base64.getEncoder().encodeToString("""{"a":"1","t":"2","s":"3"}""".toByteArray())
         val after = call("PATCH", "settings", """{"startWithPhone":false,"appUpdates":"off","ownDomain":false,"tunnelToken":"run --token $token"}""").read<SettingsJson>()
-        assertEquals(SettingsJson(startWithPhone = false, appUpdates = "off", ownDomain = false, hasTunnelToken = true), after)
+        assertEquals(SettingsJson(startWithPhone = false, appUpdates = "off", ownDomain = false, hasTunnelToken = true, statistics = true), after)
         assertEquals(token, host.settings.tunnelToken)
         host.domain = TunnelState.Connected(routes = listOf(Route("blog.example.com", "", "http://localhost:8090")))
         assertTrue("still connected for a moment", call("GET", "sites/main").read<SiteJson>().addresses.isEmpty())
@@ -192,5 +197,28 @@ class AdminApiTest {
             .forEach { assertEquals(it, 404, call("POST", it).status) }
         assertEquals("Use GET or PATCH here.", call("DELETE", "settings").error(405))
         assertEquals(405, call("PUT", "sites/main").status)
+    }
+
+    private fun stats(method: String, path: String, vararg query: Pair<String, String>) =
+        api.handle(AdminRequest(method, path.split('/'), query = query.toMap()))
+
+    @Test fun `shows and clears statistics`() {
+        host.visits["a1"] = 2
+        host.visits[null] = 5
+        assertEquals(5, stats("GET", "stats").read<StatsJson>().run { assertEquals("24h", range); total.requests })
+        assertEquals(2, stats("GET", "sites/a1/stats", "range" to "12m").read<StatsJson>().run { assertEquals("a1" to "12m", site to range); total.visitors })
+        assertEquals("\"range\" has to be 24h or 7d or 30d or 12m.", stats("GET", "stats", "range" to "1y").error(400))
+        assertEquals("There is no website with the ID x.", stats("GET", "sites/x/stats").error(404))
+        assertEquals("There is no website with the ID x.", stats("DELETE", "sites/x/stats").error(404))
+        assertEquals("Use GET or DELETE here.", stats("POST", "sites/a1/stats").error(405))
+        assertTrue(host.done.isEmpty())
+        assertEquals(204, stats("DELETE", "sites/a1/stats").status)
+        assertEquals(204, stats("DELETE", "stats").status)
+        assertEquals(listOf("clear a1", "clear null"), host.done)
+    }
+
+    @Test fun `switches statistics off`() {
+        assertFalse(call("PATCH", "settings", """{"statistics":false}""").read<SettingsJson>().statistics)
+        assertFalse(host.settings.statistics)
     }
 }

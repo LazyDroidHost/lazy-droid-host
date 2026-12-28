@@ -109,11 +109,13 @@ class HostService : Service() {
         runCatching { unpackWelcomePage() }.onFailure { Log.e(TAG, "Could not unpack the welcome page", it) }
         holdLocks()
         openAndClose()
+        app.statistics.serving = true
         jobs = background.launch {
             launch { followSettings() }
             launch { retryFailed() }
             launch { notifyAvailable() }
             launch { notifyAppUpdate() }
+            launch { measure() }
             checkForReleases()
         }
     }
@@ -141,12 +143,15 @@ class HostService : Service() {
     /** Null while the website is being removed. */
     private fun server(id: String): HttpServer? {
         if (id == HostSettings.ADMIN) {
-            return AdminServer(AdminApi(AppAdminHost(app)), keyHash = { app.settings.values.value.admin.keyHash }) { name ->
-                runCatching { assets.open("admin/$name").use { it.readBytes() } }.getOrNull()
-            }
+            return AdminServer(
+                AdminApi(AppAdminHost(app)),
+                keyHash = { app.settings.values.value.admin.keyHash },
+                page = { name -> runCatching { assets.open("admin/$name").use { it.readBytes() } }.getOrNull() },
+                context = app.statistics.adminMeter(),
+            )
         }
         val site = app.sites[id] ?: return null
-        return WebServer { SiteFiles(site.store.currentRoot(), app.settings.values.value.site(id)?.singlePageApp == true) }
+        return WebServer(app.statistics.watch(id)) { SiteFiles(site.store.currentRoot(), app.settings.values.value.site(id)?.singlePageApp == true) }
     }
 
     private fun open(id: String, state: ServerState.Running): ServerState {
@@ -171,6 +176,17 @@ class HostService : Service() {
             delay(RETRY_EVERY_MS)
             val running = _state.value as? HostState.Running ?: continue
             if ((running.servers.values + running.admin).any { it is ServerState.Failed }) work.launch { openAndClose() }
+        }
+    }
+
+    /** Adds up what the app needs, and keeps the numbers of the websites. */
+    private suspend fun measure() {
+        var minutes = 0
+        while (true) {
+            runCatching { app.statistics.usage() }.onFailure { Log.w(TAG, "Could not measure the app", it) }
+            // Not more often, because flash storage wears out.
+            if (++minutes % SAVE_EVERY_MINUTES == 0) app.statistics.save()
+            delay(MEASURE_EVERY_MS)
         }
     }
 
@@ -245,6 +261,8 @@ class HostService : Service() {
             jobs?.cancel()
             servers.values.forEach { it.server.stop() }
             servers.clear()
+            app.statistics.serving = false
+            app.statistics.save()
             releaseLocks()
             _state.value = HostState.Stopped
         }
@@ -310,6 +328,8 @@ class HostService : Service() {
         private const val NOTIFICATION_UPDATE = 2
         private const val CHECK_EVERY_MS = 15 * 60 * 1000L
         private const val RETRY_EVERY_MS = 60 * 1000L
+        private const val MEASURE_EVERY_MS = 60 * 1000L
+        private const val SAVE_EVERY_MINUTES = 5
         private const val WELCOME = "welcome"
         private const val ACTION_STOP = "io.github.lazydroidhost.app.STOP"
         private const val ACTION_SHOW = "io.github.lazydroidhost.app.SHOW"

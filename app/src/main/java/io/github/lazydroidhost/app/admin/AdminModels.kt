@@ -1,5 +1,6 @@
 package io.github.lazydroidhost.app.admin
 
+import io.github.lazydroidhost.app.stats.UsageJson
 import kotlinx.serialization.Serializable
 
 // What the API answers. Documented in docs/API.md: programs of other people read this, so fields are only added.
@@ -15,6 +16,8 @@ data class StatusJson(
     val settings: SettingsJson,
     val sites: List<SiteJson>,
     val problems: List<ProblemJson>,
+    /** What the app needs right now. Null if the phone doesn't say. */
+    val usage: UsageJson?,
 )
 
 @Serializable
@@ -68,6 +71,8 @@ data class SettingsJson(
     val appUpdates: String,
     val ownDomain: Boolean,
     val hasTunnelToken: Boolean,
+    /** Whether visits and the use of the phone are counted. */
+    val statistics: Boolean,
 )
 
 @Serializable
@@ -93,10 +98,16 @@ data class SiteJson(
     val checkedAt: Long?,
     /** What needs a look: the web server, the last check, or the temporary address. */
     val problems: List<String>,
+    val last24h: RecentJson,
+    /** Of all versions together. */
+    val diskBytes: Long,
 )
 
 @Serializable
-data class VersionJson(val id: String, val tag: String, val repo: String, val installedAt: Long, val live: Boolean)
+data class RecentJson(val requests: Long, val visitors: Long, val views: Long, val bytes: Long)
+
+@Serializable
+data class VersionJson(val id: String, val tag: String, val repo: String, val installedAt: Long, val live: Boolean, val bytes: Long?)
 
 /** [kind] is domain, temporary or local. */
 @Serializable

@@ -5,6 +5,7 @@ import android.content.IntentFilter
 import android.os.BatteryManager
 import android.os.Build
 import android.os.StatFs
+import android.util.Log
 import io.github.lazydroidhost.app.BuildConfig
 import io.github.lazydroidhost.app.HostApp
 import io.github.lazydroidhost.app.HostSettings
@@ -15,6 +16,9 @@ import io.github.lazydroidhost.app.service.HostService
 import io.github.lazydroidhost.app.service.HostState
 import io.github.lazydroidhost.app.service.ServerState
 import io.github.lazydroidhost.app.service.localAddresses
+import io.github.lazydroidhost.app.stats.StatsJson
+import io.github.lazydroidhost.app.stats.StatsRange
+import io.github.lazydroidhost.app.stats.UsageJson
 import io.github.lazydroidhost.app.tunnel.TunnelState
 import io.github.lazydroidhost.app.update.AppUpdateStatus
 
@@ -41,6 +45,14 @@ interface AdminHost {
     fun install(id: String, repo: Repo)
     fun check(id: String, repo: Repo, install: Boolean)
     fun activate(id: String, versionId: String)
+
+    /** What the app needs right now, or null if the phone doesn't say. */
+    fun usage(): UsageJson?
+    /** The size of each version of a website, by the ID of the version. */
+    fun versionSizes(id: String): Map<String, Long>
+    /** Of one website, or of all if [id] is null. */
+    fun stats(id: String?, range: StatsRange): StatsJson
+    fun clearStats(id: String?)
 
     fun restore(backup: HostSettings)
     fun checkApp()
@@ -92,6 +104,11 @@ class AppAdminHost(private val app: HostApp) : AdminHost {
         val deployer = app.sites[id]?.deployer ?: return
         deployer.status.value.versions.firstOrNull { it.folder == versionId }?.let(deployer::switchTo)
     }
+
+    override fun usage() = runCatching { app.usage() }.onFailure { Log.w("AdminHost", "Could not measure the app", it) }.getOrNull()
+    override fun versionSizes(id: String) = app.sites[id]?.let { app.meters.versions(it.store) }.orEmpty()
+    override fun stats(id: String?, range: StatsRange) = app.statistics.report(id, range)
+    override fun clearStats(id: String?) = app.statistics.clear(id)
 
     override fun restore(backup: HostSettings) = app.sites.restore(backup)
     override fun checkApp() { app.updater.check(install = false) }

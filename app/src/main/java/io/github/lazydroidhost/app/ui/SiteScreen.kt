@@ -5,6 +5,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -14,10 +15,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -44,9 +48,19 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.withContext
 
+internal enum class SiteTab(val title: String) { OVERVIEW("Overview"), STATISTICS("Statistics"), SETTINGS("Settings") }
+
 /** Everything about one website. */
 @Composable
-internal fun SiteScreen(app: HostApp, site: HostedSite, settings: SiteSettings, all: HostSettings, back: () -> Unit) {
+internal fun SiteScreen(
+    app: HostApp,
+    site: HostedSite,
+    settings: SiteSettings,
+    all: HostSettings,
+    tab: SiteTab,
+    onTab: (SiteTab) -> Unit,
+    back: () -> Unit,
+) {
     val state by HostService.state.collectAsStateWithLifecycle()
     val deploy by site.deployer.status.collectAsStateWithLifecycle()
     val domain by app.domainTunnel.state.collectAsStateWithLifecycle()
@@ -54,14 +68,26 @@ internal fun SiteScreen(app: HostApp, site: HostedSite, settings: SiteSettings, 
 
     fun change(edit: (SiteSettings) -> SiteSettings) = app.settings.update { it.withSite(site.id, edit) }
 
-    Page(settings.name, back) {
+    val tabs = @Composable {
+        SecondaryTabRow(selectedTabIndex = tab.ordinal) {
+            for (one in SiteTab.entries) Tab(selected = one == tab, onClick = { onTab(one) }, text = { Text(one.title) })
+        }
+    }
+    Page(settings.name, back, scroll = key(tab) { rememberScrollState() }, tabs = tabs) {
         if (server is ServerState.Failed) Text(server.message, color = MaterialTheme.colorScheme.error)
-        SiteCard(site.deployer, deploy, settings, ::change) { app.sites.install(site.id, it) }
-        AddressCard(site, settings, all, server, domain, ::change)
-        SiteSettingsCard(settings, all, ::change)
-        Remove(settings) {
-            back()
-            app.sites.remove(site.id)
+        when (tab) {
+            SiteTab.OVERVIEW -> {
+                SiteCard(site.deployer, deploy, settings, ::change) { app.sites.install(site.id, it) }
+                AddressCard(site, settings, all, server, domain, ::change)
+            }
+            SiteTab.STATISTICS -> StatsView(app, all, site.id)
+            SiteTab.SETTINGS -> {
+                SiteSettingsCard(settings, all, ::change)
+                Remove(settings) {
+                    back()
+                    app.sites.remove(site.id)
+                }
+            }
         }
     }
 }
@@ -85,7 +111,7 @@ private fun AddressCard(
             Text("Your own domain", style = MaterialTheme.typography.titleMedium)
             when {
                 !all.ownDomain || all.tunnelToken == null ->
-                    Muted("Off. Set up the tunnel for your domain on the home screen. All websites share it.")
+                    Muted("Off. Set up the tunnel for your domain under Connect. All websites share it.")
                 server !is ServerState.Running -> Muted("Connects when the web server runs.")
                 domain is TunnelState.Connected -> DomainAddress(settings.port, domain.routes, all.sites.map { it.port } + all.admin.port)
                 else -> TunnelProblem(domain)

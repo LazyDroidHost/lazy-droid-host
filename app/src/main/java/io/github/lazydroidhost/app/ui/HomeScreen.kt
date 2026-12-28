@@ -3,7 +3,6 @@ package io.github.lazydroidhost.app.ui
 import android.Manifest
 import android.app.KeyguardManager
 import android.os.Build
-import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ScrollState
@@ -15,6 +14,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
@@ -56,61 +56,56 @@ import io.github.lazydroidhost.app.service.HostService
 import io.github.lazydroidhost.app.service.HostState
 import io.github.lazydroidhost.app.service.ServerState
 import io.github.lazydroidhost.app.site.HostedSite
+import io.github.lazydroidhost.app.stats.NumbersJson
+import io.github.lazydroidhost.app.stats.StatsRange
+import io.github.lazydroidhost.app.stats.UsageJson
 import io.github.lazydroidhost.app.tunnel.TunnelState
 
-/** The whole app: the home screen, or the screen of one website on top of it. */
-@Composable
-fun AppScreen(app: HostApp) {
-    val sites by app.sites.all.collectAsStateWithLifecycle()
-    val settings by app.settings.values.collectAsStateWithLifecycle()
-    var openId by rememberSaveable { mutableStateOf<String?>(null) }
-    val site = sites.firstOrNull { it.id == openId }
-    val siteSettings = openId?.let(settings::site)
-    if (site != null && siteSettings != null) {
-        BackHandler { openId = null }
-        key(site.id) { SiteScreen(app, site, siteSettings, settings, back = { openId = null }) }
-    } else {
-        HomeScreen(app, sites, settings, open = { openId = it })
-    }
-}
-
-/** A scrolling page of cards. With [back], the title has an arrow. */
+/** A scrolling page of cards. With [back], the title has an arrow. [tabs] stay in place under it. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun Page(
     title: String,
     back: (() -> Unit)? = null,
     scroll: ScrollState = rememberScrollState(),
+    tabs: @Composable () -> Unit = {},
     content: @Composable ColumnScope.() -> Unit,
 ) {
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
-                navigationIcon = {
-                    if (back != null) IconButton(onClick = back) { Icon(painterResource(R.drawable.ic_back), "Back") }
-                },
-            )
+            Column {
+                TopAppBar(
+                    title = { Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    navigationIcon = {
+                        if (back != null) IconButton(onClick = back) { Icon(painterResource(R.drawable.ic_back), "Back") }
+                    },
+                )
+                tabs()
+            }
         },
     ) { padding ->
         Column(
-            Modifier
-                .fillMaxSize()
-                .padding(padding)
-                .imePadding()
-                .verticalScroll(scroll)
-                .padding(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            content = content,
-        )
+            Modifier.fillMaxSize().padding(padding).imePadding().verticalScroll(scroll),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Column(
+                // On a tablet or an unfolded phone, lines of full width would be hard to read.
+                Modifier.widthIn(max = 720.dp).fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                content = content,
+            )
+        }
     }
 }
 
+/** The server and all websites. */
 @Composable
-private fun HomeScreen(app: HostApp, sites: List<HostedSite>, settings: HostSettings, open: (String) -> Unit) {
+internal fun HomeScreen(app: HostApp, sites: List<HostedSite>, settings: HostSettings, scroll: ScrollState, open: (String) -> Unit) {
     val state by HostService.state.collectAsStateWithLifecycle()
     val domain by app.domainTunnel.state.collectAsStateWithLifecycle()
     val problems by app.problems.problems.collectAsStateWithLifecycle()
+    val usage = rememberFresh(state is HostState.Running) { if (state is HostState.Running) app.usage() else null }
+    val recent = rememberFresh(sites.size) { app.statistics.report(null, StatsRange.DAY).sites.associate { it.id to it.total } }
 
     // While the server runs, it does this by itself.
     LifecycleResumeEffect(state) {
@@ -118,27 +113,23 @@ private fun HomeScreen(app: HostApp, sites: List<HostedSite>, settings: HostSett
         onPauseOrDispose { }
     }
 
-    val scroll = rememberScrollState()
     Page("LazyDroidHost", scroll = scroll) {
         AppUpdateCard(app)
-        ServerCard(state, sites.size, new = settings.sites.all { it.repo == null })
+        ServerCard(state, sites.size, usage, new = settings.sites.all { it.repo == null })
         if (state is HostState.Running) BatteryCard()
         for (site in sites) {
             val siteSettings = settings.site(site.id) ?: continue
-            key(site.id) { SiteSummary(site, siteSettings, state, domain, install = { app.sites.install(site.id, it) }) { open(site.id) } }
+            key(site.id) {
+                SiteSummary(site, siteSettings, state, domain, recent?.get(site.id).takeIf { settings.statistics }, install = { app.sites.install(site.id, it) }) { open(site.id) }
+            }
         }
         OutlinedButton(onClick = { open(app.sites.add()) }, Modifier.fillMaxWidth()) { Text("Add a website") }
-        DomainCard(app.domainTunnel, domain, state is HostState.Running, settings, app.settings::update)
-        AdminCard(settings, state, domain, app.settings::update)
         ProblemsCard(problems) { id -> settings.site(id)?.name ?: "Website" }
-        SettingsCard(settings, app.settings::update)
-        BackupCard(app, settings)
-        AboutCard(app, settings, showUpdate = { scroll.animateScrollTo(0) })
     }
 }
 
 @Composable
-private fun ServerCard(state: HostState, sites: Int, new: Boolean) {
+private fun ServerCard(state: HostState, sites: Int, usage: UsageJson?, new: Boolean) {
     val context = LocalContext.current
     // The server also runs without the permission; only its notification stays hidden.
     val askThenStart = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
@@ -162,6 +153,9 @@ private fun ServerCard(state: HostState, sites: Int, new: Boolean) {
                     val running = state.servers.values.count { it is ServerState.Running }
                     Muted(if (running == sites) "Serving ${websites(sites)}." else "Serving $running of ${websites(sites)}.")
                 }
+            }
+            if (state is HostState.Running && usage != null) {
+                Muted("Processor ${percent(usage.cpuPercent)}, memory ${bytes(usage.memoryBytes)}, storage ${bytes(usage.diskBytes)}")
             }
             if (state is HostState.Running) {
                 OutlinedButton(onClick = { HostService.stop(context) }) { Text("Stop") }
@@ -194,6 +188,7 @@ private fun SiteSummary(
     settings: SiteSettings,
     state: HostState,
     domain: TunnelState,
+    recent: NumbersJson?,
     install: (Repo) -> Unit,
     open: () -> Unit,
 ) {
@@ -217,6 +212,9 @@ private fun SiteSummary(
                 }
                 if (settings.temporary && tunnel !is TunnelState.Connected) TunnelProblem(tunnel)
             }
+            if (recent != null && settings.repo != null) {
+                Muted("Last 24 hours: ${many(recent.visitors, "visitor")}, ${many(recent.requests, "request")}, ${bytes(recent.bytes)}")
+            }
             val record = deploy.record.takeIf { it.repo == settings.repo?.toString() }
             record?.problem?.let { Text(it, color = error) }
             record?.available?.let { Text("$it is ready to install.") }
@@ -224,7 +222,7 @@ private fun SiteSummary(
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (typed != null) Button(onClick = { install(typed) }) { Text("Install") }
                 if (settings.repo == null && typed == null) Button(onClick = open) { Text("Set up") }
-                else OutlinedButton(onClick = open) { Text("Settings") }
+                else OutlinedButton(onClick = open) { Text("Details") }
                 if (server is ServerState.Running) {
                     // runCatching: a phone without a browser would otherwise crash the app.
                     OutlinedButton(
@@ -237,7 +235,7 @@ private fun SiteSummary(
 }
 
 @Composable
-private fun SettingsCard(settings: HostSettings, update: ((HostSettings) -> HostSettings) -> Unit) {
+internal fun SettingsCard(settings: HostSettings, update: ((HostSettings) -> HostSettings) -> Unit) {
     // Until the first unlock after a restart, Android keeps the storage of apps encrypted.
     val keyguard = LocalContext.current.getSystemService(KeyguardManager::class.java)
     var locked by remember { mutableStateOf(false) }
@@ -248,13 +246,18 @@ private fun SettingsCard(settings: HostSettings, update: ((HostSettings) -> Host
 
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("Settings", style = MaterialTheme.typography.titleLarge)
+            Text("General", style = MaterialTheme.typography.titleLarge)
             SwitchRow(
                 "Start with the phone",
                 "After a restart, the websites come back by themselves, unless you stopped them." +
                     if (locked) " This phone has a screen lock, so it first has to be unlocked once." else "",
                 settings.startWithPhone,
             ) { on -> update { it.copy(startWithPhone = on) } }
+            SwitchRow(
+                "Statistics",
+                "Counts visits and what the app needs, on this phone only and without storing who visited.",
+                settings.statistics,
+            ) { on -> update { it.copy(statistics = on) } }
         }
     }
 }
