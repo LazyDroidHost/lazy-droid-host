@@ -205,6 +205,18 @@ class AdminApiTest {
         assertEquals(before.admin, host.settings.admin)
     }
 
+    @Test fun `puts the websites to sleep and wakes them up, and leaves the admin page alone`() {
+        assertTrue(call("GET", "status").read<StatusJson>().awake)
+        // Also through the tunnel, because the way back stays open.
+        repeat(2) { assertFalse(call("POST", "stop", cloudflare = true).read<StatusJson>().awake) }
+        assertFalse(call("GET", "status").read<StatusJson>().awake)
+        repeat(2) { assertTrue(call("POST", "start").read<StatusJson>().awake) }
+        assertEquals(listOf("stop", "stop", "start", "start"), host.done)
+        assertEquals(before, host.settings)
+        assertEquals("Use POST here.", call("GET", "stop").error(405))
+        assertEquals(404, call("POST", "start/x").status)
+    }
+
     @Test fun `nobody cuts off the tunnel they came through`() {
         val without = Backup.write(before.copy(ownDomain = false))
         listOf(

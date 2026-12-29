@@ -6,7 +6,7 @@ import android.content.Intent
 import io.github.lazydroidhost.app.BuildConfig
 
 /**
- * Brings the site back after the phone restarted or the app was updated, but only if it was on before.
+ * Brings the websites or the admin page back after the phone restarted or the app was updated, but only if it was on before.
  * Android lets apps start a foreground service from the background on these two occasions.
  */
 class BootReceiver : BroadcastReceiver() {

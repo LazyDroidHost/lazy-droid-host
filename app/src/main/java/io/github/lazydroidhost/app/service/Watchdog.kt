@@ -46,17 +46,17 @@ object Watchdog {
         context.getSystemService(JobScheduler::class.java).cancel(JOB)
     }
 
-    /** Starts the server if it's down, but only if the user wants it to run. [why] is for the log. */
+    /** Starts the server if it's down, but only if the user wants it to run. Websites that were asleep stay asleep. [why] is for the log. */
     fun revive(context: Context, why: String) {
         val settings = (context.applicationContext as HostApp).settings
         if (HostService.state.value != HostState.Stopped || !settings.shouldRun) return
         try {
-            HostService.start(context, why)
+            HostService.resume(context, why)
         } catch (e: IllegalStateException) {
             // Since Android 12, only apps without battery saving may do this in the background.
             Log.w(TAG, "Android doesn't let the server start", e)
             (context.applicationContext as HostApp).logs.tell("server", "Android doesn't let the app start the server while nobody looks at the phone.", error = true)
-            AppNotice.STOPPED.show(context, "Your websites are offline", "Android stopped the app. Tap to start it again.")
+            AppNotice.STOPPED.show(context, if (settings.awake) "Your websites are offline" else "The admin page is closed", "Android stopped the app. Tap to start it again.")
         }
     }
 

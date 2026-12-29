@@ -1,6 +1,7 @@
 package io.github.lazydroidhost.app
 
 import android.app.Application
+import android.util.Log
 import io.github.lazydroidhost.app.deploy.GitHubReleases
 import io.github.lazydroidhost.app.logs.Logs
 import io.github.lazydroidhost.app.logs.endings
@@ -9,6 +10,7 @@ import io.github.lazydroidhost.app.program.Runners
 import io.github.lazydroidhost.app.service.HostService
 import io.github.lazydroidhost.app.service.HostState
 import io.github.lazydroidhost.app.service.Watchdog
+import io.github.lazydroidhost.app.service.isUp
 import io.github.lazydroidhost.app.site.HostedSites
 import io.github.lazydroidhost.app.stats.PhoneMeters
 import io.github.lazydroidhost.app.stats.Statistics
@@ -23,12 +25,16 @@ import io.github.lazydroidhost.app.update.GitHubAppReleases
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.File
 
 /** Holds the app-wide singletons. */
@@ -123,12 +129,24 @@ class HostApp : Application() {
                 .distinctUntilChanged()
                 .collect(domainTunnel::connect)
         }
+        scope.launch {
+            settings.values.map { it.admin.open }.distinctUntilChanged().drop(1).collectLatest { open -> if (open) openAdmin() }
+        }
         scope.launch { problems.reportTunnel(domainTunnel, site = null) }
         scope.launch { logs.follow(domainTunnel, site = null) }
         scope.launch {
             settings.values.map { it.ownDomain && it.tunnelToken != null }.distinctUntilChanged()
                 .collect { wanted -> if (!wanted) problems.report(ProblemSource.TUNNEL, null) }
         }
+    }
+
+    /** Opens the admin page for a user who just switched it on. The websites stay asleep. */
+    private suspend fun openAdmin() {
+        // While the server runs, it does this by itself. But it may be about to end, because the page was just switched off.
+        withTimeoutOrNull(5_000) { HostService.state.first { it == HostState.Stopped } } ?: return
+        settings.switched(on = false)
+        // Android always allows it while the app is on the screen, and nobody can switch this on from anywhere else.
+        runCatching { HostService.resume(this, "because somebody switched it on") }.onFailure { Log.w("HostApp", "Android doesn't let the admin page open", it) }
     }
 
     /** Android then ends the app as usual, and says so too. But only this knows where it happened. */
@@ -145,7 +163,7 @@ class HostApp : Application() {
         statistics.usage(),
         siteDisk = sites.all.value.associate { site -> site.id to meters.versions(site.store).values.sum() },
         runnerDisk = sites.all.value.mapNotNull { site -> site.programDisk()?.let { (data, files) -> site.id to data + files } }.toMap(),
-        withAdmin = settings.values.value.admin.run { enabled && keyHash != null },
+        withAdmin = settings.values.value.admin.open,
     )
 
     /** Looks for a new version of this app, if it's time to. With [alone], also installs it, if the user wants that. */
@@ -158,9 +176,12 @@ class HostApp : Application() {
     }
 }
 
-/** Doesn't depend on the websites or their ports, so a change there never interrupts the others. */
+/**
+ * Doesn't depend on the websites or their ports, so a change there never interrupts the others. While they are asleep, it stays
+ * for the admin page.
+ */
 internal fun domainTarget(state: HostState, settings: HostSettings): TunnelTarget? =
-    if (state is HostState.Running && settings.ownDomain) settings.tunnelToken?.let(TunnelTarget::OwnDomain) else null
+    if (state.isUp && settings.ownDomain) settings.tunnelToken?.let(TunnelTarget::OwnDomain) else null
 
 internal suspend fun Logs.follow(tunnel: CloudflaredTunnel, site: String?) {
     var connected: TunnelState.Connected? = null

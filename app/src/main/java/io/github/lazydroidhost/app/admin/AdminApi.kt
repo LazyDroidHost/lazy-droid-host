@@ -46,7 +46,7 @@ class AdminException(val status: Int, message: String) : Exception(message)
  * What the admin page and the command line client can do. Documented in docs/API.md.
  *
  * The settings of the admin page itself are missing on purpose. Whoever finds a key can't use it to open further
- * doors, and nobody locks themselves out from far away.
+ * doors, and nobody locks themselves out from far away. That's also why "stop" only puts the websites to sleep.
  */
 class AdminApi(private val host: AdminHost, private val now: () -> Long = System::currentTimeMillis) {
     private val json = Json { encodeDefaults = true }
@@ -64,6 +64,7 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
         val id = path.getOrNull(1).orEmpty()
         return when (path.firstOrNull()) {
             "status" -> request.only(path.size == 1, "GET" to { ok(status(request.connection)) })
+            "start", "stop" -> request.only(path.size == 1, "POST" to { host.switch(on = path[0] == "start"); ok(status(request.connection)) })
             "settings" -> request.only(
                 path.size == 1,
                 "GET" to { ok(settings()) },
@@ -170,6 +171,7 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
 
     private fun status(connection: ConnectionJson) = StatusJson(
         time = now(),
+        awake = host.awake,
         app = app(),
         phone = host.phone(),
         connection = connection,

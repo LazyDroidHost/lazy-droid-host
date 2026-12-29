@@ -14,7 +14,8 @@ curl -H "Authorization: Bearer ldh-7k3m-..." http://192.168.1.50:8089/api/v1/sta
 
 | Request | What it does |
 | --- | --- |
-| `GET status` | Everything at once: app, phone, domain, settings, websites and last problems |
+| `GET status` | Everything at once: whether the websites are awake, app, phone, domain, settings, websites and last problems |
+| `POST stop`, `POST start` | Puts all websites to sleep, and [wakes them up](#asleep-and-awake). The answer is that of `status` |
 | `GET sites` | All websites |
 | `POST sites` | Adds one, and installs its newest release. Needs `repo`; takes all fields of `PATCH` |
 | `GET sites/<id>` | One website |
@@ -33,6 +34,17 @@ curl -H "Authorization: Bearer ldh-7k3m-..." http://192.168.1.50:8089/api/v1/sta
 | `DELETE log`, `DELETE sites/<id>/log` | Deletes that log |
 | `POST app/check`, `POST app/install` | Looks for a new version of the app, and installs it |
 | `GET backup`, `PUT backup` | The websites and settings as a file. `PUT` replaces all websites |
+
+## Asleep and awake
+
+`awake` in `status` says whether the websites are on. After `POST stop`, it's false: nobody can open the websites, temporary
+addresses are gone, and web apps have ended. This API, its page and the tunnel for your own domain stay, so `POST start` brings
+everything back. Temporary addresses are new ones then.
+
+- Both answer once it's done. Asking for what is already the case does no harm.
+- It stays like that after a restart of the phone or an update of the app.
+- While the websites are asleep, the phone doesn't look for new releases by itself. `check` and `install` still work.
+- `awake` is missing in versions up to beta 19. There, a stop on the phone also ended the API.
 
 ## A website
 
@@ -126,7 +138,7 @@ What the numbers mean is in [Statistics](STATISTICS.md).
 ```
 
 - `series` and `load` have one entry for each hour, day or month, by the phone's time zone, from the oldest to the newest.
-  The numbers in `load` are null while the server was off.
+  The numbers in `load` are null while the websites were off.
 - `visitors` can't be added up: whoever came on two days is in both, but only once in `total`.
 - `pages` and the other lists have the 20 most common entries. Across several websites, the same page can be from any of them.
 - `sites` and `load` are empty for a single website. In `sites`, `total` has the same fields as above.

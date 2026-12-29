@@ -4,7 +4,7 @@ The app has an **admin page**: a website for you alone, to manage the phone from
 works from [another Android phone or tablet](#from-another-android-device), and from the command line, with a small program
 called `ldh`. Both can manage several phones.
 
-You can add, change and remove websites, install releases, go back to an older version, see the [statistics](STATISTICS.md)
+You can start and stop your websites, add, change and remove them, install releases, go back to an older version, see the [statistics](STATISTICS.md)
 and [logs](LOGS.md), change settings, save a backup, and update the app.
 
 ## Switch it on
@@ -69,6 +69,16 @@ and can change most things. How to install it is on its own page:
 Then connect, with the address of the admin page and the key. It's in development. What it can't do yet, for example
 statistics and backups, is on the admin page and in `ldh`.
 
+## Asleep, but still there
+
+**Stop** puts all websites to sleep. Nobody can open them then, but the admin page stays open, so you can wake them up from
+anywhere: with **Start** on the admin page, with `ldh start`, or on the phone. The tunnel for your own domain stays connected too.
+
+- The notification stays, and says that the websites are asleep. The app needs a little battery for that.
+- After a restart of the phone, the websites are still asleep, and the admin page is open again. That needs
+  **Start with the phone**, under **Settings**.
+- **To end everything**, turn off **Admin page** and tap **Stop**.
+
 ## The command line
 
 `ldh` is one file for macOS, Linux and Windows. It has its own page, with the download, how to install it, and all commands:
@@ -85,7 +95,7 @@ To write your own program, see the [API](API.md).
 
 ## What it can't do
 
-- **Start or stop the app.** After a stop, nobody could reach it to start it again.
+- **End the app.** Nobody could reach it to start it again. **Stop** only puts the websites to sleep.
 - **Change the admin page**: its key, port or local network. That's only in the app, so nobody who finds a key can open
   further doors with it.
 - **Switch off your own domain, or change its token, while you're connected through it.** You would cut yourself off.
@@ -97,7 +107,7 @@ To write your own program, see the [API](API.md).
 
 | What you see | What to do |
 | --- | --- |
-| The page doesn't open | Is the app awake, and **Admin page** on? From another device, **Local network** has to be on, or a route set up |
+| The page doesn't open | Is **Admin page** on, and does the app show its notification? From another device, **Local network** has to be on, or a route set up |
 | It doesn't open on the same Wi-Fi | Guest networks often keep devices apart. Use another network, or your own domain |
 | "The key is missing or wrong" | Somebody created a new key. Create another one in the app |
 | "Cloudflare Access is in front of the phone" | `ldh` and LazyDroid Companion need a service token, see [above](#protect-it-with-cloudflare-access) |

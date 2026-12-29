@@ -77,7 +77,8 @@ about 15 minutes.
 - **Keep it plugged in**, somewhere cool. A battery that is always full ages faster and can swell, so look at the phone
   now and then. If it can limit charging to 80%, turn that on.
 - **After a restart**, the websites come back by themselves. If the phone has a screen lock, unlock it once first.
-- **The notification comes back** when you swipe it away, as long as the websites are online. To end both, tap **Stop**.
+- **The notification comes back** when you swipe it away, as long as the websites are online. To end both, tap **Stop**. If the
+  [admin page](ADMIN.md) is on, the notification stays for it.
 - **To check on it**, open the app. It shows the last problems, also those that solved themselves.
 - **To see who visits**, and how much of the phone the websites need, open [**Statistics**](STATISTICS.md).
 - **To find out what happened**, for example last night, read the [**logs**](LOGS.md).
@@ -95,7 +96,8 @@ update, the websites are offline for a few seconds, and temporary addresses chan
 
 1. On the old phone, under **Settings** > **Backup**, tap **Save to a file**. Send the file to the new phone, for example by email. There
    are no passwords in it.
-2. Tap **Stop** on the old phone.
+2. On the old phone, turn off **Admin page** under **Connect**, if it's on. Then tap **Stop**. Otherwise both phones use the
+   tunnel for your own domain.
 3. On the new phone, do steps 1 and 2 of this guide. Then tap **Restore** and choose the file. The websites that were on
    the new phone are replaced, and the ones from the backup are downloaded again.
 4. If you use your own domain, enter the [token](OWN-DOMAIN.md#step-1-get-a-token) again. Your addresses stay the same.

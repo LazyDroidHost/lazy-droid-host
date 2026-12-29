@@ -44,6 +44,8 @@ class FakeAdminHost(override var settings: HostSettings) : AdminHost {
     var usage: UsageJson? = null
     val done = mutableListOf<String>()
 
+    override var awake = true
+    override fun switch(on: Boolean) { awake = on; done += if (on) "start" else "stop" }
     override fun change(edit: (HostSettings) -> HostSettings) { settings = edit(settings) }
     override fun phone() = PhoneJson("Pixel", "16", 80, true, 30.5, 1_000_000)
     override fun localAddresses() = listOf("192.0.2.5")

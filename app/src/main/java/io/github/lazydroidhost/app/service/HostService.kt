@@ -54,8 +54,19 @@ import java.io.File
 sealed interface HostState {
     data object Stopped : HostState
     data object Starting : HostState
+    /** Only the admin page is there, and the tunnel to it. The websites are off until somebody wakes them up. */
+    data class Asleep(val admin: ServerState?) : HostState
     /** [servers] has one entry for each website, by its ID. */
     data class Running(val servers: Map<String, ServerState>, val admin: ServerState? = null) : HostState
+}
+
+/** Whether the service does its work, with or without the websites. */
+internal val HostState.isUp get() = this is HostState.Running || this is HostState.Asleep
+
+internal val HostState.adminServer: ServerState? get() = when (this) {
+    is HostState.Running -> admin
+    is HostState.Asleep -> admin
+    HostState.Stopped, HostState.Starting -> null
 }
 
 sealed interface ServerState {
@@ -65,7 +76,8 @@ sealed interface ServerState {
 }
 
 /**
- * Keeps the web servers alive, one for each website. A foreground service with a permanent notification, which holds wake
+ * Keeps the web servers alive, one for each website, and one for the admin page. If that is on, a stop only puts the
+ * websites to sleep: otherwise nobody could wake them up from elsewhere. A foreground service with a permanent notification, which holds wake
  * and Wi-Fi locks so the phone keeps answering with its screen off.
  */
 class HostService : Service() {
@@ -76,21 +88,25 @@ class HostService : Service() {
     private var jobs: Job? = null
     private var destroyed = false
 
+    /** Whether the websites are on. Only changes on [work]. */
+    private val awake = MutableStateFlow(false)
+
     /** Whether this service was asked to run, and not to stop since. Only used on the main thread. */
     private var shouldRun = false
+    private var lastStart = 0
     private var wakeLock: PowerManager.WakeLock? = null
     private var wifiLock: WifiManager.WifiLock? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStart = startId
         if (intent?.action == ACTION_STOP) {
-            shouldRun = false
             app.settings.switched(on = false)
-            Watchdog.rest(this)
-            // Only if nothing asked for a start since.
-            stopSelf(startId)
-            return START_NOT_STICKY
+            if (!app.settings.values.value.admin.open) {
+                end()
+                return START_NOT_STICKY
+            }
         }
         if (intent?.action == ACTION_SHOW) {
             // A swipe can arrive just after a stop, and must not start anything.
@@ -98,27 +114,54 @@ class HostService : Service() {
             return if (shouldRun) START_STICKY else START_NOT_STICKY
         }
         shouldRun = true
-        app.settings.switched(on = true)
+        // After Android has ended the app, it starts the service again without an intent.
+        val wake = when (intent?.action) {
+            ACTION_STOP -> false
+            ACTION_RESUME -> app.settings.awake
+            else -> intent != null || app.settings.awake
+        }
+        app.settings.switched(on = wake)
         goForeground()
         Watchdog.watch(this)
         AppNotice.STOPPED.cancel(this)
         // Opening and closing ports can block, which the main thread must not do.
         val why = if (intent == null) "by Android, after the app had ended" else intent.getStringExtra(EXTRA_WHY) ?: "by hand"
-        work.launch { start(why) }
-        // After Android kills the app for memory, it starts the service again without an intent.
+        work.launch { run(wake, why) }
         return START_STICKY
+    }
+
+    /** Ends the service, unless something asked for a start since. */
+    private fun end() {
+        shouldRun = false
+        Watchdog.rest(this)
+        stopSelf(lastStart)
+    }
+
+    /** Somebody switched the admin page off while the websites were asleep. Then there is nothing left to do. */
+    private fun endIfIdle() {
+        if (shouldRun && !app.settings.awake && !app.settings.values.value.admin.open) end()
     }
 
     private class OpenServer(val server: HttpServer, val state: ServerState.Running)
 
-    private fun start(why: String) {
-        if (destroyed || jobs != null) return
+    /** Wakes the websites up, or puts them to sleep. The first time, also starts everything else. */
+    private fun run(wake: Boolean, why: String) {
+        if (destroyed || (jobs != null && awake.value == wake)) return
+        if (jobs != null) {
+            if (wake) app.logs.serverStarted(why) else app.logs.fellAsleep(why)
+            awake.value = wake
+            openAndClose()
+            app.statistics.serving = wake
+            if (!wake) app.statistics.save()
+            return
+        }
         _state.value = HostState.Starting
-        app.logs.serverStarted(why)
+        if (wake) app.logs.serverStarted(why) else app.logs.adminOpened(why)
         runCatching { unpackWelcomePage() }.onFailure { Log.e(TAG, "Could not unpack the welcome page", it) }
         holdLocks()
+        awake.value = wake
         openAndClose()
-        app.statistics.serving = true
+        app.statistics.serving = wake
         jobs = background.launch {
             launch { followSettings() }
             launch { app.runners.updateAlone() }
@@ -127,7 +170,8 @@ class HostService : Service() {
             launch { notifyAppUpdate() }
             launch { measure() }
             launch { followNetwork() }
-            checkForReleases()
+            // Whoever wakes the websites up wants the newest ones, so that starts the wait over.
+            awake.collectLatest { checkForReleases(websites = it) }
         }
     }
 
@@ -142,13 +186,14 @@ class HostService : Service() {
         // First all that closes: another website may be waiting for the port.
         servers.entries.removeAll { (id, open) -> (wanted[id] != open.state).also { if (it) open.server.stop() } }
         val states = wanted.mapValues { (id, state) -> if (id in servers) state else open(id, state) }
-        _state.value = HostState.Running(states - HostSettings.ADMIN, states[HostSettings.ADMIN])
+        val admin = states[HostSettings.ADMIN]
+        _state.value = if (awake.value) HostState.Running(states - HostSettings.ADMIN, admin) else HostState.Asleep(admin)
+        if (wanted.isEmpty() && !awake.value) ContextCompat.getMainExecutor(this).execute { endIfIdle() }
     }
 
     private fun HostSettings.wantedServers(): Map<String, ServerState.Running> {
-        val all = sites.associate { it.id to ServerState.Running(it.port, it.localNetwork, app.sites[it.id]?.deployer?.status?.value?.live?.isProgram == true) }
-        val open = admin.enabled && admin.keyHash != null
-        return if (open) all + (HostSettings.ADMIN to ServerState.Running(admin.port, admin.localNetwork)) else all
+        val all = if (!awake.value) emptyMap() else sites.associate { it.id to ServerState.Running(it.port, it.localNetwork, app.sites[it.id]?.deployer?.status?.value?.live?.isProgram == true) }
+        return if (admin.open) all + (HostSettings.ADMIN to ServerState.Running(admin.port, admin.localNetwork)) else all
     }
 
     /** Null while the website is being removed. */
@@ -191,8 +236,9 @@ class HostService : Service() {
     private suspend fun retryFailed() {
         while (true) {
             delay(RETRY_EVERY_MS)
-            val running = _state.value as? HostState.Running ?: continue
-            if ((running.servers.values + running.admin).any { it is ServerState.Failed }) work.launch { openAndClose() }
+            val state = _state.value
+            val websites = (state as? HostState.Running)?.servers?.values.orEmpty()
+            if ((websites + state.adminServer).any { it is ServerState.Failed }) work.launch { openAndClose() }
         }
     }
 
@@ -220,7 +266,7 @@ class HostService : Service() {
             // Not more often, because flash storage wears out.
             if (++minutes % SAVE_EVERY_MINUTES == 0) app.statistics.save()
             // Only adds to the end of a file, so it may be more often.
-            app.logs.alive()
+            if (awake.value) app.logs.alive()
             app.logs.flush()
             if (minutes % TIDY_EVERY_MINUTES == 0) app.logs.tidy()
             delay(MEASURE_EVERY_MS)
@@ -237,10 +283,10 @@ class HostService : Service() {
         }
     }
 
-    /** Runs as long as the server does. The wake lock keeps the waits from stretching. */
-    private suspend fun checkForReleases() {
+    /** Runs as long as the server does. The wake lock keeps the waits from stretching. While the [websites] are asleep, only looks for the app. */
+    private suspend fun checkForReleases(websites: Boolean) {
         while (true) {
-            for (settings in app.settings.values.value.sites) {
+            if (websites) for (settings in app.settings.values.value.sites) {
                 if (settings.repo == null || settings.updates == UpdateMode.OFF) continue
                 app.sites[settings.id]?.deployer?.check(settings.repo, install = settings.updates == UpdateMode.AUTOMATIC)?.join()
             }
@@ -302,7 +348,7 @@ class HostService : Service() {
             app.statistics.serving = false
             app.statistics.save()
             releaseLocks()
-            app.logs.serverStopped(byUser)
+            app.logs.serverStopped(byUser, wasAwake = awake.value)
             _state.value = HostState.Stopped
         }
         super.onDestroy()
@@ -320,15 +366,17 @@ class HostService : Service() {
         val show = PendingIntent.getService(
             this, 2, Intent(this, HostService::class.java).setAction(ACTION_SHOW), PendingIntent.FLAG_IMMUTABLE,
         )
+        val wake = PendingIntent.getService(this, 3, Intent(this, HostService::class.java), PendingIntent.FLAG_IMMUTABLE)
+        val awake = app.settings.awake
         val notification: Notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(ContextCompat.getColor(this, R.color.brand_violet))
-            .setContentTitle("LazyDroidHost is awake")
-            .setContentText("Your websites are served from this phone")
+            .setContentTitle(if (awake) "LazyDroidHost is awake" else "Your websites are asleep")
+            .setContentText(if (awake) "Your websites are served from this phone" else "The admin page is still open")
             .setOngoing(true)
             .setDeleteIntent(show)
             .setContentIntent(openApp())
-            .addAction(0, "Stop", stop)
+            .addAction(0, if (awake) "Stop" else "Start", if (awake) stop else wake)
             .build()
         val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
@@ -373,6 +421,7 @@ class HostService : Service() {
         private const val NO_NETWORK = ""
         private const val WELCOME = "welcome"
         private const val ACTION_STOP = "io.github.lazydroidhost.app.STOP"
+        private const val ACTION_RESUME = "io.github.lazydroidhost.app.RESUME"
         private const val EXTRA_WHY = "why"
         private const val ACTION_SHOW = "io.github.lazydroidhost.app.SHOW"
 
@@ -390,18 +439,22 @@ class HostService : Service() {
         val state: StateFlow<HostState> = _state.asStateFlow()
 
         /**
-         * Starts the web servers. If they're running, nothing changes: they follow the settings by themselves.
-         * [why] is for the log. Without it, somebody did that by hand.
+         * Starts the web servers, or wakes them up. If they're running, nothing changes: they follow the settings by
+         * themselves. [why] is for the log. Without it, somebody did that by hand.
          */
         fun start(context: Context, why: String? = null) =
             ContextCompat.startForegroundService(context, Intent(context, HostService::class.java).putExtra(EXTRA_WHY, why))
 
+        /** Brings back what was there before: the websites, or only the admin page. */
+        fun resume(context: Context, why: String) =
+            ContextCompat.startForegroundService(context, Intent(context, HostService::class.java).setAction(ACTION_RESUME).putExtra(EXTRA_WHY, why))
+
         /**
-         * Asks the running service to stop. Sent the same way as a start, so the two arrive in order:
+         * Puts the websites to sleep. Without an admin page that could wake them up, the service ends. Sent the same way as a start, so the two arrive in order:
          * Android crashes an app whose service is stopped before a pending start reached it.
          */
-        fun stop(context: Context) {
-            context.startService(Intent(context, HostService::class.java).setAction(ACTION_STOP))
+        fun stop(context: Context, why: String? = null) {
+            context.startService(Intent(context, HostService::class.java).setAction(ACTION_STOP).putExtra(EXTRA_WHY, why))
         }
     }
 }

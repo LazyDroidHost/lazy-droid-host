@@ -62,10 +62,19 @@ class SettingsTest {
     }
 
     @Test fun `knows when the server should come back`() {
-        assertTrue("ended by Android or an update", shouldRun(switchedOn = true, restarted = false, startWithPhone = false))
-        assertTrue(shouldRun(switchedOn = true, restarted = true, startWithPhone = true))
-        assertFalse(shouldRun(switchedOn = true, restarted = true, startWithPhone = false))
-        assertFalse("stopped by the user", shouldRun(switchedOn = false, restarted = true, startWithPhone = true))
+        assertTrue("ended by Android or an update", shouldRun(awake = true, adminOpen = false, restarted = false, startWithPhone = false))
+        assertTrue(shouldRun(awake = true, adminOpen = false, restarted = true, startWithPhone = true))
+        assertFalse(shouldRun(awake = true, adminOpen = false, restarted = true, startWithPhone = false))
+        assertFalse("stopped by the user", shouldRun(awake = false, adminOpen = false, restarted = true, startWithPhone = true))
+    }
+
+    @Test fun `comes back for the admin page while the websites are asleep`() {
+        assertTrue(shouldRun(awake = false, adminOpen = true, restarted = false, startWithPhone = false))
+        assertTrue(shouldRun(awake = false, adminOpen = true, restarted = true, startWithPhone = true))
+        assertFalse(shouldRun(awake = false, adminOpen = true, restarted = true, startWithPhone = false))
+        assertFalse("no key yet", AdminSettings(enabled = true).open)
+        assertFalse(AdminSettings(keyHash = "x").open)
+        assertTrue(AdminSettings(enabled = true, keyHash = "x").open)
     }
 
     @Test fun `changes one website only`() {
@@ -91,12 +100,14 @@ class SettingsTest {
         assertNull(temporaryTarget("main", running, settings))
         assertEquals(TunnelTarget.Temporary(8091), temporaryTarget(shop.id, running, settings))
         assertNull(temporaryTarget(shop.id, HostState.Stopped, settings))
+        assertNull(temporaryTarget(shop.id, HostState.Asleep(ServerState.Running(8089, false)), settings))
         assertNull(temporaryTarget(shop.id, HostState.Running(mapOf(shop.id to ServerState.Failed("taken"))), settings))
     }
 
     @Test fun `the tunnel for the own domain doesn't depend on the websites`() {
         val on = HostSettings(listOf(blog, shop), ownDomain = true, tunnelToken = "secret")
         assertEquals(TunnelTarget.OwnDomain("secret"), domainTarget(HostState.Running(emptyMap()), on))
+        assertEquals("for the admin page", TunnelTarget.OwnDomain("secret"), domainTarget(HostState.Asleep(null), on))
         assertNull(domainTarget(HostState.Stopped, on))
         assertNull(domainTarget(HostState.Running(emptyMap()), on.copy(ownDomain = false)))
         assertNull(domainTarget(HostState.Running(emptyMap()), on.copy(tunnelToken = null)))

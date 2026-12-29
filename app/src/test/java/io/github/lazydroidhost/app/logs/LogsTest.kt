@@ -127,6 +127,24 @@ class LogsTest {
         assertEquals("an update takes a moment", "The server was started by hand.", texts()[texts().size - 2])
     }
 
+    @Test fun `sleep isn't an outage`() {
+        logs.serverStarted("by hand")
+        logs.fellAsleep("by hand")
+        time += 3 * 3_600_000
+        logs.adminOpened("after the update of the app")
+        logs.serverStarted("from the admin page or ldh")
+        assertEquals(
+            listOf(
+                "The server was started by hand.", "The websites were put to sleep by hand. The admin page stays open.",
+                "The admin page was opened after the update of the app. The websites are asleep.", "The server was started from the admin page or ldh.",
+            ),
+            texts(),
+        )
+        logs.fellAsleep("by hand")
+        logs.serverStopped(byUser = true, wasAwake = false)
+        assertEquals("The admin page was closed.", texts().last())
+    }
+
     @Test fun `writes down requests with or without statistics`() {
         val counted = mutableListOf<Hit>()
         val statistics = object : Watch {

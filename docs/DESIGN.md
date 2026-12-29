@@ -189,8 +189,11 @@ folders.
   browser's storage, which belongs to one port only.
 - **The page can only run its own script**, and only talk to its own server. The browser enforces that
   (Content Security Policy).
-- **What the key can't do:** change the admin page itself, stop the app, or cut the tunnel it came through. A key in
-  the wrong hands can still replace websites, so a new key is one tap away, and works at once.
+- **Stop puts the websites to sleep, and leaves the admin page open.** Otherwise nobody could start them again from
+  elsewhere. The service goes on for the page, with its notification and locks, and keeps the tunnel for the own domain. Without
+  an admin page, a stop ends the service. What the user chose survives a restart of the phone, an update, and Android ending the app.
+- **What the key can't do:** change the admin page itself, end the app, or cut the tunnel it came through. A key in
+  the wrong hands can still stop or replace websites, so a new key is one tap away, and works at once.
 - **No HTTPS on the local network.** Browsers would warn about a certificate that the phone made itself, and people would
   learn to click such warnings away. The tunnel has real HTTPS.
 - **Cloudflare Access is a suggestion, not a condition.** The page recommends it as long as requests come through

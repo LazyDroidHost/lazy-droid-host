@@ -9,6 +9,8 @@ import kotlinx.serialization.Serializable
 data class StatusJson(
     /** The phone's clock, to tell how old the times below are. All times are in milliseconds since 1970. */
     val time: Long,
+    /** Whether the websites are on. While they're asleep, only this API and its page are there. */
+    val awake: Boolean,
     val app: AppJson,
     val phone: PhoneJson,
     val connection: ConnectionJson,
