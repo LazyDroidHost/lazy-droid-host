@@ -29,6 +29,10 @@ The **Runners** in `runner/`, in which [web apps](docs/WEB-APPS.md) run, are bui
 are the same app under different names. **Count up `runner` in `gradle/libs.versions.toml` when you change anything in `runner/`**, or phones
 keep the old one.
 
+The look of the app is in `design/`. **[LazyDroid Companion](https://github.com/LazyDroidHost/lazy-droid-companion) has a copy of
+that folder.** After a change is merged here, run `scripts/copy-design.sh <folder of lazy-droid-companion>`, and open a pull
+request there too.
+
 Debug builds install as a separate app, "LazyDroidHost Debug", next to a release build.
 
 To test the web server, start it in the app and forward its port to your computer. The

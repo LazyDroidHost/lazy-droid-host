@@ -14,4 +14,5 @@ dependencyResolutionManagement {
 }
 rootProject.name = "lazy-droid-hosting"
 include(":app")
+include(":design")
 include(":runner")
