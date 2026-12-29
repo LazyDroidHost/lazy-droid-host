@@ -2,11 +2,13 @@ package io.github.lazydroidhost.app.ui
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Card
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,10 +36,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import io.github.lazydroidhost.app.R
 import io.github.lazydroidhost.app.SiteSettings
+import io.github.lazydroidhost.design.Header
+import io.github.lazydroidhost.design.Muted
+import io.github.lazydroidhost.design.Page
+import io.github.lazydroidhost.design.SiteTile
 
 /** All websites as short rows, to drag them into another order. [move] gets the ID and the new index. */
 @Composable
-internal fun OrderScreen(sites: List<SiteSettings>, move: (String, Int) -> Unit, back: () -> Unit) {
+internal fun OrderScreen(sites: List<SiteSettings>, asleep: Boolean, move: (String, Int) -> Unit, back: () -> Unit) {
     // While a row is dragged, the new order is only here.
     var order by remember(sites) { mutableStateOf(sites) }
     var dragged by remember(sites) { mutableStateOf<String?>(null) }
@@ -54,9 +60,8 @@ internal fun OrderScreen(sites: List<SiteSettings>, move: (String, Int) -> Unit,
         offset -= steps * rowHeight
     }
 
-    Page("Order of the websites", back) {
-        Muted("Drag a website by its handle, up or down.")
-        Card(Modifier.fillMaxWidth()) {
+    Page({ Header("Order of the websites", "Drag them by the handle, up or down", asleep = asleep, back = back) }) {
+        Card(Modifier.fillMaxWidth(), RoundedCornerShape(20.dp)) {
             Column(Modifier.padding(vertical = 8.dp)) {
                 order.forEachIndexed { index, site ->
                     key(site.id) {
@@ -74,9 +79,11 @@ internal fun OrderScreen(sites: List<SiteSettings>, move: (String, Int) -> Unit,
                                         CustomAccessibilityAction("Move down") { move(site.id, index + 1); true }.takeIf { index < order.lastIndex },
                                     )
                                 }
-                                .padding(start = 20.dp, end = 8.dp),
+                                .padding(start = 16.dp, end = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
                         ) {
+                            SiteTile(site.name, index, asleep)
                             Column(Modifier.weight(1f).padding(vertical = 12.dp)) {
                                 // Names often differ only at their end, such as "shop-1" and "shop-2".
                                 Text(site.name, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.MiddleEllipsis)

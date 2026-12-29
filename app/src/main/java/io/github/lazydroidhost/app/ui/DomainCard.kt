@@ -1,17 +1,15 @@
 package io.github.lazydroidhost.app.ui
 
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -25,7 +23,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
@@ -38,10 +38,19 @@ import io.github.lazydroidhost.app.tunnel.Route
 import io.github.lazydroidhost.app.tunnel.TunnelState
 import io.github.lazydroidhost.app.tunnel.TunnelToken
 import io.github.lazydroidhost.app.tunnel.addressOf
+import io.github.lazydroidhost.design.Muted
+import io.github.lazydroidhost.design.Panel
+import io.github.lazydroidhost.design.StateMark
+import io.github.lazydroidhost.design.SwitchRow
+import io.github.lazydroidhost.design.Symbol
+import io.github.lazydroidhost.design.SymbolIcon
+import io.github.lazydroidhost.design.SymbolRow
+import io.github.lazydroidhost.design.Wrong
+import io.github.lazydroidhost.design.symbolSize
 import kotlinx.coroutines.delay
 
 /** The addresses on the internet that lead to the website on [port]. */
-internal fun publicAddresses(port: Int, domain: TunnelState, temporary: TunnelState): List<String> = listOfNotNull(
+internal fun publicAddresses(port: Int, domain: TunnelState, temporary: TunnelState?): List<String> = listOfNotNull(
     (domain as? TunnelState.Connected)?.routes?.addressOf(port),
     (temporary as? TunnelState.Connected)?.url,
 )
@@ -55,26 +64,24 @@ internal fun DomainCard(
     settings: HostSettings,
     update: ((HostSettings) -> HostSettings) -> Unit,
 ) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SwitchRow(
-                "My own domain",
-                "Puts the websites on the internet through one Cloudflare Tunnel. Each one can have its own address.",
-                settings.ownDomain,
-            ) { on -> update { it.copy(ownDomain = on) } }
-            if (!settings.ownDomain) return@Column
-            Token(settings) { token -> update { it.copy(tunnelToken = token) } }
-            if (settings.tunnelToken == null) return@Column
-            when {
-                !serverRuns -> Muted("Connects when you tap Start.")
-                state is TunnelState.Connected -> {
-                    Text("Connected", color = MaterialTheme.colorScheme.primary)
-                    Domains(state.routes, settings)
-                }
-                else -> TunnelProblem(state)
+    Panel {
+        SwitchRow(
+            "My own domain",
+            "Puts the websites on the internet through one Cloudflare Tunnel. Each one can have its own address.",
+            settings.ownDomain, Symbol.WEBSITE,
+        ) { on -> update { it.copy(ownDomain = on) } }
+        if (!settings.ownDomain) return@Panel
+        Token(settings) { token -> update { it.copy(tunnelToken = token) } }
+        if (settings.tunnelToken == null) return@Panel
+        when {
+            !serverRuns -> Muted("Connects when you tap Start.")
+            state is TunnelState.Connected -> {
+                StateMark("Connected", Symbol.GOOD)
+                Domains(state.routes, settings)
             }
-            TunnelLogView(tunnel)
+            else -> TunnelProblem(state)
         }
+        TunnelLogView(tunnel)
     }
 }
 
@@ -85,13 +92,10 @@ private fun Domains(routes: List<Route>, settings: HostSettings) {
     for (route in routes) {
         val site = settings.sites.firstOrNull { route.leadsTo(it.port) }
         when {
-            settings.admin.enabled && route.leadsTo(settings.admin.port) -> Text("${route.hostname}${route.path} \u2192 the admin page")
-            site != null -> Text("${route.hostname}${route.path} \u2192 ${site.name}, port ${site.port}")
+            settings.admin.enabled && route.leadsTo(settings.admin.port) -> SymbolRow(Symbol.SCREEN, "Admin page", "${route.hostname}${route.path}")
+            site != null -> SymbolRow(Symbol.WEBSITE, site.name, "${route.hostname}${route.path}, to port ${site.port}")
             // Routes to other devices may be there on purpose. One to this phone should end at a website.
-            route.port != null -> Text(
-                "${route.hostname}${route.path} \u2192 port ${route.port}, which no website here uses.",
-                color = MaterialTheme.colorScheme.error,
-            )
+            route.port != null -> Wrong("${route.hostname}${route.path} leads to port ${route.port}, which no website here uses.")
         }
     }
     if (missing.isNotEmpty() && rememberWaited()) {
@@ -104,7 +108,7 @@ private fun Domains(routes: List<Route>, settings: HostSettings) {
 internal fun DomainAddress(port: Int, routes: List<Route>, missing: @Composable () -> Unit) {
     val address = routes.addressOf(port)
     if (address != null) {
-        SelectionContainer { Text(address, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge) }
+        AddressRow(Symbol.WEBSITE, "Your own domain", address)
         return
     }
     routes.firstOrNull { it.leadsTo(port) }?.let { return Text("All addresses of ${it.hostname} lead here.") }
@@ -119,6 +123,17 @@ internal fun MissingRoute(port: Int, routes: List<Route>, usedPorts: List<Int>) 
         Muted("If ${it.hostname} is meant for this website, change its service URL to http://localhost:$port instead.")
     }
     RouteSteps(port)
+}
+
+/** An address that a tap opens. The button at its end copies it. */
+@Composable
+internal fun AddressRow(symbol: Symbol, kind: String, url: String) {
+    val context = LocalContext.current
+    val links = LocalUriHandler.current
+    // runCatching: a phone without a browser would otherwise crash the app.
+    SymbolRow(symbol, kind, url.removeSuffix("/"), { runCatching { links.openUri(url) } }) {
+        IconButton(onClick = { copy(context, "Address", url) }) { SymbolIcon(Symbol.COPY, Modifier.symbolSize(20.dp), "Copy", MaterialTheme.colorScheme.onSurfaceVariant) }
+    }
 }
 
 /** The routes arrive a moment after the connection. Until then, it's too early to say that one is missing. */
@@ -136,7 +151,8 @@ private fun rememberWaited(): Boolean {
 private fun Token(settings: HostSettings, save: (String?) -> Unit) {
     if (settings.tunnelToken != null) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Token saved", Modifier.weight(1f))
+            StateMark("Token saved", Symbol.KEY, MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.weight(1f))
             TextButton(onClick = { save(null) }) { Text("Remove") }
         }
         return
@@ -172,19 +188,18 @@ private fun Token(settings: HostSettings, save: (String?) -> Unit) {
 @Composable
 internal fun TemporaryStatus(state: TunnelState) {
     val url = (state as? TunnelState.Connected)?.url ?: return TunnelProblem(state)
-    SelectionContainer { Text(url, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge) }
+    AddressRow(Symbol.CLOUD, "Temporary address", url)
 }
 
 /** Why a tunnel isn't connected. */
 @Composable
 internal fun TunnelProblem(state: TunnelState) {
-    val error = MaterialTheme.colorScheme.error
     when (state) {
         TunnelState.Off, TunnelState.Connecting, is TunnelState.Connected -> Text("Connecting\u2026")
-        TunnelState.NotBundled -> Text("This phone's processor isn't supported.", color = error)
-        TunnelState.WaitingForNetwork -> Text("Waiting for a network.", color = error)
+        TunnelState.NotBundled -> Wrong("This phone's processor isn't supported.")
+        TunnelState.WaitingForNetwork -> Wrong("Waiting for a network.")
         is TunnelState.Reconnecting ->
-            Text(listOfNotNull("Not connected. Trying again.", state.reason).joinToString(" "), color = error)
+            Wrong(listOfNotNull("Not connected. Trying again.", state.reason).joinToString(" "))
     }
 }
 

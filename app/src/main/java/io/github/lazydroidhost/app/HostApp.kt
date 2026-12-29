@@ -22,6 +22,7 @@ import io.github.lazydroidhost.app.tunnel.TunnelTarget
 import io.github.lazydroidhost.app.update.ApkInstaller
 import io.github.lazydroidhost.app.update.AppUpdater
 import io.github.lazydroidhost.app.update.GitHubAppReleases
+import io.github.lazydroidhost.design.LookStore
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -43,6 +44,9 @@ class HostApp : Application() {
 
     lateinit var settings: SettingsStore
         private set
+
+    /** Dark or light, only for the screens of this phone. */
+    val look by lazy { LookStore(this) }
     lateinit var logs: Logs
         private set
     lateinit var problems: ProblemLog

@@ -41,11 +41,11 @@ A website comes from a **repository** on GitHub, which is the place where its fi
 2. Under **Repository**, enter `LazyDroidHost/demo-static-generic` and tap **Install**.
 3. The app goes to **Overview**. After a few seconds, the version shows up under **On this phone**, marked **Live**.
 
-Go back to **Websites** and tap **Open**. The phone now shows the website that it serves itself.
+Under **Addresses**, tap the address. The phone now shows the website that it serves itself.
 
 ## 4. Put it online
 
-**To try it out**, tap **Details** on the website's card, then **Settings**, and turn on **Temporary address**. After up to half a minute, an
+**To try it out**, tap the website's card, then **Settings**, and turn on **Temporary address**. After up to half a minute, an
 address appears that ends in `trycloudflare.com`. Open it on another device. Anyone who has the address can see the
 website. The address changes with every start.
 
@@ -79,10 +79,13 @@ about 15 minutes.
 - **After a restart**, the websites come back by themselves. If the phone has a screen lock, unlock it once first.
 - **The notification comes back** when you swipe it away, as long as the websites are online. To end both, tap **Stop**. If the
   [admin page](ADMIN.md) is on, the notification stays for it.
-- **To check on it**, open the app. It shows the last problems, also those that solved themselves.
+- **To check on it**, open the app. It shows the last problems, also those that solved themselves. While the websites are
+  asleep, everything about them is grey.
 - **To see who visits**, and how much of the phone the websites need, open [**Statistics**](STATISTICS.md).
 - **To find out what happened**, for example last night, read the [**logs**](LOGS.md).
-- **To manage it from your computer**, switch on the [admin page](ADMIN.md) under **Connect**.
+- **To manage it from your computer**, switch on the [admin page](ADMIN.md) under **Connect**. For another Android phone,
+  there is [LazyDroid Companion](https://github.com/LazyDroidHost/lazy-droid-companion).
+- **Dark or light?** The app follows the phone. Under **Settings** > **Look**, you can choose one.
 
 ## Update the app
 

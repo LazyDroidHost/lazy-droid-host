@@ -3,11 +3,9 @@ package io.github.lazydroidhost.app.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
@@ -29,6 +27,12 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.lazydroidhost.app.HostApp
 import io.github.lazydroidhost.app.program.ProgramSetting
 import io.github.lazydroidhost.app.site.HostedSite
+import io.github.lazydroidhost.design.Choice
+import io.github.lazydroidhost.design.Muted
+import io.github.lazydroidhost.design.Section
+import io.github.lazydroidhost.design.SwitchRow
+import io.github.lazydroidhost.design.Symbol
+import io.github.lazydroidhost.design.Wrong
 
 /** The form for what a web app wants to know. Shows nothing if it doesn't want to know anything. */
 @Composable
@@ -47,19 +51,16 @@ internal fun AppSettingsCard(app: HostApp, site: HostedSite) {
         problem = runCatching { app.sites.fillIn(site.id, typed.toMap()) }.exceptionOrNull()?.let { it.message ?: it.javaClass.simpleName }
         if (problem == null) typed.clear()
     }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-            Text("Settings of the web app", style = MaterialTheme.typography.titleLarge)
-            Muted(
-                if (asked.waiting) "${asked.version.tag} needs them before it can go live. Until then, everything stays as it is."
-                else "The web app asks for them. They're encrypted on this phone. When you save, it starts again.",
-            )
-            for (setting in asked.settings) key(setting.name) {
-                Field(setting, typed[setting.name], asked.values[setting.name], setting.name in asked.filled) { typed[setting.name] = it }
-            }
-            problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-            Button(enabled = typed.isNotEmpty() && fits, onClick = ::save) { Text("Save") }
+    Section("Settings of the web app", Symbol.SETTINGS) {
+        Muted(
+            if (asked.waiting) "${asked.version.tag} needs them before it can go live. Until then, everything stays as it is."
+            else "The web app asks for them. They're encrypted on this phone. When you save, it starts again.",
+        )
+        for (setting in asked.settings) key(setting.name) {
+            Field(setting, typed[setting.name], asked.values[setting.name], setting.name in asked.filled) { typed[setting.name] = it }
         }
+        problem?.let { Wrong(it) }
+        Button(enabled = typed.isNotEmpty() && fits, onClick = ::save) { Text("Save") }
     }
 }
 

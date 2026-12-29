@@ -8,21 +8,17 @@ import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
-import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -38,7 +34,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -48,29 +43,34 @@ import io.github.lazydroidhost.app.deploy.Activity
 import io.github.lazydroidhost.app.deploy.DeployStatus
 import io.github.lazydroidhost.app.deploy.Deployer
 import io.github.lazydroidhost.app.deploy.Repo
+import io.github.lazydroidhost.design.Choice
+import io.github.lazydroidhost.design.Muted
+import io.github.lazydroidhost.design.Section
+import io.github.lazydroidhost.design.Symbol
+import io.github.lazydroidhost.design.SymbolButton
+import io.github.lazydroidhost.design.SymbolRow
+import io.github.lazydroidhost.design.Working
+import io.github.lazydroidhost.design.Wrong
+import io.github.lazydroidhost.design.palette
 import kotlinx.coroutines.delay
 
 /** What the website serves: its repository, the last check, and the versions on this phone. */
 @Composable
-internal fun SiteCard(deployer: Deployer, status: DeployStatus, settings: SiteSettings, setUp: () -> Unit) {
+internal fun SiteCard(deployer: Deployer, status: DeployStatus, settings: SiteSettings, asleep: Boolean, setUp: () -> Unit) {
     val repo = settings.repo
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Website", style = MaterialTheme.typography.titleLarge)
-            if (repo == null) {
-                Muted("Nothing is installed yet. Visitors see a welcome page.")
-                Button(onClick = setUp) { Text("Set up") }
-            } else {
-                SelectionContainer { Text("$repo", style = MaterialTheme.typography.bodyLarge) }
-                // A record of another repository is history until the first check of this one is done.
-                CheckRow(deployer, status, repo, settings.updates)
-            }
-            if (status.versions.isNotEmpty()) {
-                HorizontalDivider()
-                Versions(deployer, status)
-            }
+    Section("Website", Symbol.WEBSITE) {
+        if (repo == null) {
+            Muted("Nothing is installed yet. Visitors see a welcome page.")
+            Button(onClick = setUp) { Text("Set up") }
+        } else {
+            SelectionContainer { Text("$repo") }
+            val checked = status.record.takeIf { it.repo == repo.toString() }?.checkedAt?.let { "Last checked ${ago(it)}" }
+            status.live?.let { SymbolRow(Symbol.GOOD, "${it.tag} is live", checked, tint = if (asleep) MaterialTheme.colorScheme.onSurfaceVariant else palette.good) }
+            // A record of another repository is history until the first check of this one is done.
+            CheckRow(deployer, status, repo, settings.updates)
         }
     }
+    if (status.versions.isNotEmpty()) Section("On this phone", Symbol.PHONE) { Versions(deployer, status) }
 }
 
 /** Which repository the website comes from, and what happens with its new releases. */
@@ -83,32 +83,29 @@ internal fun SourceCard(
 ) {
     var editing by rememberSaveable { mutableStateOf(false) }
     val repo = settings.repo
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Website", style = MaterialTheme.typography.titleLarge)
-            if (repo == null || editing) {
-                RepoField(
-                    initial = repo?.toString() ?: settings.typedRepo,
-                    // Kept for a new website, so going back, for example to add its route, doesn't lose it.
-                    onType = { text -> if (repo == null) change { it.copy(typedRepo = text) } },
-                    onCancel = { editing = false }.takeIf { repo != null },
-                ) { chosen ->
-                    editing = false
-                    install(chosen)
-                }
-            } else {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("$repo", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
-                    TextButton(onClick = { editing = true }) { Text("Change") }
-                }
-                HorizontalDivider()
-                Text("New releases", style = MaterialTheme.typography.titleMedium)
-                Modes(settings.updates) { mode ->
-                    change { it.copy(updates = mode) }
-                    if (mode != UpdateMode.OFF) deployer.check(repo, install = mode == UpdateMode.AUTOMATIC)
-                }
-                if (settings.updates != UpdateMode.OFF) Muted("Checks every 15 minutes while the server runs.")
+    Section("Website", Symbol.WEBSITE) {
+        if (repo == null || editing) {
+            RepoField(
+                initial = repo?.toString() ?: settings.typedRepo,
+                // Kept for a new website, so going back, for example to add its route, doesn't lose it.
+                onType = { text -> if (repo == null) change { it.copy(typedRepo = text) } },
+                onCancel = { editing = false }.takeIf { repo != null },
+            ) { chosen ->
+                editing = false
+                install(chosen)
             }
+        } else {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text("$repo", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                TextButton(onClick = { editing = true }) { Text("Change") }
+            }
+            HorizontalDivider()
+            Text("New releases", style = MaterialTheme.typography.titleMedium)
+            Modes(settings.updates) { mode ->
+                change { it.copy(updates = mode) }
+                if (mode != UpdateMode.OFF) deployer.check(repo, install = mode == UpdateMode.AUTOMATIC)
+            }
+            if (settings.updates != UpdateMode.OFF) Muted("Checks every 15 minutes while the server runs.")
         }
     }
 }
@@ -161,36 +158,24 @@ private fun CheckRow(deployer: Deployer, status: DeployStatus, repo: Repo, mode:
     val available = record?.available
     when (val activity = status.activity) {
         Activity.Idle -> {
-            record?.problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+            record?.problem?.let { Wrong(it) }
             when {
                 available != null -> Text("$available is ready to install.")
-                record?.checkedAt != null -> Muted("Last checked ${ago(record.checkedAt)}.")
+                status.live == null && record?.checkedAt != null -> Muted("Last checked ${ago(record.checkedAt)}.")
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 if (available != null) {
                     Button(onClick = { deployer.check(repo, install = true, retry = true) }) { Text("Install") }
                 }
-                OutlinedButton(
-                    onClick = {
-                        val install = mode == UpdateMode.AUTOMATIC
-                        deployer.check(repo, install = install, retry = install)
-                    },
-                ) { Text("Check now") }
+                SymbolButton("Check now", Symbol.REFRESH) {
+                    val install = mode == UpdateMode.AUTOMATIC
+                    deployer.check(repo, install = install, retry = install)
+                }
             }
         }
         Activity.Checking -> Working("Checking for a new release", null)
         is Activity.Downloading -> Working("Downloading ${activity.tag}", activity.percent)
         is Activity.Unpacking -> Working("Unpacking ${activity.tag}", null)
-    }
-}
-
-@Composable
-internal fun Working(text: String, percent: Int?) {
-    Muted(text)
-    if (percent == null) {
-        LinearProgressIndicator(Modifier.fillMaxWidth())
-    } else {
-        LinearProgressIndicator(progress = { percent / 100f }, modifier = Modifier.fillMaxWidth())
     }
 }
 
@@ -210,22 +195,8 @@ internal fun Modes(selected: UpdateMode, modes: List<UpdateMode> = UpdateMode.en
     }
 }
 
-/** One radio button of a group. The whole row can be tapped. */
-@Composable
-internal fun Choice(text: String, selected: Boolean, onClick: () -> Unit) {
-    Row(
-        Modifier.fillMaxWidth().selectable(selected, role = Role.RadioButton, onClick = onClick).padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        RadioButton(selected = selected, onClick = null)
-        Text(text)
-    }
-}
-
 @Composable
 private fun Versions(deployer: Deployer, status: DeployStatus) {
-    Text("On this phone", style = MaterialTheme.typography.titleMedium)
     // The repository is only worth its space when there is more than one.
     val mixed = status.versions.map { it.repo }.distinct().size > 1
     for (version in status.versions) {

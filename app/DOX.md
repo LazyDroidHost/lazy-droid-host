@@ -45,9 +45,10 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 
 ## Work Guidance
 - Text in the app is English, written directly in the Kotlin code. `src/main/res/values/strings.xml` only has what Android itself shows.
-- The app is always dark. Colors come from `ui/Theme.kt`.
+- The look comes from `../design/`, which LazyDroid Companion shares: colors for dark and light, symbols, headers, cards and charts. What both apps could use goes there, and only what knows this app stays in `ui/`.
+- Everything about the websites is grey while they're asleep. Pass that on to the header, the tiles and the rings. Charts of the past keep their colors.
+- A website has its color by its place in the list, everywhere.
 - A website's Overview has no settings. It shows how things are, with actions such as "Check now". Switches and fields go under Settings, which may repeat what the Overview shows.
-- A chart shows one thing in one color, `ChartColor`, which is checked against the dark and the light background. Its numbers are also there as text.
 
 ## Verification
 - From the repository root: `./gradlew testDebugUnitTest lintDebug assembleDebug`.
@@ -64,16 +65,18 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - **Safe updates of web apps** — tries a new version out, and goes back to the old one with its data. Start: `deploy/Deployer.kt`. Files: `program/ProgramHost.kt`, `program/RunnerStarter.kt`, `site/SiteStore.kt`, `../runner/`.
 - **Versions and rollback** — keeps three versions on the phone and switches between them. Start: `site/SiteStore.kt`. Files: `deploy/Deployer.kt`, `ui/SiteCard.kt`.
 - **Public address** — runs cloudflared, follows its log, and reconnects after network changes. Start: `tunnel/CloudflaredTunnel.kt`. Files: `tunnel/`, `ui/DomainCard.kt`, `ui/SiteScreen.kt`.
+- **Way to the phone** — shows whether everyone, the local network or only this phone can open the websites. Start: `ui/ConnectScreen.kt`. Files: `ui/DomainCard.kt`, `ui/AdminCard.kt`.
+- **Look** — auto, dark or light, chosen under Settings. Start: `ui/MainActivity.kt`. Files: `HostApp.kt`, `ui/HomeScreen.kt`, `../design/`, `src/main/res/values-night/`.
 - **Own-domain steps** — where to get the token, and how to add the route. Start: `ui/DomainGuide.kt`. Files: `ui/DomainCard.kt`, `../docs/OWN-DOMAIN.md`.
 - **Keep running** — foreground service with its notification and locks, awake or asleep, the regular checks, the start with the phone, and the battery question. Start: `service/HostService.kt`. Files: `service/Watchdog.kt`, `service/BootReceiver.kt`, `ui/HealthCards.kt`, `src/main/AndroidManifest.xml`.
 - **App updates** — finds new versions of the app itself, downloads and checks them, and hands them to Android. Start: `update/AppUpdater.kt`. Files: `update/`, `ui/AppCards.kt`, `service/AppNotice.kt`, `service/BootReceiver.kt`.
 - **Backup** — the settings as a file, and back. Start: `Backup.kt`. Files: `ui/BackupCard.kt`, `site/HostedSites.kt`.
 - **Admin page and API** — manages the phone from a browser or a program, on its own port and with a key. Start: `admin/AdminApi.kt`. Files: `admin/`, `src/main/assets/admin/`, `ui/AdminCard.kt`, `service/HostService.kt`, `../docs/API.md`.
-- **Statistics** — counts visits, keeps them by hour, day and month, and measures what the app and each website need. Start: `stats/Statistics.kt`. Files: `stats/`, `web/WebServer.kt`, `service/HostService.kt`, `ui/StatsView.kt`, `ui/Chart.kt`, `../docs/STATISTICS.md`.
+- **Statistics** — counts visits, keeps them by hour, day and month, and measures what the app and each website need. Start: `stats/Statistics.kt`. Files: `stats/`, `web/WebServer.kt`, `service/HostService.kt`, `ui/StatsView.kt`, `../design/`, `../docs/STATISTICS.md`.
 - **Logs** — writes down what happens to the app and each website, with every request, and why the app ended. Start: `logs/Logs.kt`. Files: `logs/`, `HostApp.kt`, `service/HostService.kt`, `ui/LogView.kt`, `src/main/assets/admin/log.js`, `../docs/LOGS.md`.
 - **Last problems** — remembers what went wrong, and for how long. Start: `ProblemLog.kt`. Files: `HostApp.kt`, `ui/HealthCards.kt`.
 - **Settings** — what the user chose, with the token encrypted. Start: `Settings.kt`. Files: `SecretBox.kt`, `ui/HomeScreen.kt`, `ui/SiteScreen.kt`.
-- **Screens** — four sections with a menu at the bottom, or at the side on wide screens, and one screen per website with tabs. All made of cards. Start: `ui/AppScreen.kt`. Files: `ui/HomeScreen.kt`, `ui/SiteScreen.kt`, `ui/`.
+- **Screens** — four sections with a menu at the bottom, or at the side on wide screens, and one screen per website with tabs. Start: `ui/AppScreen.kt`. Files: `ui/HomeScreen.kt`, `ui/SiteScreen.kt`, `ui/`, `../design/`.
 
 ## Child DOX Index
 - (none)
