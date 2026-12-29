@@ -68,5 +68,7 @@ already runs Cloudflare Tunnel inside an Android app.
 
 The app includes [cloudflared](https://github.com/cloudflare/cloudflared) by Cloudflare, under the
 [Apache License 2.0](https://github.com/cloudflare/cloudflared/blob/master/LICENSE).
+Its titles are in the font [Space Grotesk](https://github.com/floriankarsten/space-grotesk), under the
+[SIL Open Font License](design/SPACE-GROTESK-LICENSE.txt).
 
 [BSD 3-Clause](LICENSE) © Joseph Baking

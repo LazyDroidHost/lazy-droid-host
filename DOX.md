@@ -235,5 +235,6 @@ When the owning doc lies inside a nested root, make the update there — but say
 ## Child DOX Index
 
 - app/ — the Android app: web server, release installer, tunnel, service and screens.
+- design/ — the look that this app shares with LazyDroid Companion, which has a copy of it.
 - runner/ — the small apps in which web apps run, apart from the main app and from each other.
 - site/ — the project's website, published with GitHub Pages.
