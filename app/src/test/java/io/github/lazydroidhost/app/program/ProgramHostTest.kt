@@ -80,8 +80,10 @@ class ProgramHostTest {
         wishes.value = run("v1")
         assertTrue(waitFor<ProgramState.Running>().port > 0)
         assertEquals(listOf("hello from v1"), lines)
+        // It's told a moment after the state changes. A new wish before that could end the program first.
+        waitUntil("v1 of the web app is running.")
         wishes.value = run("v2")
-        runBlocking { withTimeout(5_000) { while ("v2 of the web app is running." !in events) kotlinx.coroutines.delay(10) } }
+        waitUntil("v2 of the web app is running.")
         wishes.value = ProgramWish.Nothing
         waitFor<ProgramState.Off>()
         // The first one has ended before the second one starts: they have the same data.
