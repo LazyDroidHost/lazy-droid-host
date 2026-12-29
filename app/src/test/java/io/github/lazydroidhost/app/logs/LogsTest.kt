@@ -32,7 +32,11 @@ class LogsTest {
     private var settings = HostSettings(listOf(blog, SiteSettings("a1", 8091)))
     private lateinit var logs: Logs
 
-    @Before fun open() { logs = Logs(temp.root, { settings }, CoroutineScope(Dispatchers.Default)) { time } }
+    @Before fun open() {
+        // As if the app had ended. Otherwise the one before still writes to the same files.
+        if (::logs.isInitialized) logs.flush()
+        logs = Logs(temp.root, { settings }, CoroutineScope(Dispatchers.Default)) { time }
+    }
 
     private fun read(site: String? = null) = logs.read(site, LogQuery()).entries.reversed()
     private fun texts(site: String? = null) = read(site).map { it.text }

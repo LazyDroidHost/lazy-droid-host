@@ -5,6 +5,10 @@ import io.github.lazydroidhost.app.SiteSettings
 import io.github.lazydroidhost.app.deploy.RefusedException
 import io.github.lazydroidhost.app.deploy.Repo
 import io.github.lazydroidhost.app.site.SiteVersion
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertThrows
@@ -73,16 +77,28 @@ class ProgramPackageTest {
     // Signatures
 
     private val repo = Repo("Me", "App")
-    private val sha = "bc4a71180870f7945155fbb02f4b0a2e3faa2a62d6d31b7039013055ed19869a"
+
+    /** The same file is in LazyDroidHost/ldh, with a test that does the same. So a phone never refuses what ldh packs. */
+    private val examples = Json.parseToJsonElement(javaClass.getResource("/web-app-examples.json")!!.readText()).jsonObject
+
+    @Test fun `agrees with ldh about what is fine`() {
+        fun packed(manifest: JsonElement) = folder(manifest.toString(), "server" to program(), "bin/server" to program())
+        val accepted = examples.getValue("accepted").jsonObject
+        val refused = examples.getValue("refused").jsonObject
+        assertTrue(accepted.isNotEmpty() && refused.isNotEmpty())
+        for ((name, manifest) in accepted) {
+            assertNull(name, runCatching { find(packed(manifest)) }.exceptionOrNull())
+        }
+        for ((name, manifest) in refused) assertThrows(name, RefusedException::class.java) { find(packed(manifest)) }
+    }
 
     /** Made by `ldh sign`. */
-    private val real = """{
-      "key": "MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcDQgAEBMqligeW2EFsLfUZRE1jVw76SLOVKHDT1v4crLW/205ZqlRX/iBLOHGGOfCm2WzTEybh5X4wGT4hBYNKSKPVMw==",
-      "signature": "MEQCIEzjmCxboI8uAaI+NAIW3w80cY81otF5uUOe7d/zvv1gAiBX7bb0y+vqDa5DNu7iI3c04PzJaD0rpmsyUB+zj4WkRw=="
-    }"""
+    private val signed = examples.getValue("signature").jsonObject
+    private val real = signed.getValue("file").toString()
+    private val sha = signed.getValue("sha256").jsonPrimitive.content
 
     @Test fun `knows the signatures of ldh`() {
-        val fingerprint = "d09c808561bd6c860b70e4d97096ba8ade454515120cc49f4e55274406bbd9c0"
+        val fingerprint = signed.getValue("fingerprint").jsonPrimitive.content
         assertEquals(fingerprint, ProgramSignature.signer(real, repo, "v1.0.0", sha))
         assertEquals(fingerprint, ProgramSignature.signer(real, Repo("me", "app"), "v1.0.0", sha.uppercase()))
     }
