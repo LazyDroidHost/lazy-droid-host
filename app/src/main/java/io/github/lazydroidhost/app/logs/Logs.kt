@@ -187,10 +187,20 @@ class Logs(
         alive()
     }
 
-    /** With [byUser], somebody wanted that. */
-    fun serverStopped(byUser: Boolean) {
+    /** Somebody wanted that, so the time until the next start isn't an outage. */
+    fun fellAsleep(why: String) {
+        aliveFile.delete()
+        tell("server", "The websites were put to sleep $why. The admin page stays open.")
+    }
+
+    /** The server was started, but only for the admin page. */
+    fun adminOpened(why: String) = tell("server", "The admin page was opened $why. The websites are asleep.")
+
+    /** With [byUser], somebody wanted that. If the websites weren't awake, it was only about the admin page. */
+    fun serverStopped(byUser: Boolean, wasAwake: Boolean = true) {
         if (byUser) aliveFile.delete()
-        tell("server", if (byUser) "The server was stopped." else "Android stopped the server.", error = !byUser)
+        val what = if (wasAwake) "server" else "admin page"
+        tell("server", if (byUser) "The $what was ${if (wasAwake) "stopped" else "closed"}." else "Android stopped the $what.", error = !byUser)
         flush()
     }
 

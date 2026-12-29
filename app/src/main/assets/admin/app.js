@@ -196,6 +196,7 @@ function render() {
   $('notices').replaceChildren(...notices());
   $('phone').replaceChildren(...tiles());
   $('sites').replaceChildren(...(status.sites.length ? status.sites.map(siteCard) : [el('p', { class: 'muted' }, 'No websites yet.')]));
+  $('sleep').hidden = !status.awake;
   $('order').hidden = status.sites.length < 2;
   $('settings').replaceChildren(domainCard(), appCard(), logCard(), backupCard());
   $('problems-section').hidden = !status.problems.length;
@@ -217,6 +218,10 @@ function render() {
 function notices() {
   const update = status.app.update;
   const list = [];
+  if (!status.awake) {
+    list.push(el('p', { class: 'notice' }, 'The websites are asleep. Nobody can open them. ',
+      el('button', { 'data-focus': 'start', class: 'primary', onclick: () => send('POST', 'start', undefined, 'The websites are awake.') }, 'Start')));
+  }
   if (status.connection.cloudflare && !status.connection.access) {
     list.push(el('p', { class: 'notice' },
       'Anyone on the internet can open this login page. Put Cloudflare Access in front, which first checks who somebody is.',
@@ -232,6 +237,10 @@ function notices() {
   }
   return list;
 }
+
+$('sleep').addEventListener('click', () => ask('Put all websites to sleep?',
+  'Nobody can open them until somebody taps Start, here or on the phone. This page stays open. Temporary addresses change.', 'Stop',
+  () => send('POST', 'stop', undefined, 'The websites are asleep.')));
 
 function installApp() {
   ask('Update the app?', 'The websites and this page are offline for a few seconds, and temporary addresses change.', 'Update',

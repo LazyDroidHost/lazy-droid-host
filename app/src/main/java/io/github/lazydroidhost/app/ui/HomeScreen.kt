@@ -59,6 +59,7 @@ import io.github.lazydroidhost.app.program.ProgramState
 import io.github.lazydroidhost.app.service.HostService
 import io.github.lazydroidhost.app.service.HostState
 import io.github.lazydroidhost.app.service.ServerState
+import io.github.lazydroidhost.app.service.isUp
 import io.github.lazydroidhost.app.site.HostedSite
 import io.github.lazydroidhost.app.stats.NumbersJson
 import io.github.lazydroidhost.app.stats.StatsRange
@@ -127,7 +128,7 @@ internal fun HomeScreen(
     Page("LazyDroidHost", scroll = scroll) {
         AppUpdateCard(app)
         ServerCard(state, sites.size, usage, new = settings.sites.all { it.repo == null })
-        if (state is HostState.Running) BatteryCard()
+        if (state.isUp) BatteryCard()
         for (siteSettings in settings.sites) {
             val site = sites.firstOrNull { it.id == siteSettings.id } ?: continue
             key(site.id) {
@@ -157,13 +158,14 @@ private fun ServerCard(state: HostState, sites: Int, usage: UsageJson?, new: Boo
         Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text(
                 when (state) {
-                    HostState.Stopped -> "Asleep"
+                    HostState.Stopped, is HostState.Asleep -> "Asleep"
                     HostState.Starting -> "Waking up"
                     is HostState.Running -> "Awake"
                 },
                 style = MaterialTheme.typography.headlineSmall,
             )
             when {
+                state is HostState.Asleep -> Muted("Start to serve your websites from this phone. The admin page is open.")
                 state !is HostState.Running -> Muted("Start to serve your websites from this phone.")
                 sites == 0 -> Muted("No websites yet.")
                 else -> {

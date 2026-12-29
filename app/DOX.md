@@ -40,7 +40,7 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - What a program prints has a file of its own, apart from the log of its website. What is in it is up to the program.
 - Counting and logging must never delay or break an answer, and everything in it that grows with visitors has a limit.
 - The admin page and `ldh`, in `LazyDroidHost/ldh`, use the API, and so do other people's programs. Within `v1`, only add to it, and keep `../docs/API.md` in line.
-- Everything in the API needs the key. It must not change the settings of the admin page, stop the app, or give out secrets. `AdminApiTest.kt` checks that.
+- Everything in the API needs the key. It must not change the settings of the admin page, end the app, or give out secrets. It can put the websites to sleep and wake them up, because the admin page stays open meanwhile. `AdminApiTest.kt` checks that.
 - The admin page is plain HTML, CSS and JavaScript without a build step. No cookies, no code or fonts from elsewhere, no inline scripts or styles, and text from outside never becomes HTML.
 
 ## Work Guidance
@@ -65,7 +65,7 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - **Versions and rollback** — keeps three versions on the phone and switches between them. Start: `site/SiteStore.kt`. Files: `deploy/Deployer.kt`, `ui/SiteCard.kt`.
 - **Public address** — runs cloudflared, follows its log, and reconnects after network changes. Start: `tunnel/CloudflaredTunnel.kt`. Files: `tunnel/`, `ui/DomainCard.kt`, `ui/SiteScreen.kt`.
 - **Own-domain steps** — where to get the token, and how to add the route. Start: `ui/DomainGuide.kt`. Files: `ui/DomainCard.kt`, `../docs/OWN-DOMAIN.md`.
-- **Keep running** — foreground service with its notification and locks, the regular checks, the start with the phone, and the battery question. Start: `service/HostService.kt`. Files: `service/Watchdog.kt`, `service/BootReceiver.kt`, `ui/HealthCards.kt`, `src/main/AndroidManifest.xml`.
+- **Keep running** — foreground service with its notification and locks, awake or asleep, the regular checks, the start with the phone, and the battery question. Start: `service/HostService.kt`. Files: `service/Watchdog.kt`, `service/BootReceiver.kt`, `ui/HealthCards.kt`, `src/main/AndroidManifest.xml`.
 - **App updates** — finds new versions of the app itself, downloads and checks them, and hands them to Android. Start: `update/AppUpdater.kt`. Files: `update/`, `ui/AppCards.kt`, `service/AppNotice.kt`, `service/BootReceiver.kt`.
 - **Backup** — the settings as a file, and back. Start: `Backup.kt`. Files: `ui/BackupCard.kt`, `site/HostedSites.kt`.
 - **Admin page and API** — manages the phone from a browser or a program, on its own port and with a key. Start: `admin/AdminApi.kt`. Files: `admin/`, `src/main/assets/admin/`, `ui/AdminCard.kt`, `service/HostService.kt`, `../docs/API.md`.

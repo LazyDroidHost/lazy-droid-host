@@ -49,7 +49,10 @@ data class AdminSettings(
     val localNetwork: Boolean = false,
     /** Of the key that opens it. Nobody can read the key itself from here. */
     val keyHash: String? = null,
-)
+) {
+    /** Without a key, nobody could open it. */
+    val open get() = enabled && keyHash != null
+}
 
 data class HostSettings(
     /** In the order the user wants to see them. */
@@ -139,10 +142,12 @@ internal object SitesCodec {
 }
 
 /**
- * Whether the server should be running. A phone that restarted since the last start is up to [startWithPhone]. Without a
- * restart, it only stops when the user says so: Android or an update may have ended the app.
+ * Whether the server should be running, with the websites if they are [awake], or else only for the admin page. A phone that
+ * restarted since the last start is up to [startWithPhone]. Without a restart, it only stops when the user says so: Android
+ * or an update may have ended the app.
  */
-internal fun shouldRun(switchedOn: Boolean, restarted: Boolean, startWithPhone: Boolean) = switchedOn && (!restarted || startWithPhone)
+internal fun shouldRun(awake: Boolean, adminOpen: Boolean, restarted: Boolean, startWithPhone: Boolean) =
+    (awake || adminOpen) && (!restarted || startWithPhone)
 
 class SettingsStore(private val context: Context) {
     private val prefs = context.getSharedPreferences("host", Context.MODE_PRIVATE)
@@ -179,7 +184,10 @@ class SettingsStore(private val context: Context) {
     /** Hears about every change, with the settings before and after it. */
     var onChange: (HostSettings, HostSettings) -> Unit = { _, _ -> }
 
-    /** The user or the phone started the server, or the user stopped it. Decides if it comes back by itself. */
+    /** Whether the user wants the websites to be awake. Android can end the app at any time, and then it comes back like this. */
+    val awake: Boolean get() = prefs.getBoolean(SWITCHED_ON, false)
+
+    /** The user or the phone woke the websites up, or put them to sleep. Decides what comes back by itself. */
     fun switched(on: Boolean) = prefs.edit {
         putBoolean(SWITCHED_ON, on)
         putInt(SWITCHED_AT_BOOT, bootCount())
@@ -187,7 +195,8 @@ class SettingsStore(private val context: Context) {
 
     val shouldRun: Boolean
         get() = shouldRun(
-            switchedOn = prefs.getBoolean(SWITCHED_ON, false),
+            awake = awake,
+            adminOpen = values.value.admin.open,
             // Versions up to beta 11 didn't store it. For them, the phone counts as not restarted.
             restarted = prefs.contains(SWITCHED_AT_BOOT) && prefs.getInt(SWITCHED_AT_BOOT, 0) != bootCount(),
             startWithPhone = values.value.startWithPhone,

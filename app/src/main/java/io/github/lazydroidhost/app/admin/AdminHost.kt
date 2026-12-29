@@ -25,6 +25,9 @@ import io.github.lazydroidhost.app.stats.StatsRange
 import io.github.lazydroidhost.app.stats.UsageJson
 import io.github.lazydroidhost.app.tunnel.TunnelState
 import io.github.lazydroidhost.app.update.AppUpdateStatus
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeoutOrNull
 
 /** The parts of the app that the API works with. Apart from it, so the API can be tested without a phone. */
 interface AdminHost {
@@ -36,6 +39,12 @@ interface AdminHost {
 
     /** Whether the app can update itself without anybody at the phone. */
     val updatesAlone: Boolean
+
+    /** Whether the websites are on. */
+    val awake: Boolean
+
+    /** Wakes the websites up, or puts them to sleep. Comes back when that's done. */
+    fun switch(on: Boolean)
 
     fun change(edit: (HostSettings) -> HostSettings)
     fun phone(): PhoneJson
@@ -86,8 +95,16 @@ class AppAdminHost(private val app: HostApp) : AdminHost {
     override val appUpdate get() = app.updater.status.value
     override val updatesAlone get() = app.installer.worksAlone
 
+    override val awake get() = HostService.state.value is HostState.Running
+
+    override fun switch(on: Boolean) {
+        // Whoever asks has come through the admin page, so that's on, and a stop leaves it open.
+        if (on) HostService.start(app, FROM_HERE) else HostService.stop(app, FROM_HERE)
+        runBlocking { withTimeoutOrNull(SWITCH_MS) { HostService.state.first { (it is HostState.Running) == on } } }
+    }
+
     /** Says in the log where a change came from. */
-    private fun <T> remote(work: () -> T): T = app.logs.from("the admin page or ldh", work)
+    private fun <T> remote(work: () -> T): T = app.logs.from(CLIENTS, work)
 
     override fun change(edit: (HostSettings) -> HostSettings) = remote { app.settings.update(edit) }
 
@@ -141,4 +158,10 @@ class AppAdminHost(private val app: HostApp) : AdminHost {
     override fun restore(backup: HostSettings) = remote { app.sites.restore(backup) }
     override fun checkApp() { app.updater.check(install = false) }
     override fun installApp() { app.updater.install() }
+
+    private companion object {
+        const val CLIENTS = "the admin page or ldh"
+        const val FROM_HERE = "from $CLIENTS"
+        const val SWITCH_MS = 10_000L
+    }
 }

@@ -38,7 +38,7 @@ import io.github.lazydroidhost.app.HostApp
 import io.github.lazydroidhost.app.HostSettings
 import io.github.lazydroidhost.app.R
 import io.github.lazydroidhost.app.service.HostService
-import io.github.lazydroidhost.app.service.HostState
+import io.github.lazydroidhost.app.service.isUp
 import kotlinx.coroutines.launch
 
 private enum class Section(val title: String, @param:DrawableRes val icon: Int) {
@@ -158,7 +158,7 @@ private fun ConnectScreen(app: HostApp, settings: HostSettings) {
     val state by HostService.state.collectAsStateWithLifecycle()
     val domain by app.domainTunnel.state.collectAsStateWithLifecycle()
     Page("Connect") {
-        DomainCard(app.domainTunnel, domain, state is HostState.Running, settings, app.settings::update)
+        DomainCard(app.domainTunnel, domain, state.isUp, settings, app.settings::update)
         AdminCard(settings, state, domain, app.settings::update)
     }
 }

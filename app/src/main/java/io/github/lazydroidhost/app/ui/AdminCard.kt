@@ -35,6 +35,7 @@ import io.github.lazydroidhost.app.HostSettings
 import io.github.lazydroidhost.app.admin.AdminKey
 import io.github.lazydroidhost.app.service.HostState
 import io.github.lazydroidhost.app.service.ServerState
+import io.github.lazydroidhost.app.service.adminServer
 import io.github.lazydroidhost.app.tunnel.TunnelState
 import io.github.lazydroidhost.app.tunnel.addressOf
 
@@ -77,7 +78,7 @@ internal fun AdminCard(
             Key(key, done = { key = null }, create = ::newKey)
             HorizontalDivider()
 
-            when (val server = (state as? HostState.Running)?.admin) {
+            when (val server = state.adminServer) {
                 is ServerState.Failed -> Text(server.message, color = MaterialTheme.colorScheme.error)
                 null -> Muted("Opens when you tap Start.")
                 is ServerState.Running -> Unit
