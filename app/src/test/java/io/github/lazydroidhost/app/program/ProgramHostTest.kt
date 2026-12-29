@@ -22,7 +22,7 @@ class ProgramHostTest {
     private val scope = CoroutineScope(Dispatchers.Default)
     private val events = CopyOnWriteArrayList<String>()
     private val wishes = MutableStateFlow<ProgramWish>(ProgramWish.Nothing)
-    private var end = CompletableDeferred<String>()
+    @Volatile private var end = CompletableDeferred<String>()
     private var listens = true
     private val crashes = mutableSetOf<String>()
     /** What the program says at its health page. */
@@ -53,6 +53,8 @@ class ProgramHostTest {
             events += "start ${target.tag}"
             said("hello from ${target.tag}")
             if (target.tag in crashes) return "It crashed."
+            // Before the port is open: after that, the test may already have put the next one there.
+            val end = end
             val socket = if (listens) ServerSocket(port, 10, InetAddress.getByName("127.0.0.1")) else null
             if (socket != null) thread(isDaemon = true) {
                 while (true) runCatching { socket.accept() }.getOrNull()?.use { it.runCatching { getOutputStream().write("HTTP/1.1 $health X\r\n\r\n".toByteArray()); Thread.sleep(5) } } ?: break
