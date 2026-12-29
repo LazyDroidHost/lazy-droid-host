@@ -318,7 +318,7 @@ function ago(time) {
 // Cards
 
 const GAP = 12;
-/** Which card stands on which side. As long as their number stays, so do they, or cards would jump across while one grows. */
+/** Which card stands on which side. As long as the cards are the same, so are the sides, or cards would jump across while one grows. */
 let sides = { of: [], key: '' };
 const grown = new ResizeObserver(() => requestAnimationFrame(arrange));
 
@@ -332,27 +332,38 @@ function show(cards, { list = false } = {}) {
   for (const card of view.children) grown.observe(card);
 }
 
-/** Two columns of about the same height. The order of the cards stays as it is, also for a screen reader. */
+/**
+ * Two columns. The cards of a list ("in-rows") read like text, from left to right and then down, and "whole" ones take both columns.
+ * All others go to the shorter side. The order on the page stays as it is, also for a screen reader. Like Cards() in design/.
+ */
 function arrange() {
   const view = $('view');
   const cards = [...view.children];
   const two = !view.classList.contains('one') && cards.length > 1 && view.clientWidth >= 620;
   view.classList.toggle('two', two);
   if (!two) {
-    for (const card of cards) Object.assign(card.style, { gridColumn: '', gridRowEnd: '' });
+    for (const card of cards) Object.assign(card.style, { gridColumn: '', gridRow: '' });
     return;
   }
   const heights = cards.map((card) => Math.ceil(card.getBoundingClientRect().height));
-  const at = [place.page, place.site, place.tab, cards.length].join('/');
-  if (sides.key !== at) {
-    const columns = [0, 0];
-    sides = { key: at, of: heights.map((height) => {
-      const side = columns[1] < columns[0] ? 1 : 0;
-      columns[side] += height + GAP;
-      return side;
-    }) };
-  }
-  cards.forEach((card, i) => Object.assign(card.style, { gridColumn: String(sides.of[i] + 1), gridRowEnd: `span ${heights[i] + GAP}` }));
+  const spots = cards.map((card) => ['whole', 'in-rows'].find((spot) => card.classList.contains(spot)));
+  const at = [place.page, place.site, place.tab, ...spots].join('/');
+  const known = sides.key === at;
+  if (!known) sides = { key: at, of: [] };
+  const columns = [0, 0];
+  cards.forEach((card, i) => {
+    const whole = spots[i] === 'whole';
+    const listed = spots[i] === 'in-rows';
+    if (!known) {
+      if (listed) sides.of[i] = spots[i - 1] === 'in-rows' ? 1 - sides.of[i - 1] : 0;
+      else sides.of[i] = !whole && columns[1] < columns[0] ? 1 : 0;
+    }
+    const side = sides.of[i];
+    if (whole || (listed && side === 0)) columns.fill(Math.max(...columns));
+    Object.assign(card.style, { gridColumn: whole ? '1 / -1' : String(side + 1), gridRow: `${columns[side] + 1} / span ${heights[i] + GAP}` });
+    columns[side] += heights[i] + GAP;
+    if (whole) columns.fill(Math.max(...columns));
+  });
 }
 
 /** How wide the inside of a card is, on a page with two columns if there is room. */

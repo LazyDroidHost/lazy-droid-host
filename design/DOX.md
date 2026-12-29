@@ -22,7 +22,8 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/design/`, unl
 
 ## Work Guidance
 - A new symbol is one line in `Symbol.kt`: a path on a square of 24, drawn as a line of 2 with round ends.
-- Cards that stand in two columns keep their side while they grow. What belongs to the whole page gets `Modifier.wholeWidth()`.
+- Cards that stand in two columns go to the shorter side, and keep it while they grow. That is only for cards without an order. A list, such as the websites or the phones, gets `Modifier.inRows()` on each card, so it reads from left to right and then down. What belongs to the whole page, or above and below a list, gets `Modifier.wholeWidth()` or stands in `WholeWidth { }`.
+- The admin page places its cards the same way: `arrange()` in `app/src/main/assets/admin/app.js` of the home. Change both together.
 - Text is English, written directly in the code.
 
 ## Verification
