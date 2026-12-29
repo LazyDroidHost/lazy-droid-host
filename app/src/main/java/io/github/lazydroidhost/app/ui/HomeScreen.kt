@@ -7,6 +7,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.size
@@ -56,8 +57,10 @@ import io.github.lazydroidhost.design.StateMark
 import io.github.lazydroidhost.design.SwitchRow
 import io.github.lazydroidhost.design.Symbol
 import io.github.lazydroidhost.design.SymbolButton
+import io.github.lazydroidhost.design.WholeWidth
 import io.github.lazydroidhost.design.Wrong
 import io.github.lazydroidhost.design.count
+import io.github.lazydroidhost.design.inRows
 import io.github.lazydroidhost.design.many
 import io.github.lazydroidhost.design.palette
 import io.github.lazydroidhost.design.siteColor
@@ -89,27 +92,33 @@ internal fun HomeScreen(
     }
 
     Page({ ServerHeader(state, settings.sites.size) }, scroll, columns = true) {
-        AppUpdateCard(app)
-        if (installed.isEmpty()) Section("New here?", Symbol.GUIDE) {
-            Muted("The setup guide leads from an empty phone to your first website.")
-            SetupGuideButton()
+        WholeWidth {
+            AppUpdateCard(app)
+            if (installed.isEmpty()) Section("New here?", Symbol.GUIDE) {
+                Muted("The setup guide leads from an empty phone to your first website.")
+                SetupGuideButton()
+            }
+            if (state.isUp) BatteryCard()
+            usage?.let { Section("This phone", Symbol.PHONE) { PhoneGauges(it.shown(settings), asleep) } }
         }
-        if (state.isUp) BatteryCard()
-        usage?.let { Section("This phone", Symbol.PHONE) { PhoneGauges(it.shown(settings), asleep) } }
         settings.sites.forEachIndexed { place, siteSettings ->
             val site = sites.firstOrNull { it.id == siteSettings.id } ?: return@forEachIndexed
             key(site.id) {
-                SiteSummary(site, place, siteSettings, state, domain, recent?.get(site.id), install = { app.sites.install(site.id, it) }) {
-                    // Without a repository, there is nothing to look at yet.
-                    open(site.id, if (siteSettings.repo == null) SiteTab.SETTINGS else SiteTab.OVERVIEW)
+                Box(Modifier.inRows()) {
+                    SiteSummary(site, place, siteSettings, state, domain, recent?.get(site.id), install = { app.sites.install(site.id, it) }) {
+                        // Without a repository, there is nothing to look at yet.
+                        open(site.id, if (siteSettings.repo == null) SiteTab.SETTINGS else SiteTab.OVERVIEW)
+                    }
                 }
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            SymbolButton("Add a website", Symbol.ADD, Modifier.weight(1f)) { open(app.sites.add(), SiteTab.SETTINGS) }
-            if (settings.sites.size > 1) SymbolButton("Change order", Symbol.ORDER, Modifier.weight(1f), onClick = order)
+        WholeWidth {
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                SymbolButton("Add a website", Symbol.ADD, Modifier.weight(1f)) { open(app.sites.add(), SiteTab.SETTINGS) }
+                if (settings.sites.size > 1) SymbolButton("Change order", Symbol.ORDER, Modifier.weight(1f), onClick = order)
+            }
+            ProblemsCard(problems) { id -> settings.site(id)?.name ?: "Website" }
         }
-        ProblemsCard(problems) { id -> settings.site(id)?.name ?: "Website" }
     }
 }
 

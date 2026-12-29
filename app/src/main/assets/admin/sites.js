@@ -26,11 +26,11 @@ async function readCurves() {
 
 function homeCards() {
   return [
-    el('section', { class: 'card', id: 'phone' }, phoneContent()),
+    el('section', { class: 'card whole', id: 'phone' }, phoneContent()),
     status.sites.map(siteCard),
-    el('div', { class: 'row' }, button('Add a website', 'add', addSite, { focus: 'add' }),
+    el('div', { class: 'row whole' }, button('Add a website', 'add', addSite, { focus: 'add' }),
       status.sites.length > 1 && button('Change order', 'order', () => editOrder(), { focus: 'order' })),
-    status.problems.length > 0 && el('section', { class: 'card' }, title(status.problems.length > 1 ? 'Last problems' : 'Last problem', 'warning', { tint: 'warn' }),
+    status.problems.length > 0 && el('section', { class: 'card whole' }, title(status.problems.length > 1 ? 'Last problems' : 'Last problem', 'warning', { tint: 'warn' }),
       el('ul', { class: 'stack' }, status.problems.map(problem))),
   ];
 }
@@ -91,7 +91,7 @@ function siteState(site) {
 function siteCard(site) {
   const [state, icon, tint] = siteState(site);
   const where = site.addresses[0]?.url.replace(/^https?:\/\//, '').replace(/\/$/, '') || `Port ${site.port}`;
-  return el('article', { class: 'card site' },
+  return el('article', { class: 'card site in-rows' },
     el('div', { class: 'line' }, letter(site, asleep()),
       el('div', { class: 'names' }, el('h3', {}, el('a', { href: `#websites/${site.id}`, 'data-focus': 'site-' + site.id }, site.name)), el('div', { class: 'small muted' }, where)),
       el('span', { class: 'state' }, icon && symbol(icon, tint), el('span', { class: icon ? null : 'muted' }, state))),

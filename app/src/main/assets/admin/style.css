@@ -85,7 +85,8 @@ label { font-weight: 600; }
 
 /* Cards: arrange() in app.js puts them into two columns, and each one takes as many of the small rows as it's high. */
 #view { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); transition: opacity .15s; }
-#view.two { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1px; grid-auto-flow: row dense; row-gap: 0; align-items: start; }
+#view.two { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 1px; row-gap: 0; align-items: start; }
+#view.two > .whole { grid-column: 1 / -1; }
 #view.one { max-width: 720px; margin: 0 auto; }
 #view.old { opacity: .5; }
 .card { position: relative; background: var(--card); border-radius: 20px; padding: 16px; display: flex; flex-direction: column; gap: 12px; min-width: 0; }

@@ -153,57 +153,72 @@ fun Page(
     }
 }
 
-private object Whole : ParentDataModifier {
-    override fun Density.modifyParentData(parentData: Any?) = this@Whole
+/** Where a card stands on a [Page] with columns, if it can't just go to the shorter side. */
+internal enum class Spot : ParentDataModifier {
+    WHOLE, ROW;
+
+    override fun Density.modifyParentData(parentData: Any?) = this@Spot
 }
 
 /** On a [Page] with columns: takes the whole width, and everything after it starts below. */
-fun Modifier.wholeWidth(): Modifier = this then Whole
+fun Modifier.wholeWidth(): Modifier = this then Spot.WHOLE
 
-/** Below each other, or in two columns of about the same height. A card keeps its side when it grows. */
+/** On a [Page] with columns: a card of a list. The list reads like text, from left to right and then down. */
+fun Modifier.inRows(): Modifier = this then Spot.ROW
+
+/** Cards that belong above or below a list, over the whole width of a [Page]. */
+@Composable
+fun WholeWidth(content: @Composable ColumnScope.() -> Unit) =
+    Column(Modifier.wholeWidth().fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp), content = content)
+
+/** Below each other, or in two columns: lists in rows, and all else so that both are about as high. */
 @Composable
 private fun Cards(modifier: Modifier, columns: Boolean, content: @Composable () -> Unit) {
-    val sides = remember { Sides() }
+    val places = remember { Places() }
     Layout(content, modifier) { measurables, constraints ->
         val gap = 12.dp.roundToPx()
         val two = columns && constraints.maxWidth >= 620.dp.roundToPx()
         val width = if (two) (constraints.maxWidth - gap) / 2 else constraints.maxWidth
-        val whole = measurables.map { it.parentData is Whole }
+        val spots = measurables.map { if (two) it.parentData as? Spot else Spot.WHOLE }
         val placeables = measurables.mapIndexed { i, one ->
-            one.measure(if (two && !whole[i]) Constraints(minWidth = width, maxWidth = width) else Constraints(maxWidth = constraints.maxWidth))
+            one.measure(if (spots[i] == Spot.WHOLE) Constraints(maxWidth = constraints.maxWidth) else Constraints(minWidth = width, maxWidth = width))
         }
-        val side = if (two) sides.of(placeables.map { it.height }, whole, gap) else IntArray(placeables.size)
-        val heights = intArrayOf(0, 0)
-        val tops = placeables.mapIndexed { i, placeable ->
-            if (whole[i]) heights.fill(heights.max())
-            val top = heights[side[i]]
-            // What is empty for now takes no gap either.
-            if (placeable.height > 0) heights[side[i]] = top + placeable.height + gap
-            if (whole[i]) heights.fill(heights.max())
-            top
-        }
-        layout(constraints.maxWidth, (heights.max() - gap).coerceAtLeast(0)) {
-            placeables.forEachIndexed { i, placeable -> placeable.placeRelative(side[i] * (width + gap), tops[i]) }
+        val height = places.find(placeables.map { it.height }, spots, gap)
+        layout(constraints.maxWidth, height) {
+            placeables.forEachIndexed { i, placeable -> placeable.placeRelative(places.sides[i] * (width + gap), places.tops[i]) }
         }
     }
 }
 
-/** Which card stands on which side. */
-internal class Sides {
-    private var chosen = IntArray(0)
+/** Which card stands on which side, and how far down. */
+internal class Places {
+    private var spots: List<Spot?> = emptyList()
+    var sides = IntArray(0)
+        private set
+    var tops = IntArray(0)
+        private set
 
-    /** Each card goes to the shorter side. Asked again for as many cards, the answer stays, or cards would jump across while one grows. */
-    fun of(heights: List<Int>, whole: List<Boolean>, gap: Int): IntArray {
-        if (chosen.size == heights.size) return chosen
+    /** Returns the height of all. As long as the cards are the same, each keeps its side, or they would jump across while one grows. */
+    fun find(heights: List<Int>, spots: List<Spot?>, gap: Int): Int {
+        val same = spots == this.spots
+        if (!same) sides = IntArray(spots.size)
+        this.spots = spots
+        tops = IntArray(spots.size)
         val columns = intArrayOf(0, 0)
-        chosen = IntArray(heights.size) { i ->
-            if (whole[i]) columns.fill(columns.max())
-            val side = if (columns[1] < columns[0]) 1 else 0
+        for ((i, spot) in spots.withIndex()) {
+            if (!same) sides[i] = when (spot) {
+                Spot.WHOLE -> 0
+                Spot.ROW -> if (i > 0 && spots[i - 1] == Spot.ROW) 1 - sides[i - 1] else 0
+                null -> if (columns[1] < columns[0]) 1 else 0
+            }
+            val side = sides[i]
+            if (spot == Spot.WHOLE || spot == Spot.ROW && side == 0) columns.fill(columns.max())
+            tops[i] = columns[side]
+            // What is empty for now takes no gap either.
             if (heights[i] > 0) columns[side] += heights[i] + gap
-            if (whole[i]) columns.fill(columns.max())
-            side
+            if (spot == Spot.WHOLE) columns.fill(columns.max())
         }
-        return chosen
+        return (columns.max() - gap).coerceAtLeast(0)
     }
 }
 
