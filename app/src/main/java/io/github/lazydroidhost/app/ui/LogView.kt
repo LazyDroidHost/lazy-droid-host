@@ -5,14 +5,13 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.ScrollState
-import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -45,13 +44,18 @@ import io.github.lazydroidhost.app.logs.LogEntry
 import io.github.lazydroidhost.app.logs.LogPage
 import io.github.lazydroidhost.app.logs.LogQuery
 import io.github.lazydroidhost.app.logs.days
+import io.github.lazydroidhost.design.Muted
+import io.github.lazydroidhost.design.Section
+import io.github.lazydroidhost.design.Symbol
+import io.github.lazydroidhost.design.SymbolButton
+import io.github.lazydroidhost.design.Wrong
+import java.io.IOException
+import java.time.LocalDate
+import java.time.ZoneId
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
-import java.time.LocalDate
-import java.time.ZoneId
 
 private enum class Filter(val title: String, val errors: Boolean, val bots: Boolean) {
     ALL("Everything", false, true), ERRORS("Only errors", true, true), PEOPLE("Without bots", false, false),
@@ -64,11 +68,8 @@ private enum class Filter(val title: String, val errors: Boolean, val bots: Bool
 @Composable
 internal fun LogView(app: HostApp, settings: HostSettings, site: String?, scroll: ScrollState, printed: Boolean = false) {
     if (site != null && settings.siteLogDays == 0) {
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("Logs of the websites are off", style = MaterialTheme.typography.titleLarge)
-                Button(onClick = { app.settings.update { it.copy(siteLogDays = HostSettings().siteLogDays) } }) { Text("Switch on") }
-            }
+        Section("Logs of the websites are off", Symbol.LOG) {
+            Button(onClick = { app.settings.update { it.copy(siteLogDays = HostSettings().siteLogDays) } }) { Text("Switch on") }
         }
         return
     }
@@ -111,7 +112,7 @@ internal fun LogView(app: HostApp, settings: HostSettings, site: String?, scroll
     val today = LocalDate.now()
     for ((day, entries) in shown.entries.groupBy { dayOf(it.time) }) key(day) {
         Text(dayName(day, today), style = MaterialTheme.typography.titleMedium)
-        Card(Modifier.fillMaxWidth()) {
+        Card(Modifier.fillMaxWidth(), RoundedCornerShape(20.dp)) {
             SelectionContainer {
                 Column(Modifier.padding(horizontal = 20.dp, vertical = 8.dp)) {
                     entries.forEachIndexed { index, entry ->
@@ -164,11 +165,11 @@ private fun SaveAndDelete(app: HostApp, settings: HostSettings, site: String?, p
                 ?.let { "Couldn't save the file: ${it.message ?: it.javaClass.simpleName}" }
         }
     }
-    problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
+    problem?.let { Wrong(it) }
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         val name = site?.let { settings.site(it)?.name?.replace(' ', '-') } ?: "app"
         // runCatching: a phone without a file picker would otherwise crash the app.
-        OutlinedButton(onClick = { runCatching { save.launch("${if (printed) "output" else "log"}-$name-${LocalDate.now()}.txt") } }) { Text("Save to a file") }
+        SymbolButton("Save to a file", Symbol.SAVE) { runCatching { save.launch("${if (printed) "output" else "log"}-$name-${LocalDate.now()}.txt") } }
         TextButton(onClick = { asking = true }) { Text("Delete", color = MaterialTheme.colorScheme.error) }
     }
     if (!asking) return
@@ -208,23 +209,20 @@ private fun write(context: Context, file: Uri, app: HostApp, site: String?, prin
 /** For how long the logs are kept, and the way to that of the app. */
 @Composable
 internal fun LogCard(settings: HostSettings, update: ((HostSettings) -> HostSettings) -> Unit, open: () -> Unit) {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Logs", style = MaterialTheme.typography.titleLarge)
-            Muted("What happened, and when. That of a website is on its own screen, under Log. They stay on this phone.")
-            OutlinedButton(onClick = open) { Text("Log of the app") }
-            Text("Keep the log of the app for", style = MaterialTheme.typography.titleMedium)
-            Days(settings.appLogDays, listOf(7, 30, 90)) { days -> update { it.copy(appLogDays = days) } }
-            Text("Keep the logs of the websites for", style = MaterialTheme.typography.titleMedium)
-            Days(settings.siteLogDays, listOf(0, 1, 7, 30, 90)) { days -> update { it.copy(siteLogDays = days) } }
-            Muted("Each one has up to 2 MB, so that of a busy website may not go back that far.")
-        }
+    Section("Logs", Symbol.LOG) {
+        Muted("What happened, and when. That of a website is on its own screen, under Log. They stay on this phone.")
+        SymbolButton("Log of the app", Symbol.LOG, onClick = open)
+        Text("Keep the log of the app for", style = MaterialTheme.typography.titleMedium)
+        Days(settings.appLogDays, listOf(7, 30, 90)) { days -> update { it.copy(appLogDays = days) } }
+        Text("Keep the logs of the websites for", style = MaterialTheme.typography.titleMedium)
+        Days(settings.siteLogDays, listOf(0, 1, 7, 30, 90)) { days -> update { it.copy(siteLogDays = days) } }
+        Muted("Each one has up to 2 MB, so that of a busy website may not go back that far.")
     }
 }
 
 @Composable
 private fun Days(chosen: Int, choices: List<Int>, choose: (Int) -> Unit) {
-    Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
         // With the admin page or ldh, it can be any number.
         for (one in (choices + chosen).distinct().sorted()) {
             FilterChip(selected = one == chosen, onClick = { choose(one) }, label = { Text(if (one == 0) "Off" else days(one)) })

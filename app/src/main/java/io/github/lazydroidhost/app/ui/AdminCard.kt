@@ -1,24 +1,21 @@
 package io.github.lazydroidhost.app.ui
 
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -38,6 +35,13 @@ import io.github.lazydroidhost.app.service.ServerState
 import io.github.lazydroidhost.app.service.adminServer
 import io.github.lazydroidhost.app.tunnel.TunnelState
 import io.github.lazydroidhost.app.tunnel.addressOf
+import io.github.lazydroidhost.design.Muted
+import io.github.lazydroidhost.design.Panel
+import io.github.lazydroidhost.design.StateMark
+import io.github.lazydroidhost.design.SwitchRow
+import io.github.lazydroidhost.design.Symbol
+import io.github.lazydroidhost.design.SymbolButton
+import io.github.lazydroidhost.design.Wrong
 
 private const val ADMIN_GUIDE = "https://github.com/LazyDroidHost/lazy-droid-hosting/blob/main/docs/ADMIN.md"
 
@@ -59,46 +63,47 @@ internal fun AdminCard(
         change { it.copy(keyHash = AdminKey.hash(created)) }
         key = created
     }
-
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            SwitchRow(
-                "Admin page",
-                "Manage this phone from a browser on another device, or from the command line.",
-                admin.enabled,
-            ) { on ->
-                update { all ->
-                    val port = if (on && all.portProblem(all.admin.port, HostSettings.ADMIN) != null) all.freePort() else all.admin.port
-                    all.copy(admin = all.admin.copy(enabled = on, port = port))
-                }
-                if (on && admin.keyHash == null) newKey()
-            }
-            if (!admin.enabled) return@Column
-
-            Key(key, done = { key = null }, create = ::newKey)
-            HorizontalDivider()
-
-            when (val server = state.adminServer) {
-                is ServerState.Failed -> Text(server.message, color = MaterialTheme.colorScheme.error)
-                null -> Muted("Opens when you tap Start.")
-                is ServerState.Running -> Unit
-            }
-            SwitchRow(
-                "Local network",
-                "Other devices on the same network can open it. Only for networks you trust: the key isn't encrypted on its way.",
-                admin.localNetwork,
-            ) { on -> change { it.copy(localNetwork = on) } }
-            LocalAddresses(admin.port, admin.localNetwork)
-            HorizontalDivider()
-
-            Anywhere(settings, domain)
-            HorizontalDivider()
-            PortField(
-                admin.port,
-                problem = { settings.portProblem(it, HostSettings.ADMIN) },
-                warning = "If your domain leads to the admin page, change the port in Cloudflare too.".takeIf { settings.ownDomain },
-            ) { port -> change { it.copy(port = port) } }
+    fun switch(on: Boolean) {
+        update { all ->
+            val port = if (on && all.portProblem(all.admin.port, HostSettings.ADMIN) != null) all.freePort() else all.admin.port
+            all.copy(admin = all.admin.copy(enabled = on, port = port))
         }
+        if (on && admin.keyHash == null) newKey()
+    }
+
+    // Its notification says that the page is open.
+    val switchOn = rememberAskedToNotify { switch(true) }
+    Panel {
+        SwitchRow(
+            "Admin page",
+            "Manage this phone from a browser on another device, or from the command line.",
+            admin.enabled, Symbol.SCREEN,
+        ) { on -> if (on) switchOn() else switch(false) }
+        if (!admin.enabled) return@Panel
+
+        Key(key, done = { key = null }, create = ::newKey)
+        HorizontalDivider()
+
+        when (val server = state.adminServer) {
+            is ServerState.Failed -> Wrong(server.message)
+            null -> Muted("Opens when you tap Start.")
+            is ServerState.Running -> Unit
+        }
+        SwitchRow(
+            "Local network",
+            "Other devices on the same network can open it. Only for networks you trust: the key isn't encrypted on its way.",
+            admin.localNetwork, Symbol.NETWORK,
+        ) { on -> change { it.copy(localNetwork = on) } }
+        LocalAddresses(admin.port, admin.localNetwork)
+        HorizontalDivider()
+
+        Anywhere(settings, domain)
+        HorizontalDivider()
+        PortField(
+            admin.port,
+            problem = { settings.portProblem(it, HostSettings.ADMIN) },
+            warning = "If your domain leads to the admin page, change the port in Cloudflare too.".takeIf { settings.ownDomain },
+        ) { port -> change { it.copy(port = port) } }
     }
 }
 
@@ -124,7 +129,8 @@ private fun Key(key: String?, done: () -> Unit, create: () -> Unit) {
         }
     } else {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Key created", Modifier.weight(1f))
+            StateMark("Key created", Symbol.KEY, MaterialTheme.colorScheme.primary)
+            Spacer(Modifier.weight(1f))
             TextButton(onClick = { asking = true }) { Text("New key") }
         }
     }
@@ -145,7 +151,7 @@ private fun Anywhere(settings: HostSettings, domain: TunnelState) {
     val address = (domain as? TunnelState.Connected)?.routes?.addressOf(settings.admin.port)
     Text("From anywhere", style = MaterialTheme.typography.titleMedium)
     if (address != null) {
-        SelectionContainer { Text(address, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.bodyLarge) }
+        AddressRow(Symbol.CLOUD, "On your own domain", address)
         Muted(
             "Anyone on the internet can open this login page. The key keeps them out, but it's better if they don't even get " +
                 "that far: put Cloudflare Access in front, which first checks who somebody is.",
@@ -157,5 +163,5 @@ private fun Anywhere(settings: HostSettings, domain: TunnelState) {
         ServiceUrl(settings.admin.port)
     }
     // runCatching: a phone without a browser would otherwise crash the app.
-    OutlinedButton(onClick = { runCatching { links.openUri(ADMIN_GUIDE) } }) { Text("Guide") }
+    SymbolButton("Guide", Symbol.GUIDE) { runCatching { links.openUri(ADMIN_GUIDE) } }
 }

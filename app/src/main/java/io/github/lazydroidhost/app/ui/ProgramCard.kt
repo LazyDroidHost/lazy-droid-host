@@ -1,11 +1,6 @@
 package io.github.lazydroidhost.app.ui
 
-import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
@@ -19,9 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.lazydroidhost.app.HostApp
@@ -30,6 +23,15 @@ import io.github.lazydroidhost.app.SiteSettings
 import io.github.lazydroidhost.app.program.ProgramState
 import io.github.lazydroidhost.app.program.Runners
 import io.github.lazydroidhost.app.site.HostedSite
+import io.github.lazydroidhost.design.Muted
+import io.github.lazydroidhost.design.Section
+import io.github.lazydroidhost.design.Symbol
+import io.github.lazydroidhost.design.SymbolRow
+import io.github.lazydroidhost.design.Working
+import io.github.lazydroidhost.design.Wrong
+import io.github.lazydroidhost.design.bytes
+import io.github.lazydroidhost.design.palette
+import io.github.lazydroidhost.design.percent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
@@ -43,34 +45,31 @@ internal fun ProgramCard(app: HostApp, site: HostedSite, settings: SiteSettings,
     val deploy by site.deployer.status.collectAsStateWithLifecycle()
     val installed by app.runners.installed.collectAsStateWithLifecycle()
     val problem by app.runners.problem.collectAsStateWithLifecycle()
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Program", style = MaterialTheme.typography.titleLarge)
-            when (val now = state) {
-                ProgramState.Off -> Muted("It starts together with the web server.")
-                is ProgramState.NeedsRunner -> ChooseRunner(app, settings, all, now.number, installed.keys)
-                is ProgramState.NeedsSettings -> Text("It starts once its settings are filled in.")
-                ProgramState.Starting -> Working("Starting", null)
-                is ProgramState.Running -> {
-                    Text("Running, started ${ago(now.since)}.")
-                    Use(app, site)
-                }
-                is ProgramState.Resting -> {
-                    Text(now.reason, color = MaterialTheme.colorScheme.error)
-                    Muted("It starts again by itself. What it printed is under Log.")
-                }
+    Section("Program", Symbol.PROGRAM) {
+        when (val now = state) {
+            ProgramState.Off -> Muted("It starts together with the web server.")
+            is ProgramState.NeedsRunner -> ChooseRunner(app, settings, all, now.number, installed.keys)
+            is ProgramState.NeedsSettings -> Text("It starts once its settings are filled in.")
+            ProgramState.Starting -> Working("Starting", null)
+            is ProgramState.Running -> {
+                SymbolRow(Symbol.GOOD, "Running", "Started ${ago(now.since)}", tint = palette.good)
+                Use(app, site)
             }
-            deploy.trial?.let { trial ->
-                val old = deploy.versions.firstOrNull { it.folder == trial.from }?.tag
-                if (!trial.back && old != null) Muted("${deploy.live?.tag} is new. If it fails in its first minute, $old comes back, with its data.")
+            is ProgramState.Resting -> {
+                Wrong(now.reason)
+                Muted("It starts again by itself. What it printed is under Log.")
             }
-            if (state !is ProgramState.NeedsRunner && settings.runner != 0) {
-                val others = all.sites.filter { it.runner == settings.runner && it.id != settings.id }.map { it.name }
-                Muted("In Runner ${settings.runner}" + if (others.isEmpty()) "." else ", together with ${others.joinToString()}.")
-                if (settings.runner in app.runners.outdated()) InstallRunner(app, "Update Runner ${settings.runner}", settings.runner) {}
-            }
-            problem?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         }
+        deploy.trial?.let { trial ->
+            val old = deploy.versions.firstOrNull { it.folder == trial.from }?.tag
+            if (!trial.back && old != null) Muted("${deploy.live?.tag} is new. If it fails in its first minute, $old comes back, with its data.")
+        }
+        if (state !is ProgramState.NeedsRunner && settings.runner != 0) {
+            val others = all.sites.filter { it.runner == settings.runner && it.id != settings.id }.map { it.name }
+            Muted("In Runner ${settings.runner}" + if (others.isEmpty()) "." else ", together with ${others.joinToString()}.")
+            if (settings.runner in app.runners.outdated()) InstallRunner(app, "Update Runner ${settings.runner}", settings.runner) {}
+        }
+        problem?.let { Wrong(it) }
     }
 }
 

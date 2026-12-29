@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -19,6 +18,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.unit.dp
+import io.github.lazydroidhost.design.Muted
+import io.github.lazydroidhost.design.Symbol
+import io.github.lazydroidhost.design.SymbolButton
 
 /** Opens the list of tunnels, after a login and the choice of an account if needed. */
 private const val TUNNELS = "https://dash.cloudflare.com/?to=/:account/tunnels"
@@ -61,7 +63,7 @@ internal fun ServiceUrl(port: Int) {
     val url = "http://localhost:$port"
     Row(verticalAlignment = Alignment.CenterVertically) {
         SelectionContainer(Modifier.weight(1f)) { Text(url, style = MaterialTheme.typography.bodyLarge) }
-        TextButton(onClick = { copy(context, "Service URL", url) }) { Text("Copy") }
+        SymbolButton("Copy", Symbol.COPY) { copy(context, "Service URL", url) }
     }
 }
 
@@ -70,7 +72,7 @@ internal fun CloudflareLinks() {
     val links = LocalUriHandler.current
     Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
         // runCatching: a phone without a browser would otherwise crash the app.
-        OutlinedButton(onClick = { runCatching { links.openUri(TUNNELS) } }) { Text("Open Cloudflare") }
+        SymbolButton("Open Cloudflare", Symbol.OPEN) { runCatching { links.openUri(TUNNELS) } }
         TextButton(onClick = { runCatching { links.openUri(GUIDE) } }) { Text("Full guide") }
     }
 }

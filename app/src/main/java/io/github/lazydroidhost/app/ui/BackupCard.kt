@@ -7,12 +7,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Card
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
@@ -31,11 +28,16 @@ import io.github.lazydroidhost.app.BackupException
 import io.github.lazydroidhost.app.HostApp
 import io.github.lazydroidhost.app.HostSettings
 import io.github.lazydroidhost.app.SiteSettings
+import io.github.lazydroidhost.design.Muted
+import io.github.lazydroidhost.design.Section
+import io.github.lazydroidhost.design.StateMark
+import io.github.lazydroidhost.design.Symbol
+import io.github.lazydroidhost.design.Wrong
+import java.io.IOException
+import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import java.io.IOException
-import java.time.LocalDate
 
 private class Result(val text: String, val good: Boolean)
 
@@ -72,25 +74,22 @@ internal fun BackupCard(app: HostApp, settings: HostSettings) {
         }
     }
 
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-            Text("Backup", style = MaterialTheme.typography.titleLarge)
-            Muted(
-                "A file with your websites, their ports and all settings, for example to move to another phone. " +
-                    "The token for your own domain and the admin page aren't in it.",
-            )
-            result?.let { Text(it.text, color = if (it.good) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error) }
-            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                // runCatching: a phone without a file picker would otherwise crash the app.
-                OutlinedButton(
-                    onClick = {
-                        result = null
-                        runCatching { save.launch("lazydroidhost-backup-${LocalDate.now()}.json") }
-                    },
-                ) { Text("Save to a file") }
-                // Any type: file managers disagree on what a .json file is.
-                OutlinedButton(onClick = { runCatching { open.launch(arrayOf("*/*")) } }) { Text("Restore") }
-            }
+    Section("Backup", Symbol.SAVE) {
+        Muted(
+            "A file with your websites, their ports and all settings, for example to move to another phone. " +
+                "The token for your own domain and the admin page aren't in it.",
+        )
+        result?.let { if (it.good) StateMark(it.text, Symbol.GOOD) else Wrong(it.text) }
+        Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            // runCatching: a phone without a file picker would otherwise crash the app.
+            OutlinedButton(
+                onClick = {
+                    result = null
+                    runCatching { save.launch("lazydroidhost-backup-${LocalDate.now()}.json") }
+                },
+            ) { Text("Save to a file") }
+            // Any type: file managers disagree on what a .json file is.
+            OutlinedButton(onClick = { runCatching { open.launch(arrayOf("*/*")) } }) { Text("Restore") }
         }
     }
 
