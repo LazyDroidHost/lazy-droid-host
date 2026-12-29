@@ -79,6 +79,7 @@ internal fun SiteScreen(
     val deploy by site.deployer.status.collectAsStateWithLifecycle()
     val domain by app.domainTunnel.state.collectAsStateWithLifecycle()
     val tunnel by site.tunnel.state.collectAsStateWithLifecycle()
+    val program by site.program.state.collectAsStateWithLifecycle()
     val server = (state as? HostState.Running)?.servers?.get(site.id)
 
     fun change(edit: (SiteSettings) -> SiteSettings) = app.settings.update { it.withSite(site.id, edit) }
@@ -88,7 +89,7 @@ internal fun SiteScreen(
     val place = all.sites.indexOfFirst { it.id == site.id }.coerceAtLeast(0)
     val now = when {
         asleep -> "Offline"
-        server is ServerState.Running -> if (publicAddresses(settings.port, domain, tunnel).isEmpty()) "Running" else "Online"
+        server is ServerState.Running && !program.isStuck -> if (publicAddresses(settings.port, domain, tunnel).isEmpty()) "Running" else "Online"
         else -> "Not running"
     }
     Page(
@@ -104,7 +105,6 @@ internal fun SiteScreen(
         if (server is ServerState.Failed) Wrong(server.message)
         when (tab) {
             SiteTab.OVERVIEW -> {
-                val program by site.program.state.collectAsStateWithLifecycle()
                 val hasProgram = deploy.live?.isProgram == true
                 // First what somebody has to do.
                 if (hasProgram && program is ProgramState.NeedsRunner) ProgramCard(app, site, settings, all)

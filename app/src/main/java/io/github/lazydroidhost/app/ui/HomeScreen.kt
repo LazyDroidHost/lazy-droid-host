@@ -22,6 +22,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -210,11 +211,12 @@ private fun SiteSummary(
     }
 }
 
-private val ProgramState.isStuck get() = this is ProgramState.NeedsRunner || this is ProgramState.NeedsSettings || this is ProgramState.Resting
+/** Until somebody or the app does something, visitors get no answer from the program. */
+internal val ProgramState.isStuck get() = this is ProgramState.NeedsRunner || this is ProgramState.NeedsSettings || this is ProgramState.Resting
 
 /** How many came in the last 24 hours, and when. */
 @Composable
-internal fun Visitors(recent: StatsJson, color: androidx.compose.ui.graphics.Color) = Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+internal fun Visitors(recent: StatsJson, color: Color) = Row(verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
     Column {
         Text(count(recent.total.visitors), style = NumberStyle)
         Muted(if (recent.total.visitors == 1L) "visitor in 24 hours" else "visitors in 24 hours")
