@@ -1,7 +1,7 @@
 # Contributing
 
 Bug reports, fixes and ideas are welcome. Open an
-[issue](https://github.com/LazyDroidHost/lazy-droid-hosting/issues) before you start on something big, because
+[issue](https://github.com/LazyDroidHost/lazy-droid-host/issues) before you start on something big, because
 the [roadmap](docs/ROADMAP.md) is still moving.
 
 ## Build
@@ -23,14 +23,14 @@ ANDROID_NDK_HOME=/path/to/ndk scripts/build-cloudflared.sh    # version: scripts
 No Android SDK? Push a branch and open a pull request. CI builds it and attaches the APK to the run, as
 `lazydroidhost-debug-apk`.
 
-The command line client has its own repository, [ldh](https://github.com/LazyDroidHost/ldh).
+The command line client has its own repository, [ldh](https://github.com/LazyDroidHost/ldh-cli).
 
 The **Runners** in `runner/`, in which [web apps](docs/WEB-APPS.md) run, are built along with the app and travel inside of it. All five
 are the same app under different names. **Count up `runner` in `gradle/libs.versions.toml` when you change anything in `runner/`**, or phones
 keep the old one.
 
-The look of the app is in `design/`. **[LazyDroid Companion](https://github.com/LazyDroidHost/lazy-droid-companion) has a copy of
-that folder.** After a change is merged here, run `scripts/copy-design.sh <folder of lazy-droid-companion>`, and open a pull
+The look of the app is in `design/`. **[LDH Companion](https://github.com/LazyDroidHost/ldh-companion) has a copy of
+that folder.** After a change is merged here, run `scripts/copy-design.sh <folder of ldh-companion>`, and open a pull
 request there too.
 
 Debug builds install as a separate app, "LazyDroidHost Debug", next to a release build.

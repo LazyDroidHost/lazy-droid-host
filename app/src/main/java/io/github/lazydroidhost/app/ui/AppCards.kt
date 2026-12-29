@@ -35,7 +35,7 @@ import io.github.lazydroidhost.design.Wrong
 import kotlinx.coroutines.launch
 
 /** On `main`, so it can be corrected without a new app. */
-private const val SETUP_GUIDE = "https://github.com/LazyDroidHost/lazy-droid-hosting/blob/main/docs/GETTING-STARTED.md"
+private const val SETUP_GUIDE = "https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/GETTING-STARTED.md"
 
 @Composable
 internal fun SetupGuideButton() {

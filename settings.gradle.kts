@@ -12,7 +12,7 @@ dependencyResolutionManagement {
         mavenCentral()
     }
 }
-rootProject.name = "lazy-droid-hosting"
+rootProject.name = "lazy-droid-host"
 include(":app")
 include(":design")
 include(":runner")

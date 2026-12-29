@@ -6,7 +6,7 @@
 serves websites and small web apps from a phone, puts them online through a built-in Cloudflare Tunnel, and installs each
 new release by itself.
 
-> **In development.** There are early [test builds](https://github.com/LazyDroidHost/lazy-droid-hosting/releases).
+> **In development.** There are early [test builds](https://github.com/LazyDroidHost/lazy-droid-host/releases).
 > They aren't tested for days on end yet. The [setup guide](docs/GETTING-STARTED.md) shows how to try one.
 
 ## How it will work
@@ -50,7 +50,7 @@ If you want something that works today, look at these:
 
 - [Setup guide](docs/GETTING-STARTED.md): from an empty phone to your first website
 - [Use your own domain](docs/OWN-DOMAIN.md): the Cloudflare part, step by step
-- [Manage the phone from elsewhere](docs/ADMIN.md): the admin page, the [companion app](https://github.com/LazyDroidHost/lazy-droid-companion), the [`ldh`](https://github.com/LazyDroidHost/ldh) command, and the [API](docs/API.md)
+- [Manage the phone from elsewhere](docs/ADMIN.md): the admin page, the [companion app](https://github.com/LazyDroidHost/ldh-companion), the [`ldh`](https://github.com/LazyDroidHost/ldh-cli) command, and the [API](docs/API.md)
 - [Statistics](docs/STATISTICS.md): what the numbers mean, and what is stored
 - [Logs](docs/LOGS.md): what is written down, and for how long
 - [Roadmap](docs/ROADMAP.md): what comes in which version, and when v0.1 is done

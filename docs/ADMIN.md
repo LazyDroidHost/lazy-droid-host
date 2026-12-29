@@ -53,21 +53,21 @@ somebody is before a request reaches your phone. It's free for up to 50 people.
 
 Before it shows the page, Cloudflare now asks for your email address and sends you a code. After that, the page asks for the key as before.
 
-**For `ldh` and LazyDroid Companion**, which can't read emails, add a service token:
+**For `ldh` and LDH Companion**, which can't read emails, add a service token:
 
 1. Under **Zero Trust** > **Access controls** > **Service credentials** > **Service Tokens**, select
    **Create Service Token**. Copy the client ID and the client secret, which is shown only once.
 2. In the application, add a second policy with the action **Service Auth**, and include that service token.
 3. Log in with `ldh login --access https://phone-admin.example.com`. It asks for both, and for the key.
-   In LazyDroid Companion, turn on **Cloudflare Access** in the form for the phone.
+   In LDH Companion, turn on **Cloudflare Access** in the form for the phone.
 
 Service tokens run out, by default after a year.
 
 ## From another Android device
 
-**LazyDroid Companion** is an app for the phone or tablet in your hand. It shows how your phones are, their websites and logs,
+**LDH Companion** is an app for the phone or tablet in your hand. It shows how your phones are, their websites and logs,
 and can change most things. How to install it is on its own page:
-**[github.com/LazyDroidHost/lazy-droid-companion](https://github.com/LazyDroidHost/lazy-droid-companion#install)**.
+**[github.com/LazyDroidHost/ldh-companion](https://github.com/LazyDroidHost/ldh-companion#install)**.
 
 Then connect, with the address of the admin page and the key. It's in development. What it can't do yet, for example
 statistics and backups, is on the admin page and in `ldh`.
@@ -85,7 +85,7 @@ anywhere: with **Start** on the admin page, with `ldh start`, or on the phone. T
 ## The command line
 
 `ldh` is one file for macOS, Linux and Windows. It has its own page, with the download, how to install it, and all commands:
-**[github.com/LazyDroidHost/ldh](https://github.com/LazyDroidHost/ldh#install)**.
+**[github.com/LazyDroidHost/ldh-cli](https://github.com/LazyDroidHost/ldh-cli#install)**.
 
 Then connect, with the address of the admin page:
 
@@ -113,6 +113,6 @@ To write your own program, see the [API](API.md).
 | The page doesn't open | Is **Admin page** on, and does the app show its notification? From another device, **Local network** has to be on, or a route set up |
 | It doesn't open on the same Wi-Fi | Guest networks often keep devices apart. Use another network, or your own domain |
 | "The key is missing or wrong" | Somebody created a new key. Create another one in the app |
-| "Cloudflare Access is in front of the phone" | `ldh` and LazyDroid Companion need a service token, see [above](#protect-it-with-cloudflare-access) |
+| "Cloudflare Access is in front of the phone" | `ldh` and LDH Companion need a service token, see [above](#protect-it-with-cloudflare-access) |
 
 **Did a key get into the wrong hands?** Tap **New key** in the app. The old one stops working at once.

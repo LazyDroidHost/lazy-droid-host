@@ -78,7 +78,7 @@ class ProgramPackageTest {
 
     private val repo = Repo("Me", "App")
 
-    /** The same file is in LazyDroidHost/ldh, with a test that does the same. So a phone never refuses what ldh packs. */
+    /** The same file is in LazyDroidHost/ldh-cli, with a test that does the same. So a phone never refuses what ldh packs. */
     private val examples = Json.parseToJsonElement(javaClass.getResource("/web-app-examples.json")!!.readText()).jsonObject
 
     @Test fun `agrees with ldh about what is fine`() {
