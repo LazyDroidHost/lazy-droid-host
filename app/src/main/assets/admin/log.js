@@ -1,5 +1,5 @@
 'use strict';
-// The page "Logs". Uses el, api, status and others from app.js, and names of numbers from stats.js.
+// The log of LazyDroidHost or of one website. Uses the parts from app.js, and names of numbers from stats.js.
 
 const FILTERS = { all: ['Everything', ''], errors: ['Only errors', '&errors=true'], people: ['Without bots', '&bots=false'], printed: ['Printed by the program', ''] };
 
@@ -8,24 +8,17 @@ let logView = null;
 let log = null;
 let reading = false;
 
-function showLog(place) {
-  if (!place) { logView = null; return; }
-  const [site, filter] = place;
-  const known = status.sites.some((one) => one.id === site) ? site : null;
+function showLog(visible) {
+  if (!visible) { logView = null; return; }
+  const site = place.site || null;
   // What a program prints is another log, but nobody needs to know that.
-  const program = known && status.sites.find((one) => one.id === known).program;
-  const fits = (name) => FILTERS[name] && (known || name !== 'people') && (program || name !== 'printed');
-  logView = { site: known, filter: fits(filter) ? filter : 'all' };
+  const fits = (name) => Object.hasOwn(FILTERS, name) && (site || name !== 'people') && (siteOf(site)?.program || name !== 'printed');
+  logView = { site, filter: fits(place.rest) ? place.rest : 'all' };
   log = null;
-  $('log').replaceChildren(el('p', { class: 'muted' }, 'Reading…'));
-  const names = { app: 'The app', ...Object.fromEntries(status.sites.map((one) => [one.id, `${one.name} (port ${one.port})`])) };
-  const go = (to, by) => { location.hash = `logs/${to}/${by}`; };
-  $('log-filters').replaceChildren(
-    el('label', { for: 'log-site', class: 'hidden-title' }, 'Log of'),
-    select('log-site', known || 'app', names, (event) => go(event.target.value, logView.filter)),
-    el('div', { class: 'choice', role: 'group', 'aria-label': 'Filter' }, Object.entries(FILTERS)
-      .filter(([name]) => fits(name))
-      .map(([name, [text]]) => el('button', { 'aria-pressed': String(name === logView.filter), onclick: () => go(known || 'app', name) }, text))));
+  const go = (filter) => (site ? goTo('websites', site, 'log', filter) : goTo('logs', filter));
+  const chips = choices('chips', 'Filter', Object.fromEntries(Object.entries(FILTERS).filter(([name]) => fits(name)).map(([name, [text]]) => [name, text])), logView.filter, go);
+  show([chips, el('p', { class: 'muted' }, 'Reading\u2026')], { list: true });
+  logView.chips = chips;
   refreshLog();
 }
 
@@ -51,7 +44,7 @@ async function refreshLog() {
     if (first || fresh.entries.length) drawLog();
   } catch (error) {
     // The page's own refresh takes care of a phone that doesn't answer, or a key that changed.
-    if (error.code >= 400 && error.code !== 401 && logView === asked) $('log').replaceChildren(el('p', { class: 'bad' }, error.message));
+    if (error.code >= 400 && error.code !== 401 && logView === asked) show([asked.chips, wrong(error.message)], { list: true });
   } finally {
     if (reading === asked) reading = false;
   }
@@ -87,23 +80,21 @@ function drawLog() {
   }
   const off = logView.site && settings.siteLogDays === 0;
   const kept = logView.site ? settings.siteLogDays : settings.appLogDays;
-  $('log').replaceChildren(...[
-    off && el('p', { class: 'notice' }, 'Logs of the websites are off.',
-      el('button', { onclick: async () => { if (await send('PATCH', 'settings', { siteLogDays: 7 })) route(); } }, 'Switch on')),
+  show([
+    logView.chips,
+    off && card('Logs of the websites are off', 'log', el('div', { class: 'row' },
+      button('Switch on', 'start', async () => { if (await send('PATCH', 'settings', { siteLogDays: 7 })) route(); }))),
     !off && !log.entries.length && el('p', { class: 'muted' }, logView.filter === 'all' ? 'Nothing yet.' : 'Nothing like that.'),
-    ...days.map(({ day, entries }) => el('section', {}, el('h2', {}, day === logDay(status.time) ? 'Today' : day),
-      el('ul', { class: 'card list log' }, entries.map((entry) => el('li', {},
-        el('span', { class: 'small muted' }, logTime(entry.time, { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' })),
-        entry.request
-          ? el('div', {}, el('span', { class: entry.error ? 'bad' : null }, `${entry.request.status}  ${entry.request.path}`), el('div', { class: 'small muted' }, logDetails(entry.request)))
-          : el('div', { class: entry.error ? 'bad' : null }, entry.text)))))),
-    log.more && el('div', { class: 'row section-end' }, el('button', { 'data-focus': 'log-older', onclick: olderLog }, 'Show older')),
-    !off && el('div', { class: 'row section-end' },
-      el('p', { class: 'small muted' }, `Kept for ${kept} day${kept === 1 ? '' : 's'}, up to 2 MB.${!logView.site ? '' : logView.filter === 'printed' ? ' What is in it is up to the web app.' : " It doesn't say who visited."}`),
-      el('button', { 'data-focus': 'log-save', onclick: saveLog }, 'Save to a file'),
-      el('button', { class: 'danger', 'data-focus': 'log-clear', onclick: clearLog }, 'Delete')),
-  ].filter(Boolean));
-  if (focused) document.querySelector(`[data-focus="${CSS.escape(focused)}"]`)?.focus();
+    days.map(({ day, entries }) => el('section', { class: 'stack' }, el('h2', {}, day === logDay(status.time) ? 'Today' : day),
+      el('ul', { class: 'card log' }, entries.map((entry) => el('li', {},
+        el('div', { class: entry.error ? 'bad' : null }, entry.request ? `${entry.request.status}  ${entry.request.path}` : entry.text),
+        el('div', { class: 'small muted' }, [logTime(entry.time, { hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }), entry.request && logDetails(entry.request)].filter(Boolean).join(', '))))))),
+    log.more && el('div', { class: 'row' }, button('Show older', null, olderLog, { focus: 'log-older' })),
+    !off && el('div', { class: 'stack' },
+      muted(`Kept for ${kept} day${kept === 1 ? '' : 's'}, up to 2 MB.${!logView.site ? '' : logView.filter === 'printed' ? ' What is in it is up to the web app.' : " It doesn't say who visited."}`),
+      el('div', { class: 'row' }, button('Save to a file', 'save', saveLog, { focus: 'log-save' }), button('Delete', null, clearLog, { kind: 'danger', focus: 'log-clear' }))),
+  ], { list: true });
+  refocus(focused);
 }
 
 function clearLog() {

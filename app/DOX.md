@@ -41,6 +41,7 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - Counting and logging must never delay or break an answer, and everything in it that grows with visitors has a limit.
 - The admin page and `ldh`, in `LazyDroidHost/ldh`, use the API, and so do other people's programs. Within `v1`, only add to it, and keep `../docs/API.md` in line.
 - Everything in the API needs the key. It must not change the settings of the admin page, end the app, or give out secrets. It can put the websites to sleep and wake them up, because the admin page stays open meanwhile. `AdminApiTest.kt` checks that.
+- The admin page looks like the app on an unfolded phone: the same sections, cards, symbols and words. The colors in `src/main/assets/admin/style.css` and the symbols in `symbols.js` are copies from `../design/`. Change both together: `AdminServerTest.kt` compares them. The font `titles.woff2` is a part of the one in `../design/`, only with the letters of European languages.
 - The admin page is plain HTML, CSS and JavaScript without a build step. No cookies, no code or fonts from elsewhere, no inline scripts or styles, and text from outside never becomes HTML.
 
 ## Work Guidance
@@ -71,7 +72,7 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - **Keep running** — foreground service with its notification and locks, awake or asleep, the regular checks, the start with the phone, and the battery question. Start: `service/HostService.kt`. Files: `service/Watchdog.kt`, `service/BootReceiver.kt`, `ui/HealthCards.kt`, `src/main/AndroidManifest.xml`.
 - **App updates** — finds new versions of the app itself, downloads and checks them, and hands them to Android. Start: `update/AppUpdater.kt`. Files: `update/`, `ui/AppCards.kt`, `service/AppNotice.kt`, `service/BootReceiver.kt`.
 - **Backup** — the settings as a file, and back. Start: `Backup.kt`. Files: `ui/BackupCard.kt`, `site/HostedSites.kt`.
-- **Admin page and API** — manages the phone from a browser or a program, on its own port and with a key. Start: `admin/AdminApi.kt`. Files: `admin/`, `src/main/assets/admin/`, `ui/AdminCard.kt`, `service/HostService.kt`, `../docs/API.md`.
+- **Admin page and API** — manages the phone from a browser or a program, on its own port and with a key. Start: `admin/AdminApi.kt`. Files: `admin/`, `src/main/assets/admin/` (`app.js` is the frame, then one file for each kind of page), `ui/AdminCard.kt`, `service/HostService.kt`, `../docs/API.md`.
 - **Statistics** — counts visits, keeps them by hour, day and month, and measures what the app and each website need. Start: `stats/Statistics.kt`. Files: `stats/`, `web/WebServer.kt`, `service/HostService.kt`, `ui/StatsView.kt`, `../design/`, `../docs/STATISTICS.md`.
 - **Logs** — writes down what happens to the app and each website, with every request, and why the app ended. Start: `logs/Logs.kt`. Files: `logs/`, `HostApp.kt`, `service/HostService.kt`, `ui/LogView.kt`, `src/main/assets/admin/log.js`, `../docs/LOGS.md`.
 - **Last problems** — remembers what went wrong, and for how long. Start: `ProblemLog.kt`. Files: `HostApp.kt`, `ui/HealthCards.kt`.

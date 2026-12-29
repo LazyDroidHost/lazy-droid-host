@@ -48,10 +48,11 @@ class AdminServerTest {
         assertEquals("text/html; charset=UTF-8", home.contentType)
         assertTrue(home.getHeaderField("Content-Security-Policy").startsWith("default-src 'none'; script-src 'self'"))
         assertEquals("DENY", home.getHeaderField("X-Frame-Options"))
-        listOf("app.js" to "text/javascript; charset=UTF-8", "stats.js" to "text/javascript; charset=UTF-8", "log.js" to "text/javascript; charset=UTF-8", "style.css" to "text/css; charset=UTF-8", "logo.svg" to "image/svg+xml").forEach { (name, type) ->
-            val file = request("/$name")
-            assertEquals(name, 200, file.responseCode)
-            assertEquals(type, file.contentType)
+        val types = mapOf("html" to "text/html; charset=UTF-8", "js" to "text/javascript; charset=UTF-8", "css" to "text/css; charset=UTF-8", "svg" to "image/svg+xml", "woff2" to "font/woff2")
+        page.listFiles()!!.forEach {
+            val file = request("/${it.name}")
+            assertEquals(it.name, 200, file.responseCode)
+            assertEquals(types[it.extension], file.contentType)
         }
     }
 
@@ -67,7 +68,24 @@ class AdminServerTest {
     @Test fun `the page uses only its own files, so the browser's rules don't break it`() {
         val html = File(page, "index.html").readText()
         assertNull(Regex("""(src|href)="(https?:)?//|<style|\sstyle=|\son[a-z]+=|<script(?! src)""").find(html)?.value)
-        assertNull(Regex("""innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(""").find(File(page, "app.js").readText() + File(page, "stats.js").readText() + File(page, "log.js").readText())?.value)
+        val scripts = page.listFiles { file -> file.extension == "js" }!!
+        assertNull(Regex("""innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(""").find(scripts.joinToString("\n") { it.readText() })?.value)
+        // Every script is there, and nothing else is asked for.
+        assertEquals(scripts.map { it.name }.toSet(), Regex("""<script src="(.+?)"""").findAll(html).map { it.groupValues[1] }.toSet())
+        assertEquals(listOf("titles.woff2"), Regex("""url\((.+?)\)""").findAll(File(page, "style.css").readText()).map { it.groupValues[1] }.toList())
+    }
+
+    @Test fun `the page has the symbols and colors of the app`() {
+        val design = File("../design/src/main/java/io/github/lazydroidhost/design")
+        val symbols = Regex("""^    ([A-Z]+)\("(.+)"\),""", RegexOption.MULTILINE).findAll(File(design, "Symbol.kt").readText()).associate { it.groupValues[1].lowercase() to it.groupValues[2] }
+        val here = Regex("""^  ([a-z]+): '(.+)',""", RegexOption.MULTILINE).findAll(File(page, "symbols.js").readText()).associate { it.groupValues[1] to it.groupValues[2] }
+        assertTrue(here.size > 30)
+        here.forEach { (name, path) -> assertEquals(name, symbols[name], path) }
+
+        val colors = Regex("0xFF([0-9A-F]{6})").findAll(File(design, "Theme.kt").readText() + File(design, "Parts.kt").readText()).map { it.groupValues[1].lowercase() }.toSet()
+        val used = Regex("--[a-z0-9-]+: #([0-9a-f]{6});").findAll(File(page, "style.css").readText()).map { it.groupValues[1] }.toSet()
+        assertTrue(used.size > 40)
+        assertEquals(emptySet<String>(), used - colors)
     }
 
     @Test fun `leads nowhere else`() {
