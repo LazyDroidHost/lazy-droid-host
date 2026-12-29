@@ -31,15 +31,15 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - An update of a web app always has a way back: a copy of the data in the Runner, and `Trial` on disk, written before each step. The phone can go off at any moment, so every step can be done again. Don't delete a copy before the trial is over.
 - A web app that works never goes offline because the next version needs a setting. That version waits.
 - What the user fills in for a web app is a secret, all of it: encrypted through `EncryptedStorage`, only names in logs, never in a backup. The API and the form never give back what is marked as secret.
-- The rules for `settings` and `health` in `ldh.json` are in `program/ProgramSettings.kt` and `program/ProgramPackage.kt`, and again in `../cli/webapp.go`. Keep both the same.
-- The signed text in `program/ProgramSignature.kt` is a contract with `../cli/webapp.go`. `ProgramPackageTest.kt` checks a signature that `ldh` made.
+- The rules for `settings` and `health` in `ldh.json` are in `program/ProgramSettings.kt` and `program/ProgramPackage.kt`, and again in `webapp.go` of `LazyDroidHost/ldh`. Keep both the same: `src/test/resources/web-app-examples.json` is the same file in both repositories, with a test on each side.
+- The signed text in `program/ProgramSignature.kt` is a contract with `webapp.go` of `LazyDroidHost/ldh`. `ProgramPackageTest.kt` checks a signature that `ldh` made.
 - Statistics never store the address of a visitor, a number made from it, or what follows a `?`. The salt in `SettingsStore` never leaves the phone, and never changes: visitors would count twice.
 - Files that `stats/History.kt` wrote must still be read. New fields need a default.
 - The logs never say who visited, and never have a token or key in them. What cloudflared says stays out too: it can have whole addresses in it. New settings get a line in `logs/Changes.kt`.
 - Files that `logs/Journal.kt` wrote must still be read. New fields need a default.
 - What a program prints has a file of its own, apart from the log of its website. What is in it is up to the program.
 - Counting and logging must never delay or break an answer, and everything in it that grows with visitors has a limit.
-- The admin page and `../cli/` use the API, and so do other people's programs. Within `v1`, only add to it, and keep `../docs/API.md` in line.
+- The admin page and `ldh`, in `LazyDroidHost/ldh`, use the API, and so do other people's programs. Within `v1`, only add to it, and keep `../docs/API.md` in line.
 - Everything in the API needs the key. It must not change the settings of the admin page, stop the app, or give out secrets. `AdminApiTest.kt` checks that.
 - The admin page is plain HTML, CSS and JavaScript without a build step. No cookies, no code or fonts from elsewhere, no inline scripts or styles, and text from outside never becomes HTML.
 

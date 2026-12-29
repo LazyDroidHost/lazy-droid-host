@@ -50,7 +50,7 @@ If you want something that works today, look at these:
 
 - [Setup guide](docs/GETTING-STARTED.md): from an empty phone to your first website
 - [Use your own domain](docs/OWN-DOMAIN.md): the Cloudflare part, step by step
-- [Manage the phone from elsewhere](docs/ADMIN.md): the admin page, the `ldh` command, and the [API](docs/API.md)
+- [Manage the phone from elsewhere](docs/ADMIN.md): the admin page, the [`ldh`](https://github.com/LazyDroidHost/ldh) command, and the [API](docs/API.md)
 - [Statistics](docs/STATISTICS.md): what the numbers mean, and what is stored
 - [Logs](docs/LOGS.md): what is written down, and for how long
 - [Roadmap](docs/ROADMAP.md): what comes in which version, and when v0.1 is done

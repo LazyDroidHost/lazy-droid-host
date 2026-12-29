@@ -23,11 +23,7 @@ ANDROID_NDK_HOME=/path/to/ndk scripts/build-cloudflared.sh    # version: scripts
 No Android SDK? Push a branch and open a pull request. CI builds it and attaches the APK to the run, as
 `lazydroidhost-debug-apk`.
 
-The command line client is in `cli/`. It needs only **Go**:
-
-```sh
-cd cli && go vet ./... && go test ./... && go build -o ldh .
-```
+The command line client has its own repository, [ldh](https://github.com/LazyDroidHost/ldh).
 
 The **Runners** in `runner/`, in which [web apps](docs/WEB-APPS.md) run, are built along with the app and travel inside of it. All five
 are the same app under different names. **Count up `runner` in `gradle/libs.versions.toml` when you change anything in `runner/`**, or phones
@@ -54,7 +50,7 @@ npm run check-host -- http://127.0.0.1:8090    # in the demo's folder, with the 
 ## Releases (maintainers)
 
 Push a version tag. The release workflow builds a signed APK, checks which key signed it, and publishes it
-with its checksum, together with `ldh` for macOS, Linux and Windows.
+with its checksum.
 
 | Tag | Published as |
 | --- | --- |

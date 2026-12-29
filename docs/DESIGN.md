@@ -35,7 +35,7 @@ flowchart LR
 | Deployer | Finds, downloads, checks and unpacks releases, and switches versions |
 | Service | Foreground service with wake and Wi-Fi locks; starts at boot |
 | Updater | Updates the app itself from this repository's releases |
-| Admin page | A web page and an API to manage the phone from elsewhere, on a port of its own, `8089`. `ldh` is its client for the command line |
+| Admin page | A web page and an API to manage the phone from elsewhere, on a port of its own, `8089`. [`ldh`](https://github.com/LazyDroidHost/ldh) is its client for the command line, in a repository of its own |
 | Runners | Small apps next to this one, in which the programs of web apps run |
 | Backup | Saves the settings to a file, and restores them |
 

@@ -60,24 +60,8 @@ Service tokens run out, by default after a year.
 
 ## The command line
 
-`ldh` is one file for macOS, Linux and Windows. Download it from the
-[Releases page](https://github.com/LazyDroidHost/lazy-droid-hosting/releases):
-
-| Computer | File |
-| --- | --- |
-| Mac with an Apple chip | `ldh-macos-arm64` |
-| Mac with an Intel chip | `ldh-macos-amd64` |
-| Linux | `ldh-linux-amd64`, or `ldh-linux-arm64` for a Raspberry Pi and the like |
-| Windows | `ldh-windows-amd64.exe` |
-
-On macOS and Linux, allow it to run, and put it where your shell finds it:
-
-```sh
-chmod +x ldh-macos-arm64
-sudo mv ldh-macos-arm64 /usr/local/bin/ldh
-```
-
-If macOS says that it can't check the program, run `xattr -d com.apple.quarantine /usr/local/bin/ldh` once.
+`ldh` is one file for macOS, Linux and Windows. It has its own page, with the download, how to install it, and all commands:
+**[github.com/LazyDroidHost/ldh](https://github.com/LazyDroidHost/ldh#install)**.
 
 Then connect, with the address of the admin page:
 
@@ -85,37 +69,6 @@ Then connect, with the address of the admin page:
 ldh login http://192.168.1.50:8089
 ldh status
 ```
-
-| Command | What it does |
-| --- | --- |
-| `ldh status` | Shows the phone and its websites |
-| `ldh show blog` | Shows one website, with its versions |
-| `ldh add me/blog` | Adds a website and installs its newest release |
-| `ldh install blog` | Installs the newest release now, and waits for it |
-| `ldh check blog` | Only looks for a new release |
-| `ldh rollback blog` | Goes back to the version before, or to the one you name |
-| `ldh set blog port=8095 local-network=on` | Changes settings of a website |
-| `ldh set blog position=1` | Moves a website to the top of the list |
-| `ldh remove blog` | Removes a website from the phone |
-| `ldh stats`, `ldh stats blog` | Shows visits, errors, and what the app needs. Add `--range 7d`, `30d` or `12m` for more than 24 hours |
-| `ldh clear-stats blog` | Deletes these numbers, for one website or without a name for all |
-| `ldh logs`, `ldh logs blog` | Shows the log of the app, or of a website. Add `--errors`, `--no-bots`, `--lines 500`, or `--follow` to watch what happens |
-| `ldh clear-log blog` | Deletes this log, or without a name that of the app |
-| `ldh logs blog --output` | Shows what the program of a [web app](WEB-APPS.md) has printed |
-| `ldh set blog runner=1` | Lets a new web app share a Runner with others |
-| `ldh app-settings blog` | Shows what a [web app](WEB-APPS.md#its-settings) wants to know, and your answers |
-| `ldh app-settings blog SMTP_PORT=25 SMTP_PASSWORD` | Changes them. For a secret, give only its name, and `ldh` asks for it |
-| `ldh settings app-updates=automatic` | Shows or changes the settings of the app |
-| `ldh token` | Enters a new tunnel token |
-| `ldh backup phone.json`, `ldh restore phone.json` | Saves and restores the websites and settings |
-| `ldh update` | Updates the app |
-| `ldh new-key`, `ldh pack`, `ldh sign` | For [making a web app](WEB-APPS.md#making-one). They need no phone |
-
-A website is its repository, name, port or ID. `ldh help` has the rest. Add `--json` for programs.
-
-`ldh login` saves the key in a file that only your user can read. In a script, set `LDH_URL` and `LDH_KEY` instead, and
-for Cloudflare Access `LDH_ACCESS_ID` and `LDH_ACCESS_SECRET`. For example, a release workflow can end with
-`ldh install blog`, so nobody waits 15 minutes for the phone to notice.
 
 To write your own program, see the [API](API.md).
 

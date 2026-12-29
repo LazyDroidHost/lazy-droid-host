@@ -27,7 +27,6 @@ class ProgramSettingsTest {
     )
 
     @Test fun `refuses what a phone can't ask or a program must not change`() {
-        // Used in cli/webapp_test.go too.
         assertTrue("isn't a name" in refusal("""[{"name":"smtp"}]"""))
         for (name in listOf("PORT", "HOME", "LD_PRELOAD", "LDH_DATA", "PATH")) assertTrue(name, "another meaning" in refusal("""[{"name":"$name"}]"""))
         assertTrue("twice" in refusal("""[{"name":"A"},{"name":"A"}]"""))
