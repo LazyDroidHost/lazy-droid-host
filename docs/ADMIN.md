@@ -23,6 +23,9 @@ It's off until you want it. In the app, under **Connect**:
 
 Open the address and enter the key. Capitals, spaces and dashes don't matter.
 
+The page looks and works like the app: tap a website for everything about it. While the websites are asleep, or the phone
+doesn't answer, everything about them is grey. Under **Settings** > **Look**, you can choose dark or light for this browser.
+
 > **On the local network, the key isn't encrypted on its way.** Use that only on a network you trust, such as your own
 > Wi-Fi at home. Through your own domain, everything is encrypted.
 

@@ -54,7 +54,7 @@ class AdminServer(
         // Only what comes with the page may run on it, and it may only talk to this server.
         response.header(
             "Content-Security-Policy",
-            "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; " +
+            "default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self'; " +
                 "base-uri 'none'; form-action 'none'; frame-ancestors 'none'",
         )
         response.header(HttpHeaders.CacheControl, "no-cache")
@@ -90,6 +90,6 @@ class AdminServer(
         const val MAX_BODY = 1024 * 1024
 
         /** One name without folders, so it can't lead anywhere else. */
-        val FILE = Regex("[a-z]+\\.[a-z]+")
+        val FILE = Regex("[a-z]+\\.[a-z0-9]+")
     }
 }

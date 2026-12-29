@@ -6,7 +6,7 @@ app, and one for each website.
 | Where | Log of the app | Log of a website |
 | --- | --- | --- |
 | In the app | **Settings** > **Log of the app** | On the website's screen, under **Log** |
-| On the [admin page](ADMIN.md) | **Logs** | **Logs**, or **Log** on the website's card |
+| On the [admin page](ADMIN.md) | **Logs** | Tap the website, then **Log** |
 | With `ldh` | `ldh logs` | `ldh logs blog` |
 
 ## What's in them
