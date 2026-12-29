@@ -19,7 +19,7 @@ updates itself.
 7. **Ship it** (done). A [setup guide](GETTING-STARTED.md), updates of the app itself, and a backup of the settings.
 
 8. **Manage it from elsewhere** (done). An [admin page](ADMIN.md) in the browser, an [API](API.md), `ldh` for the
-   command line, and an [app](https://github.com/LazyDroidHost/lazy-droid-companion) for another Android device.
+   command line, and an [app](https://github.com/LazyDroidHost/ldh-companion) for another Android device.
 9. **See what happens** (done). [Statistics](STATISTICS.md) about visits, and about what the app and each website need.
 10. **Know what happened** (done). [Logs](LOGS.md) of the app and of each website.
 11. **Web apps with a program** (in testing). [Go and Rust](WEB-APPS.md), signed, and each in a Runner of its own.

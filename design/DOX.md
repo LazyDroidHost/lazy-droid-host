@@ -3,10 +3,10 @@
 Sub-root: an Android library with a build of its own, used by two apps in two repositories.
 
 ## Purpose
-The look of LazyDroidHost and LazyDroid Companion: colors, symbols, the droid, headers, cards, charts, and how numbers are written.
+The look of LazyDroidHost and LDH Companion: colors, symbols, the droid, headers, cards, charts, and how numbers are written.
 
 ## Ownership
-Owns everything under `design/`. **Its home is `LazyDroidHost/lazy-droid-hosting`.** The folder in `LazyDroidHost/lazy-droid-companion` is an identical copy, made by `scripts/copy-design.sh` of the home. Never edit the copy.
+Owns everything under `design/`. **Its home is `LazyDroidHost/lazy-droid-host`.** The folder in `LazyDroidHost/ldh-companion` is an identical copy, made by `scripts/copy-design.sh` of the home. Never edit the copy.
 
 Paths below are relative to `src/main/java/io/github/lazydroidhost/design/`, unless they start with `src/`.
 

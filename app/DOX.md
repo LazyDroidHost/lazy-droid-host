@@ -31,22 +31,22 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - An update of a web app always has a way back: a copy of the data in the Runner, and `Trial` on disk, written before each step. The phone can go off at any moment, so every step can be done again. Don't delete a copy before the trial is over.
 - A web app that works never goes offline because the next version needs a setting. That version waits.
 - What the user fills in for a web app is a secret, all of it: encrypted through `EncryptedStorage`, only names in logs, never in a backup. The API and the form never give back what is marked as secret.
-- The rules for `settings` and `health` in `ldh.json` are in `program/ProgramSettings.kt` and `program/ProgramPackage.kt`, and again in `webapp.go` of `LazyDroidHost/ldh`. Keep both the same: `src/test/resources/web-app-examples.json` is the same file in both repositories, with a test on each side.
-- The signed text in `program/ProgramSignature.kt` is a contract with `webapp.go` of `LazyDroidHost/ldh`. `ProgramPackageTest.kt` checks a signature that `ldh` made.
+- The rules for `settings` and `health` in `ldh.json` are in `program/ProgramSettings.kt` and `program/ProgramPackage.kt`, and again in `webapp.go` of `LazyDroidHost/ldh-cli`. Keep both the same: `src/test/resources/web-app-examples.json` is the same file in both repositories, with a test on each side.
+- The signed text in `program/ProgramSignature.kt` is a contract with `webapp.go` of `LazyDroidHost/ldh-cli`. `ProgramPackageTest.kt` checks a signature that `ldh` made.
 - Statistics never store the address of a visitor, a number made from it, or what follows a `?`. The salt in `SettingsStore` never leaves the phone, and never changes: visitors would count twice.
 - Files that `stats/History.kt` wrote must still be read. New fields need a default.
 - The logs never say who visited, and never have a token or key in them. What cloudflared says stays out too: it can have whole addresses in it. New settings get a line in `logs/Changes.kt`.
 - Files that `logs/Journal.kt` wrote must still be read. New fields need a default.
 - What a program prints has a file of its own, apart from the log of its website. What is in it is up to the program.
 - Counting and logging must never delay or break an answer, and everything in it that grows with visitors has a limit.
-- The admin page and `ldh`, in `LazyDroidHost/ldh`, use the API, and so do other people's programs. Within `v1`, only add to it, and keep `../docs/API.md` in line.
+- The admin page and `ldh`, in `LazyDroidHost/ldh-cli`, use the API, and so do other people's programs. Within `v1`, only add to it, and keep `../docs/API.md` in line.
 - Everything in the API needs the key. It must not change the settings of the admin page, end the app, or give out secrets. It can put the websites to sleep and wake them up, because the admin page stays open meanwhile. `AdminApiTest.kt` checks that.
 - The admin page looks like the app on an unfolded phone: the same sections, cards, symbols and words. The colors in `src/main/assets/admin/style.css` and the symbols in `symbols.js` are copies from `../design/`. Change both together: `AdminServerTest.kt` compares them. The font `titles.woff2` is a part of the one in `../design/`, only with the letters of European languages.
 - The admin page is plain HTML, CSS and JavaScript without a build step. No cookies, no code or fonts from elsewhere, no inline scripts or styles, and text from outside never becomes HTML.
 
 ## Work Guidance
 - Text in the app is English, written directly in the Kotlin code. `src/main/res/values/strings.xml` only has what Android itself shows.
-- The look comes from `../design/`, which LazyDroid Companion shares: colors for dark and light, symbols, headers, cards and charts. What both apps could use goes there, and only what knows this app stays in `ui/`.
+- The look comes from `../design/`, which LDH Companion shares: colors for dark and light, symbols, headers, cards and charts. What both apps could use goes there, and only what knows this app stays in `ui/`.
 - Everything about the websites is grey while they're asleep. Pass that on to the header, the tiles and the rings. Charts of the past keep their colors.
 - A website has its color by its place in the list, everywhere.
 - A website's Overview has no settings. It shows how things are, with actions such as "Check now". Switches and fields go under Settings, which may repeat what the Overview shows.

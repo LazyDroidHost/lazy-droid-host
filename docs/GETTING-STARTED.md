@@ -11,7 +11,7 @@ You don't need your own website yet. This guide starts with a demo.
 
 ## 1. Install the app
 
-1. On the phone, open the [Releases page](https://github.com/LazyDroidHost/lazy-droid-hosting/releases).
+1. On the phone, open the [Releases page](https://github.com/LazyDroidHost/lazy-droid-host/releases).
 2. Find the release with the highest number. It isn't always at the top: GitHub may list `beta.10` below `beta.9`.
    Under **Assets**, tap its file that ends in **`.apk`**. An APK is the installer of an Android app.
 3. Open the downloaded file. Android asks whether your browser may install apps: allow it, go back, and tap
@@ -84,7 +84,7 @@ about 15 minutes.
 - **To see who visits**, and how much of the phone the websites need, open [**Statistics**](STATISTICS.md).
 - **To find out what happened**, for example last night, read the [**logs**](LOGS.md).
 - **To manage it from your computer**, switch on the [admin page](ADMIN.md) under **Connect**. For another Android phone,
-  there is [LazyDroid Companion](https://github.com/LazyDroidHost/lazy-droid-companion).
+  there is [LDH Companion](https://github.com/LazyDroidHost/ldh-companion).
 - **Dark or light?** The app follows the phone. Under **Settings** > **Look**, you can choose one.
 
 ## Update the app
@@ -119,7 +119,7 @@ It's worth saving a backup even if you don't plan to move. Phones break.
 | The website goes offline at night | Look at the battery settings in step 2. The [log of the app](LOGS.md) says since when, and often why |
 | The websites stay offline after an update or a restart | Open the app, and they come back. Then allow **Autostart** and turn battery saving off for the app, as in step 2 |
 | "Port ... can't be opened" | Another app uses it. Change the port in the website's **Settings** |
-| "Android didn't install it" during an update | Download the APK from the [Releases page](https://github.com/LazyDroidHost/lazy-droid-hosting/releases) and open it. Your settings stay |
+| "Android didn't install it" during an update | Download the APK from the [Releases page](https://github.com/LazyDroidHost/lazy-droid-host/releases) and open it. Your settings stay |
 
-Still stuck? Open an [issue](https://github.com/LazyDroidHost/lazy-droid-hosting/issues), with the version from **This
+Still stuck? Open an [issue](https://github.com/LazyDroidHost/lazy-droid-host/issues), with the version from **This
 app** and what the app says.

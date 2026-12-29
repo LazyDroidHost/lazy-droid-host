@@ -26,7 +26,7 @@ class GitHubAppReleases(private val github: GitHubReleases) : AppReleases {
         github.download(REPO, tag, fileName(tag), target, onProgress)
 
     companion object {
-        private val REPO = Repo("LazyDroidHost", "lazy-droid-hosting")
+        private val REPO = Repo("LazyDroidHost", "lazy-droid-host")
 
         /** The release workflow gives the file this name. */
         private fun fileName(tag: String) = "lazydroidhost-$tag.apk"

@@ -26,7 +26,7 @@ import io.github.lazydroidhost.design.SymbolButton
 private const val TUNNELS = "https://dash.cloudflare.com/?to=/:account/tunnels"
 
 /** The same steps with more detail. Can be corrected without a new app when Cloudflare moves things. */
-private const val GUIDE = "https://github.com/LazyDroidHost/lazy-droid-hosting/blob/main/docs/OWN-DOMAIN.md"
+private const val GUIDE = "https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/OWN-DOMAIN.md"
 
 /** Cloudflare's own words for what to tap are in quotes, as they are on its pages. */
 @Composable

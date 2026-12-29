@@ -43,7 +43,7 @@ import io.github.lazydroidhost.design.Symbol
 import io.github.lazydroidhost.design.SymbolButton
 import io.github.lazydroidhost.design.Wrong
 
-private const val ADMIN_GUIDE = "https://github.com/LazyDroidHost/lazy-droid-hosting/blob/main/docs/ADMIN.md"
+private const val ADMIN_GUIDE = "https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/ADMIN.md"
 
 /** Lets the user manage this phone from a browser or the command line. Only set up here, never from there. */
 @Composable

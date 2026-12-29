@@ -225,9 +225,9 @@ When the owning doc lies inside a nested root, make the update there — but say
 
 - **Release as deployment** — the phone finds a GitHub release, checks it, and serves it. Start: `docs/DESIGN.md`. Files: `docs/SITE-PACKAGE.md`, `app/`. Detail in ./app.
 - **Site package format** — the contract between a site's repository and the app. The demo site and other people's workflows depend on it. Start: `docs/SITE-PACKAGE.md`. Files: `app/src/main/java/io/github/lazydroidhost/app/deploy/`, `app/src/main/java/io/github/lazydroidhost/app/web/SiteFiles.kt`.
-- **Web apps with a program** — Go and Rust programs from signed releases, each in a Runner. The guide is for people who run or make one. Start: `docs/WEB-APPS.md`. Files: `runner/`, `app/src/main/java/io/github/lazydroidhost/app/program/`. The other half, which packs and signs, is in `LazyDroidHost/ldh`.
+- **Web apps with a program** — Go and Rust programs from signed releases, each in a Runner. The guide is for people who run or make one. Start: `docs/WEB-APPS.md`. Files: `runner/`, `app/src/main/java/io/github/lazydroidhost/app/program/`. The other half, which packs and signs, is in `LazyDroidHost/ldh-cli`.
 - **Setup guide** — from an empty phone to the first website, moving to another phone, and what to do when something is stuck. The app links to this file on `main`, so don't move it. Its words for buttons must match the app. Start: `docs/GETTING-STARTED.md`. Files: `app/src/main/java/io/github/lazydroidhost/app/ui/AppCards.kt`.
-- **Admin guide and API** — how to reach the admin page, protect it and connect `ldh`, and the reference for programs. The app and the admin page link to `docs/ADMIN.md` and its Access section on `main`, so don't move or rename them. Start: `docs/ADMIN.md`. Files: `docs/API.md`, `app/src/main/java/io/github/lazydroidhost/app/admin/`. `ldh` and its commands are in `LazyDroidHost/ldh`, and the companion app is in `LazyDroidHost/lazy-droid-companion`.
+- **Admin guide and API** — how to reach the admin page, protect it and connect `ldh`, and the reference for programs. The app and the admin page link to `docs/ADMIN.md` and its Access section on `main`, so don't move or rename them. Start: `docs/ADMIN.md`. Files: `docs/API.md`, `app/src/main/java/io/github/lazydroidhost/app/admin/`. `ldh` and its commands are in `LazyDroidHost/ldh-cli`, and the companion app is in `LazyDroidHost/ldh-companion`.
 - **Own-domain guide** — the Cloudflare steps, in detail here and in short in the app. Keep both the same; the app links to this file on `main`, so don't move it. Start: `docs/OWN-DOMAIN.md`. Files: `app/src/main/java/io/github/lazydroidhost/app/ui/DomainGuide.kt`.
 - **Bundled cloudflared** — builds Cloudflare's tunnel program from source into `app/src/main/jniLibs/`, which Git ignores. Start: `scripts/build-cloudflared.sh`. Files: `scripts/cloudflared-version.txt`.
 - **Checks and signed releases** — tests, lint and a debug APK for each pull request; a signed APK for each tag. Start: `.github/workflows/release.yml`. Files: `.github/workflows/ci.yml`, `CONTRIBUTING.md`.
@@ -235,6 +235,6 @@ When the owning doc lies inside a nested root, make the update there — but say
 ## Child DOX Index
 
 - app/ — the Android app: web server, release installer, tunnel, service and screens.
-- design/ — the look that this app shares with LazyDroid Companion, which has a copy of it.
+- design/ — the look that this app shares with LDH Companion, which has a copy of it.
 - runner/ — the small apps in which web apps run, apart from the main app and from each other.
 - site/ — the project's website, published with GitHub Pages.

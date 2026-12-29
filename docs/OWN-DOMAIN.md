@@ -60,4 +60,4 @@ The address shows up in the app by itself. For the next website, add another rou
 
 Cloudflare moves things around now and then. If the names here don't match, see
 [Cloudflare's own guide](https://developers.cloudflare.com/tunnel/get-started/), and please open an
-[issue](https://github.com/LazyDroidHost/lazy-droid-hosting/issues).
+[issue](https://github.com/LazyDroidHost/lazy-droid-host/issues).
