@@ -5,8 +5,10 @@ import androidx.annotation.DrawableRes
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material3.Icon
@@ -144,7 +146,8 @@ fun AppScreen(app: HostApp) {
                     label = { FittingText(one.title, 12.sp) },
                 )
             }
-            Box(if (wide) Modifier.weight(1f).consumeWindowInsets(NavigationRailDefaults.windowInsets) else Modifier.weight(1f)) { content() }
+            // The menu only takes the side. The page itself has to stay clear of the status bar and the taskbar.
+            Box(if (wide) Modifier.weight(1f).consumeWindowInsets(NavigationRailDefaults.windowInsets.only(WindowInsetsSides.Horizontal)) else Modifier.weight(1f)) { content() }
         }
     }
 }
