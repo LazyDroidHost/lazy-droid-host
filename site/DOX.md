@@ -16,6 +16,7 @@ Owns everything under `site/`, also the pictures of the apps that `../README.md`
   with `<picture>`; the script in `index.html` switches them with the theme button.
 - Take them with released apps on an emulator, never from somebody's phone. Only invented data, with addresses such as
   `192.168.1.50` and `example.com`. When a screen changes a lot, take its picture again.
+- The text for AI agents is the one in `../docs/BRING-YOUR-OWN.md`. Keep both the same.
 - The notice about unverified developers is here in short and in `../docs/GETTING-STARTED.md` in full. Keep both the same.
 
 ## Verification
@@ -23,7 +24,7 @@ Owns everything under `site/`, also the pictures of the apps that `../README.md`
 - After publishing, look at the changed part on the live page.
 
 ## Feature Map
-- **Landing page** — what the app does, pictures of it, how to start, how to prepare a site, links to the guides, and the roadmap in short. Start: `index.html`. Files: `style.css`, `logo.svg`, `og.png` (the preview when somebody shares the link), `img/`.
+- **Landing page** — what the app does, pictures of it, how to start, what fits and a text for AI agents, links to the guides, and the roadmap in short. Start: `index.html`. Files: `style.css`, `logo.svg`, `og.png` (the preview when somebody shares the link), `img/`.
 
 ## Child DOX Index
 - (none)

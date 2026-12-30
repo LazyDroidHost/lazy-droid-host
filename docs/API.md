@@ -44,7 +44,6 @@ everything back. Temporary addresses are new ones then.
 - Both answer once it's done. Asking for what is already the case does no harm.
 - It stays like that after a restart of the phone or an update of the app.
 - While the websites are asleep, the phone doesn't look for new releases by itself. `check` and `install` still work.
-- `awake` is missing in versions up to beta 19. There, a stop on the phone also ended the API.
 
 ## A website
 
@@ -88,7 +87,6 @@ everything back. Temporary addresses are new ones then.
 - With `allowUnsigned`, the phone also installs [web apps without a signature](WEB-APPS.md#without-a-signature) from this repository. A
   new `repo` switches it off again, unless the same request switches it on. `unsigned` is the tag of a release that waits because of
   that, or null.
-- These fields for HTTPS and signatures are missing in versions up to 0.1.0-beta.23.
 - `position` is the website's place in the list, from 1. The ones between its old and its new place move by one.
 - `kind` is `domain`, `temporary` or `local`.
 - `activity` is `idle`, `checking`, `downloading` or `unpacking`.

@@ -64,7 +64,7 @@ Before it shows the page, Cloudflare now asks for your email address and sends y
    **Create Service Token**. Copy the client ID and the client secret, which is shown only once.
 2. In the application, add a second policy with the action **Service Auth**, and include that service token.
 3. Log in with `ldh login https://phone-admin.example.com`. It notices Access by itself, and asks for both and for the key.
-   Up to `v1.0.0-rc.1` of `ldh`, write `ldh login --access` instead. In LDH Companion, turn on **Cloudflare Access** in the form for the phone.
+   In LDH Companion, turn on **Cloudflare Access** in the form for the phone.
 
 Service tokens run out, by default after a year.
 

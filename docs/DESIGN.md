@@ -1,7 +1,7 @@
 # Design
 
-The decisions behind LazyDroidHost, and the reasons. Most of it isn't built yet; the
-[roadmap](ROADMAP.md) shows how far it is.
+The decisions behind LazyDroidHost, and the reasons. It's for people who want to change the app, or who want to know why
+it works the way it does. What comes next is on the [roadmap](ROADMAP.md).
 
 ## The idea
 
@@ -10,7 +10,7 @@ finished result. That gives us:
 
 - **No build tools on the phone.** It downloads a zip and serves it.
 - **No inbound deploy requests.** The phone asks GitHub; nothing asks the phone. There is no deploy token
-  to leak and no admin page to protect.
+  to leak. The [admin page](#admin-page) is a convenience, and off at first.
 - **Rollback for free.** Each version is a complete folder that never changes, so going back is a switch.
 
 ## Parts
@@ -39,10 +39,9 @@ flowchart LR
 | Runners | Small apps next to this one, in which the programs of web apps run |
 | Backup | Saves the settings to a file, and restores them |
 
-The tunnel, service, updater and backup code starts as a copy from
-[SMS Gateway for Android](https://github.com/jpbaking/sms-gateway-android), where it already runs. It becomes
-a shared library only once both apps have shipped with it, because until then we don't know which parts
-are really common.
+The tunnel, service, updater and backup code started as a copy from
+[LazyDroidSMS](https://github.com/LazyDroidSMS/lazy-droid-sms), where it already ran. A shared library would only pay off once
+it's clear which parts are really common.
 
 Until the first site is installed, the web server shows a welcome page that ships with the app.
 
@@ -97,7 +96,7 @@ website also works without one. A path prefix would break links that start with 
   its port. The app learns the hostnames from Cloudflare, so nobody has to type them, and warns if one points to a
   port that no website uses. The token is stored encrypted with a key from the Android Keystore.
 - **Try it out:** a temporary `trycloudflare.com` address with no account, switched on for each website by itself.
-  Each needs a tunnel of its own, because Cloudflare gives out one address per tunnel. SMS Gateway dropped these because
+  Each needs a tunnel of its own, because Cloudflare gives out one address per tunnel. LazyDroidSMS dropped these because
   exposing an SMS API by accident is dangerous. For a public website, being public is the purpose.
   Some ad and malware blocklists block these addresses, because they are also abused.
 
@@ -282,7 +281,7 @@ data too:
 
 ## Android versions
 
-- **Minimum: Android 9** (API 28), like SMS Gateway.
+- **Minimum: Android 9** (API 28), like LazyDroidSMS.
 - **Target: Android 16** (API 36). From target 37, apps need an extra permission for the local network.
 - **Not on Google Play.** A foreground service like this is hard to get approved there, and the runner breaks
   its rule against downloaded code.
