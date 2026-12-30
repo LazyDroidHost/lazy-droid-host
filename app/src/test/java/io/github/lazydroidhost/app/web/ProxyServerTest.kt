@@ -53,11 +53,12 @@ class ProxyServerTest {
         program.close()
     }
 
-    /** The only request. It's counted right after the visitor has the answer. */
-    private fun hit(): Hit {
+    /** The last of [count] requests. Each is counted right after the visitor has the answer, so wait for one before the next. */
+    private fun hit(count: Int = 1): Hit {
         val end = System.nanoTime() + 5_000_000_000
-        while (hits.isEmpty() && System.nanoTime() < end) Thread.sleep(10)
-        return hits.single()
+        while (hits.size < count && System.nanoTime() < end) Thread.sleep(10)
+        assertEquals(count, hits.size)
+        return hits.last()
     }
 
     private fun Socket.say(text: String) = getOutputStream().run { write(text.toByteArray(Charsets.ISO_8859_1)); flush() }
@@ -155,11 +156,10 @@ class ProxyServerTest {
 
     @Test fun `counts pages and bytes`() {
         get("/start?secret=1", "User-Agent: Mozilla/5.0", "CF-Connecting-IP: 192.0.2.7", "CF-IPCountry: DE")
+        val page = hit()
         act = { _, socket -> socket.say("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nTransfer-Encoding: chunked\r\n\r\n3\r\nabc\r\n0\r\n\r\n") }
         get("/data", "User-Agent: Mozilla/5.0")
-        val end = System.nanoTime() + 5_000_000_000
-        while (hits.size < 2 && System.nanoTime() < end) Thread.sleep(10)
-        val (page, data) = hits
+        val data = hit(2)
         assertEquals(listOf("/start", 200, 5L, true, "DE"), listOf(page.path, page.status, page.bytes, page.page, page.country))
         assertEquals("192.0.2.7".hashCode().toLong(), page.visitor)
         assertEquals(listOf(3L, false), listOf(data.bytes, data.page))
