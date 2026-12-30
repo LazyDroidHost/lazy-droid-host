@@ -1,10 +1,11 @@
 # Site package format
 
-What a GitHub release needs, so LazyDroidHost can install it. This is a draft until v0.1 is out.
+What a GitHub release needs, so LazyDroidHost can install a website from it.
 
-This is about websites made of files. For a program, see [Web apps with a program](WEB-APPS.md).
+This is about websites made of files. For a program, see [Web apps with a program](WEB-APPS.md). Not sure which one fits? See
+[Bring your own website or web app](BRING-YOUR-OWN.md).
 
-The [demo site](https://github.com/LazyDroidHost/demo-static-generic) has a workflow that produces it.
+**In short:** build your site, zip the result with `index.html` at the top, and attach it to a release as `site.zip`.
 
 ## The release
 
@@ -16,6 +17,55 @@ The fixed name means the newest version is always at
 
 If the release exists but has no `site.zip` yet, the app keeps the current version and looks again at the
 next check. Workflows that upload to an existing release need that time.
+
+## A workflow to copy
+
+Save it as `.github/workflows/release.yml`. It's for a site that is built with `npm run build` into the folder `dist`. For
+another one, change the two marked lines. For plain HTML, leave out Node.js and the build.
+
+```yaml
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 26
+      - run: npm ci && npm run build            # your build
+      - name: Pack it
+        run: |
+          cd dist                               # the folder with your index.html
+          zip -q -X -r ../site.zip .
+          cd ..
+          sha256sum site.zip > SHA256SUMS.txt
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=(--verify-tag --generate-notes)
+          # v1.0.0 is a full release. Phones skip pre-releases such as v1.0.0-beta.1.
+          case "$GITHUB_REF_NAME" in *-*) flags+=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" site.zip SHA256SUMS.txt "${flags[@]}"
+```
+
+Then each tag is a release:
+
+```sh
+git tag v1.0.0
+git push origin v1.0.0
+```
+
+The [demo site](https://github.com/LazyDroidHost/demo-static-generic) is a complete example, which also checks its zip.
 
 ## The zip
 

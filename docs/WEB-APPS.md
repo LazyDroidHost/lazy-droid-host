@@ -3,7 +3,9 @@
 LazyDroidHost can also run **web apps written in Go or Rust**: with a login, a database, or anything else that plain files
 can't do. A release then has an `ldh-app.zip` instead of a `site.zip`.
 
-> **New, and still a test.** It works on Android 9 to 17 in our tests. Long runs on real phones are next.
+- **You want to use one?** Start with [On the phone](#on-the-phone).
+- **You want to make one, or bring one that you have?** [Bring your own](BRING-YOUR-OWN.md) says if it fits and what to change.
+  [Making one](#making-one) has every rule.
 
 The [demo web app](https://github.com/LazyDroidHost/demo-webapp-generic) has all of this ready to copy: a small
 Go program with a database, and the workflow that builds, packs and signs it.
@@ -98,6 +100,9 @@ unsigned releases**. That's handy for trying out a web app of your own.
 
 ## Making one
 
+**In short:** a Go or Rust program that listens on `HOST` and `PORT`, keeps its data in `LDH_DATA`, and is built for Android. `ldh`
+packs it with an `ldh.json` and signs it, and both files go into a GitHub release.
+
 ### 1. What the program has to do
 
 - **Listen on `HOST` and `PORT`.** Both are environment variables, which are named values that a program gets when it starts.
@@ -117,10 +122,53 @@ unsigned releases**. That's handy for trying out a web app of your own.
 | `TMPDIR` | A folder for temporary files, emptied with every start |
 | `TZ` | The phone's time zone, such as `Asia/Manila` |
 
+This is a whole web app in Go. It shows what is in a file, says that all is well, and ends cleanly:
+
+```go
+package main
+
+import (
+	"context"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"syscall"
+	"time"
+)
+
+func main() {
+	file := filepath.Join(os.Getenv("LDH_DATA"), "note.txt")
+	http.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) { w.Write([]byte("ok")) })
+	http.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) { http.ServeFile(w, r, file) })
+
+	stopped, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
+	defer stop()
+	done := make(chan struct{})
+	server := &http.Server{Addr: os.Getenv("HOST") + ":" + os.Getenv("PORT")}
+	go func() {
+		<-stopped.Done()
+		soon, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		server.Shutdown(soon) // Lets open requests finish.
+		close(done)
+	}()
+	if err := server.ListenAndServe(); err != http.ErrServerClosed {
+		log.Fatal(err) // What it prints is in the log of the web app.
+	}
+	<-done
+	// Close the database here.
+}
+```
+
 **When it has to stop**, the program gets the signal `SIGTERM`, and has 10 seconds to close its database.
 
+**It can't start other programs from the package**, such as `ffmpeg`. Android forbids that since version 10.
+
 **Who is visiting:** requests come from LazyDroidHost, with these headers from Cloudflare or from LazyDroidHost itself:
-`X-Forwarded-For` has the visitor's address, and `X-Forwarded-Proto` says `https` or `http`. What the web app does with that is
+`X-Forwarded-For` has the visitor's address, and `X-Forwarded-Proto` says `https` or `http`. `Host` is the address that the visitor
+opened. What the web app does with that is
 up to it. LazyDroidHost's own logs and statistics [don't store who visited](LOGS.md#privacy).
 
 **Live connections:** WebSockets work, and so do streams from the web app to the browser ("server-sent events"). Both end when the
@@ -136,7 +184,7 @@ A program for Linux doesn't start on a phone. Both languages need the
 ```sh
 CGO_ENABLED=1 GOOS=android GOARCH=arm64 \
 CC="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android28-clang" \
-go build -trimpath -ldflags "-s -w" -o build/bin/server .
+go build -trimpath -ldflags "-s -w" -o build/bin/arm64-v8a/server .
 ```
 
 Don't leave out `CGO_ENABLED=1`: the program would start, but couldn't look up names such as `github.com`.
@@ -155,6 +203,9 @@ SQLite works in both, for example with `modernc.org/sqlite` or `rusqlite` (with 
 
 On Android 10 and newer, the program can't find out where its own file is: it only sees Android's loader. Use `LDH_APP` instead.
 
+**No NDK on your computer?** Let GitHub build the release, with the [workflow below](#a-workflow-to-copy). To only check the
+package, Go can do [without it](BRING-YOUR-OWN.md#check-it-before-you-publish).
+
 ### 3. Pack it
 
 Put the program and the files it needs into a folder, with an `ldh.json` at the top:
@@ -162,9 +213,17 @@ Put the program and the files it needs into a folder, with an `ldh.json` at the 
 ```json
 {
   "name": "Guestbook",
-  "program": "bin/server"
+  "program": "bin/{abi}/server",
+  "health": "/healthz"
 }
 ```
+
+| Field | What it does |
+| --- | --- |
+| `program` | Where the program is in the folder. The phone puts its own kind of processor in the place of `{abi}`: `arm64-v8a` for almost all phones, or `armeabi-v7a` for many from before 2018 |
+| `name` | What the web app is called. You can leave it out |
+| `health` | The [health page](#a-health-page). You can leave it out |
+| `settings` | What the user [fills in](#settings). You can leave it out |
 
 #### Settings
 
@@ -172,7 +231,7 @@ What the user should fill in goes into `ldh.json` too:
 
 ```json
 {
-  "program": "bin/server",
+  "program": "bin/{abi}/server",
   "health": "/healthz",
   "settings": [
     { "name": "ADMIN_MAIL", "label": "Your e-mail address", "help": "Gets a message when somebody signs up.", "required": true },
@@ -195,6 +254,10 @@ What the user should fill in goes into `ldh.json` too:
 | `secret` | A password field, and never shown again. Only for text, and without a default |
 | `generate` | The phone makes up a secret with 64 letters and digits. The user doesn't have to do anything, but can type another one, for example from an older phone |
 
+**`secret` or `generate`?** A password that people type is `secret`. A key that only the program needs is `generate`: nobody gets to see that one
+
+There can be up to 50 settings, and each value can have up to 10,000 characters.
+
 **What isn't filled in and has no default isn't there** for the program. Only a `switch` is always there.
 
 **Ask for little.** An update with a new `required` setting only goes live once somebody has filled it in. A default is friendlier.
@@ -213,11 +276,11 @@ Let [`ldh`](ADMIN.md#the-command-line) check and pack it:
 ldh pack build        # makes ldh-app.zip
 ```
 
-It finds what a phone would refuse, for example a program that isn't built for Android. The zip follows the same
+It finds what a phone would refuse, for example a program that isn't built for Android or a typing mistake in `ldh.json`. The zip follows the same
 [rules](SITE-PACKAGE.md#the-zip) as a `site.zip`, only with `ldh.json` instead of `index.html`.
 
-**For old phones too:** many phones from before 2018 need `armeabi-v7a` instead of `arm64-v8a`. Build both, and write
-`{abi}` in the path. The phone picks its own: `"program": "bin/{abi}/server"`.
+**For old phones too:** build the program for `armeabi-v7a` as well, and put it into `build/bin/armeabi-v7a/`. The
+[workflow below](#a-workflow-to-copy) does that. Without it, old phones say that they need it.
 
 ### 4. Sign it
 
@@ -266,6 +329,68 @@ gh release download v1.0.0 --repo me/guestbook --pattern ldh-app.zip
 ldh sign ldh-app.zip me/guestbook v1.0.0
 gh release upload v1.0.0 ldh-app.zip.sig --repo me/guestbook
 ```
+
+#### A workflow to copy
+
+Save it as `.github/workflows/release.yml`. It's for Go, and signs with the secret `LDH_SIGNING_KEY`. Your `ldh.json` is at the top of
+the repository, with `"program": "bin/{abi}/server"`.
+
+```yaml
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - name: Build it for new and old phones
+        run: |
+          clang="$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export CGO_ENABLED=1 GOOS=android
+          GOARCH=arm64 CC="$clang/aarch64-linux-android28-clang" \
+            go build -trimpath -ldflags "-s -w" -o build/bin/arm64-v8a/server .
+          GOARCH=arm GOARM=7 CC="$clang/armv7a-linux-androideabi28-clang" \
+            go build -trimpath -ldflags "-s -w" -o build/bin/armeabi-v7a/server .
+          cp ldh.json build/
+      - name: Get ldh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release download --repo LazyDroidHost/ldh-cli --pattern ldh-linux-amd64 --pattern SHA256SUMS.txt --dir tools
+          (cd tools && grep ' ldh-linux-amd64$' SHA256SUMS.txt | sha256sum --check)
+          chmod +x tools/ldh-linux-amd64
+      - name: Pack and sign it
+        env:
+          LDH_SIGNING_KEY: ${{ secrets.LDH_SIGNING_KEY }}
+        run: |
+          tools/ldh-linux-amd64 pack build
+          tools/ldh-linux-amd64 sign ldh-app.zip "$GITHUB_REPOSITORY" "$GITHUB_REF_NAME"
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          flags=(--verify-tag --generate-notes)
+          # v1.0.0 is a full release. Phones skip pre-releases such as v1.0.0-beta.1.
+          case "$GITHUB_REF_NAME" in *-*) flags+=(--prerelease) ;; esac
+          gh release create "$GITHUB_REF_NAME" ldh-app.zip ldh-app.zip.sig "${flags[@]}"
+```
+
+**Without a signature?** Leave out the line with `sign` and the `env` above it, and `ldh-app.zip.sig` at the end. To
+[sign on your computer](#5-publish-it), do the same and add the signature afterwards. With the line but without the secret, the workflow stops
+before it publishes anything.
+
+For Rust, change the build step as in [step 2](#2-build-it-for-android), and copy the program to the same places. For old phones, that
+is the target `armv7-linux-androideabi`.
 
 ## If it doesn't work
 
