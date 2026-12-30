@@ -14,7 +14,7 @@ You can look at the last 24 hours, 7 days, 30 days or 12 months, for all website
 | **Requests** | Everything that was asked for, also by bots |
 | **Data sent** | The files that went out. What the visitor's browser still had doesn't count |
 | **Typical answer** | Half of the answers were faster than this. It's the time until the whole file was handed over |
-| **Slow answer** | Only 1 in 20 answers took longer |
+| **Slow answer** | Only 1 in 20 answers took longer. Live connections of web apps, which stay open for news, don't count here |
 | **Errors** | Answers with a status from 400 on, for example 404 for a page that doesn't exist |
 | **Not found** | Which pages people asked for that don't exist. Often it's a broken link |
 | **Links from** | The websites that led people here, if their browser says so |

@@ -14,6 +14,8 @@ class Hit(
     val visitor: Long?,
     val referrer: String?,
     val country: String?,
+    /** A connection that stays open for news, such as a WebSocket. How long it took says nothing about the speed. */
+    val live: Boolean = false,
 )
 
 /** Makes sense of what a request says about its sender. All of it is only a claim. */

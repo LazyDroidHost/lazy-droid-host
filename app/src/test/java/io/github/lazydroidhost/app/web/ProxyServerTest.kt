@@ -53,6 +53,13 @@ class ProxyServerTest {
         program.close()
     }
 
+    /** The only request. It's counted right after the visitor has the answer. */
+    private fun hit(): Hit {
+        val end = System.nanoTime() + 5_000_000_000
+        while (hits.isEmpty() && System.nanoTime() < end) Thread.sleep(10)
+        return hits.single()
+    }
+
     private fun Socket.say(text: String) = getOutputStream().run { write(text.toByteArray(Charsets.ISO_8859_1)); flush() }
 
     private fun InputStream.head(): String {
@@ -122,6 +129,12 @@ class ProxyServerTest {
             seen.countDown()
             assertTrue("data: 2" in input.readBytes().decodeToString())
         }
+        assertTrue(hit().live)
+    }
+
+    @Test fun `only news is a live connection`() {
+        get("/")
+        assertFalse(hit().live)
     }
 
     @Test fun `answers without a length end with the connection`() {
@@ -204,9 +217,7 @@ class ProxyServerTest {
         assertTrue("the program should notice that the visitor left", closed.await(5, TimeUnit.SECONDS))
         val asked = got.single()
         for (line in listOf("Upgrade: websocket", "Connection: Upgrade", "Sec-WebSocket-Key: abc", "Sec-WebSocket-Protocol: chat")) assertEquals(asked, 1, Regex("(?i)$line\r\n").findAll(asked).count())
-        val end = System.nanoTime() + 5_000_000_000
-        while (hits.isEmpty() && System.nanoTime() < end) Thread.sleep(10)
-        assertEquals(listOf("/live", 101), hits.single().let { listOf(it.path, it.status) })
+        assertEquals(listOf("/live", 101, true), hit().let { listOf(it.path, it.status, it.live) })
     }
 
     @Test fun `the visitor notices when the program closes a WebSocket or refuses it`() {

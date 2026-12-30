@@ -5,6 +5,7 @@ import io.github.lazydroidhost.app.stats.Hit
 import io.github.lazydroidhost.app.stats.Sender
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
+import io.ktor.http.HttpStatusCode
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.ApplicationCallPipeline
@@ -58,5 +59,6 @@ private fun ApplicationCall.hit(watch: Watch, micros: Long): Hit {
         visitor = if (page) watch.visitor(Sender.address(remote, cloudflare("CF-Connecting-IP"))) else null,
         referrer = Sender.referrer(request.header(HttpHeaders.Referrer), request.header(HttpHeaders.Host)),
         country = Sender.country(remote, cloudflare("CF-IPCountry")),
+        live = status == HttpStatusCode.SwitchingProtocols.value || response.headers[HttpHeaders.ContentType]?.startsWith("text/event-stream", ignoreCase = true) == true,
     )
 }
