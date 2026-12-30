@@ -148,6 +148,16 @@ class HostedSites(
         get(id)?.deployer?.check(repo, install = true, retry = true, trust = true)
     }
 
+    /** The login of a git server is new, or it's trusted now: looks at everything that comes from there. */
+    fun checkFrom(server: String) {
+        for (site in settings.values.value.sitesFrom(server)) {
+            val deployer = get(site.id)?.deployer ?: continue
+            // The first version was already asked for, when somebody entered the repository or restored a backup.
+            val first = deployer.status.value.versions.none { it.repo == "${site.repo}" }
+            if (first || site.updates != UpdateMode.OFF) deployer.check(site.repo!!, install = first || site.updates == UpdateMode.AUTOMATIC)
+        }
+    }
+
     /** Whether web apps of this website may come without a signature. If one is waiting for that, it's installed as usual. */
     fun allowUnsigned(id: String, on: Boolean) {
         settings.update { all -> all.withSite(id) { it.copy(allowUnsigned = on) } }
@@ -215,7 +225,9 @@ class HostedSites(
         settings.update { all ->
             // The data of a web app that is already here stays where it is.
             val sites = backup.sites.map { site -> all.site(site.id)?.takeIf { it.runner != 0 }?.let { site.copy(runner = it.runner) } ?: site }
-            backup.copy(sites = sites, tunnelToken = all.tunnelToken, admin = all.admin)
+            // The git servers that are already here have their logins.
+            val servers = all.gitServers + backup.gitServers.filter { new -> all.gitServers.none { it.id == new.id } }
+            backup.copy(sites = sites, tunnelToken = all.tunnelToken, admin = all.admin, gitServers = servers)
         }
         _all.value = after
         (before - after.toSet()).forEach { discard(it, old.site(it.id)?.runner ?: 0) }

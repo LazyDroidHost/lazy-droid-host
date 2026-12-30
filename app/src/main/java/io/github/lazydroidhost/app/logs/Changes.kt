@@ -21,6 +21,17 @@ internal fun changes(before: HostSettings, after: HostSettings): List<Change> = 
     val stayed = after.sites.map { it.id }.filter { it in old }
     if (before.sites.map { it.id }.filter { it in stayed } != stayed) add(Change(null, "The websites have another order."))
 
+    val servers = before.gitServers.associateBy { it.id }
+    for (server in before.gitServers) if (after.gitServers.none { it.id == server.id }) add(Change(null, "The git server ${server.name} was removed."))
+    for (server in after.gitServers) {
+        val was = servers[server.id]
+        when {
+            was == null -> add(Change(null, "There is a new git server, ${server.name}."))
+            was.name != server.name -> add(Change(null, "The git server ${was.name} is called ${server.name} now."))
+            was != server -> add(Change(null, "The git server ${server.name} has another login, or another fingerprint."))
+        }
+    }
+
     app(before.ownDomain, after.ownDomain) { "Your own domain: ${onOff(it)}." }
     app(before.tunnelToken, after.tunnelToken) { if (it == null) "The tunnel token was removed." else "There is a new tunnel token." }
     app(before.startWithPhone, after.startWithPhone) { "Start with the phone: ${onOff(it)}." }
@@ -40,7 +51,7 @@ internal fun changes(before: HostSettings, after: HostSettings): List<Change> = 
 }
 
 private fun changes(before: SiteSettings, after: SiteSettings): List<String> = buildList {
-    if (after.repo != before.repo) add("Repository: ${after.repo}.")
+    if (after.repo != before.repo) add("Repository: ${after.repo}${after.repo?.git?.let { ", branch ${it.branch}" }.orEmpty()}.")
     if (after.port != before.port) add("Port: ${after.port} instead of ${before.port}.")
     if (after.updates != before.updates) add("New releases: ${words(after.updates)}.")
     if (after.singlePageApp != before.singlePageApp) add("Single-page app: ${onOff(after.singlePageApp)}.")

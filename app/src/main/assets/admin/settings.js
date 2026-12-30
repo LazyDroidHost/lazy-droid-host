@@ -2,7 +2,7 @@
 // The page "Settings". Uses the parts from app.js.
 
 function settingCards() {
-  return [browserCard(), phoneCard(), domainCard(), certificatesCard(), appCard(), logCard(), backupCard()];
+  return [browserCard(), phoneCard(), domainCard(), certificatesCard(), gitCard(), appCard(), logCard(), backupCard()];
 }
 
 /** The only card that isn't about the phone. */
@@ -46,6 +46,20 @@ function certificatesCard() {
     certificates.map((one) => [line('page', one.name, users(one).length ? `Used by ${users(one).join(', ')}` : 'Not in use'), certificateDetails(one)]));
 }
 
+/** Only to look at, for the same reason. */
+function gitCard() {
+  const { gitServers } = status;
+  const logins = { 'ssh-key': 'SSH key', password: 'Password or token', none: 'No login' };
+  const users = (one) => one.sites.map((id) => siteOf(id)?.name || 'Website');
+  return card('Git servers', 'branch',
+    muted('For websites from private repositories, or from other places than GitHub. Add them and their logins on the phone, under Settings.'),
+    gitServers.map((one) => [
+      line('branch', one.name, `${logins[one.login] || one.login}. ${users(one).length ? `Used by ${users(one).join(', ')}` : 'Not in use'}.`,
+        one.publicKey && button('Copy public key', 'copy', () => copy(one.publicKey), { focus: 'git-' + one.id })),
+      !one.ready && wrong("Its login isn't on the phone. Somebody has to enter it there again."),
+    ]));
+}
+
 function appCard() {
   const { app, settings } = status;
   return card(`LazyDroidHost ${app.version}`, 'update',
@@ -78,7 +92,7 @@ function logCard() {
 
 function backupCard() {
   return card('Backup', 'save',
-    el('p', { class: 'muted' }, "A file with your websites, their ports and all settings. The token for your own domain, certificates and the admin page aren't in it."),
+    el('p', { class: 'muted' }, "A file with your websites, their ports and all settings. The token for your own domain, the logins for git servers, certificates and the admin page aren't in it."),
     el('div', { class: 'row' }, button('Save to a file', null, saveBackup), button('Restore', null, restoreBackup)));
 }
 

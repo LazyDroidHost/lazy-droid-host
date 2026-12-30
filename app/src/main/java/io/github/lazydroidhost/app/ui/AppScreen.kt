@@ -99,6 +99,7 @@ fun AppScreen(app: HostApp) {
                     Page({ Header("Log of the app", "What it did, and when", Pose.LOG, asleep, close) }, scroll) { LogView(app, settings, site = null, scroll) }
                 } else Page({ Header("Settings", "Version ${BuildConfig.VERSION_NAME}", Pose.SETTINGS, asleep) }, columns = true) {
                     SettingsCard(app, settings)
+                    GitServersCard(app, settings)
                     AboutCard(app, settings) {
                         home()
                         scope.launch { homeScroll.scrollTo(0) }

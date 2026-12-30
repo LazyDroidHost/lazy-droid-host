@@ -54,8 +54,8 @@ object SecretBox {
 }
 
 /** Texts in a file of this app, encrypted. */
-class EncryptedStorage(context: Context) : ValueStorage {
-    private val prefs = context.getSharedPreferences("web-apps", Context.MODE_PRIVATE)
+class EncryptedStorage(context: Context, name: String) : ValueStorage {
+    private val prefs = context.getSharedPreferences(name, Context.MODE_PRIVATE)
 
     override fun read(key: String) = prefs.getString(key, null)?.let(SecretBox::decrypt)
     override fun write(key: String, text: String?) = prefs.edit { if (text == null) remove(key) else putString(key, SecretBox.encrypt(text)) }

@@ -76,6 +76,9 @@ interface AdminHost {
 
     val certificates: List<Certificate>
 
+    /** The IDs of the git servers whose password or key is on this phone. */
+    val gitLogins: Set<String>
+
     /** The version of each Runner on the phone, by its number. */
     val runners: Map<Int, Long>
     fun chooseRunner(id: String, number: Int)
@@ -156,6 +159,7 @@ class AppAdminHost(private val app: HostApp) : AdminHost {
     override fun clearLog(id: String?, output: Boolean) = remote { app.logs.clear(id, output) }
 
     override val certificates get() = app.certificates.all.value
+    override val gitLogins get() = app.gitServers.known.value
     override val runners get() = app.runners.installed.value
     override fun chooseRunner(id: String, number: Int) = remote { app.sites.chooseRunner(id, number) }
 

@@ -68,6 +68,7 @@ class FakeAdminHost(override var settings: HostSettings) : AdminHost {
     }
     override fun allowUnsigned(id: String, on: Boolean) { settings = settings.withSite(id) { it.copy(allowUnsigned = on) } }
     override var certificates = listOf<Certificate>()
+    override var gitLogins = setOf<String>()
 
     override fun check(id: String, repo: Repo, install: Boolean) { done += "check $id $repo $install" }
     override fun activate(id: String, versionId: String) { done += "activate $id $versionId" }

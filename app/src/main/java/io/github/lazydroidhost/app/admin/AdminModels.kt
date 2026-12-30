@@ -22,6 +22,8 @@ data class StatusJson(
     val runners: List<RunnerJson>,
     /** For HTTPS on the local network. Only the phone itself can add or change them. */
     val certificates: List<CertificateJson>,
+    /** Where websites can come from, next to GitHub's releases. Only the phone itself can add or change them. */
+    val gitServers: List<GitServerJson>,
     /** What the app needs right now. Null if the phone doesn't say. */
     val usage: UsageJson?,
 )
@@ -91,7 +93,12 @@ data class SiteJson(
     val name: String,
     /** Its place among all websites, from 1. */
     val position: Int,
+    /** "owner/repo" on GitHub, or with the name of its git server in front. */
     val repo: String?,
+    /** The ID of its git server. Null if it comes from GitHub's releases. */
+    val gitServer: String?,
+    /** The branch that it comes from. Null for GitHub's releases. */
+    val branch: String?,
     val port: Int,
     /** automatic, ask or off */
     val updates: String,
@@ -188,6 +195,24 @@ data class CertificateJson(
     val sites: List<String>,
     /** Whether the admin page uses it. */
     val admin: Boolean,
+)
+
+/** A git server, without its password or private key. */
+@Serializable
+data class GitServerJson(
+    val id: String,
+    val name: String,
+    /** Such as "ssh://git@git.example.com:2222". */
+    val address: String,
+    val host: String,
+    /** ssh-key, password or none */
+    val login: String,
+    /** Of the SSH key. It's not a secret: the git server has to know it. */
+    val publicKey: String?,
+    /** Whether the password or key is on the phone. After a backup was restored, somebody has to enter it there again. */
+    val ready: Boolean,
+    /** The IDs of the websites that come from there. */
+    val sites: List<String>,
 )
 
 /** [sites] are the IDs of the web apps in it. */

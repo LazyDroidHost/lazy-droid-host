@@ -27,9 +27,9 @@ object ProgramSignature {
 
     /**
      * What is signed. With the repository and the tag, so nobody can offer the package of another repository, or an old one
-     * as if it were new. `webapp.go` of ldh has the same.
+     * as if it were new. On a git server, the tag is what the commit message calls the version. `webapp.go` of ldh has the same.
      */
-    fun message(repo: Repo, tag: String, sha256: String) = "LazyDroidHost web app 1\n${repo.toString().lowercase()}\n$tag\n${sha256.lowercase()}\n"
+    fun message(repo: Repo, tag: String, sha256: String) = "LazyDroidHost web app 1\n${repo.path.lowercase()}\n$tag\n${sha256.lowercase()}\n"
 
     /** The fingerprint of the key that signed the package. Throws [RefusedException] if the signature doesn't fit. */
     fun signer(text: String, repo: Repo, tag: String, sha256: String): String {

@@ -11,6 +11,8 @@ import io.github.lazydroidhost.app.deploy.Activity
 import io.github.lazydroidhost.app.deploy.DeployRecord
 import io.github.lazydroidhost.app.deploy.DeployStatus
 import io.github.lazydroidhost.app.deploy.Repo
+import io.github.lazydroidhost.app.git.GitLogin
+import io.github.lazydroidhost.app.git.GitServer
 import io.github.lazydroidhost.app.logs.LogEntry
 import io.github.lazydroidhost.app.logs.LogPage
 import io.github.lazydroidhost.app.logs.LoggedRequest
@@ -103,6 +105,31 @@ class AdminApiTest {
         call("PATCH", "sites/main", """{"repo":"https://github.com/me/new"}""").read<SiteJson>()
         assertEquals(listOf("install me/new"), host.done)
         assertEquals(shop, host.settings.site("a1"))
+    }
+
+    @Test fun `takes a website from a git server`() {
+        assertTrue("no git server git.example.com" in call("PATCH", "sites/main", """{"repo":"git@git.example.com:me/blog.git"}""").error(400))
+        val home = GitServer("s1", "Home", "ssh", "git.example.com", 0, "git", GitLogin.SSH_KEY, "ssh-ed25519 AAAA")
+        val hub = GitServer("s2", "Hub", "https", "github.com", 0, "me", GitLogin.PASSWORD)
+        host.settings = before.copy(gitServers = listOf(home, hub))
+        host.gitLogins = setOf("s1")
+        fun change(json: String) = call("PATCH", "sites/main", json).read<SiteJson>().run { listOf(repo, gitServer, branch) }
+        assertEquals(listOf("git.example.com/me/blog", "s1", "ldh"), change("""{"repo":"git@git.example.com:me/blog.git"}"""))
+        assertEquals(listOf("git.example.com/me/blog", "s1", "pages"), change("""{"branch":"pages"}"""))
+        // What a client has read, it can send back.
+        assertEquals(listOf("git.example.com/me/blog", "s1", "pages"), change("""{"repo":"git.example.com/me/blog"}"""))
+        assertEquals(listOf("github.com/me/blog", "s2", "ldh"), change("""{"repo":"me/blog","gitServer":"hub"}"""))
+        assertEquals(listOf("github.com/me/blog", "s2", "ldh"), change("""{"repo":"github.com/me/blog"}"""))
+        val servers = call("GET", "status").read<StatusJson>().gitServers
+        assertEquals(listOf(GitServerJson("s1", "Home", "ssh://git@git.example.com", "git.example.com", "ssh-key", "ssh-ed25519 AAAA", ready = true, sites = emptyList())), servers.take(1))
+        assertEquals(false to listOf("main"), servers[1].ready to servers[1].sites)
+        assertEquals(listOf("me/blog", null, null), change("""{"gitServer":null}"""))
+        assertEquals(listOf("me/other", null, null), change("""{"repo":"me/other"}"""))
+        assertTrue("There is Home and Hub." in call("PATCH", "sites/main", """{"gitServer":"x"}""").error(400))
+        assertTrue("only for a git server" in call("PATCH", "sites/main", """{"branch":"x"}""").error(400))
+        assertTrue("isn't on git.example.com" in call("PATCH", "sites/main", """{"repo":"https://gitlab.com/a/b","gitServer":"s1"}""").error(400))
+        assertTrue("name of a branch" in call("PATCH", "sites/main", """{"repo":"me/x","gitServer":"s1","branch":"--x"}""").error(400))
+        assertEquals("git.example.com/me/shop", call("POST", "sites", """{"repo":"me/shop","gitServer":"Home"}""").read<SiteJson>(201).repo)
     }
 
     @Test fun `shows and deletes the logs`() {

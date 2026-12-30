@@ -7,7 +7,7 @@ import kotlinx.serialization.json.Json
 import java.io.File
 import java.io.IOException
 
-/** An installed version of a site. [folder] is its name on disk, [tag] the release it came from. */
+/** An installed version of a site. [folder] is its name on disk, [tag] the release it came from, or what a commit message calls it. */
 @Serializable
 data class SiteVersion(
     val folder: String,
@@ -19,7 +19,12 @@ data class SiteVersion(
     val signer: String? = null,
     /** Set for a web app without a [signer]. Versions up to beta 23 only knew signed ones. */
     val unsigned: Boolean = false,
+    /** The start of the commit's number, if it came from a branch. */
+    val commit: String? = null,
 ) {
+    /** What its source calls it. Two versions can have the same [tag] in a commit message, but not this. */
+    val sourceTag get() = commit ?: tag
+
     /** Whether it's a web app with a program, not just files to show. */
     val isProgram get() = signer != null || unsigned
 }
@@ -91,10 +96,10 @@ class SiteStore(filesDir: File, siteId: String) {
     }
 
     /** Keeps what was unpacked into [startInstall]'s folder as a version. It isn't live yet. */
-    fun finishInstall(repo: String, tag: String, sha256: String, now: Long, signer: String? = null, unsigned: Boolean = false): SiteVersion {
+    fun finishInstall(repo: String, tag: String, sha256: String, now: Long, signer: String? = null, unsigned: Boolean = false, commit: String? = null): SiteVersion {
         // The checksum in the name keeps a corrected file under the same tag apart from the first one.
         val readable = tag.replace(Regex("[^A-Za-z0-9._-]"), "_").trimStart('.', '_', '-').take(60).ifEmpty { "version" }
-        val version = SiteVersion("$readable-${sha256.take(8)}", repo, tag, sha256, now, signer, unsigned)
+        val version = SiteVersion("$readable-${sha256.take(8)}", repo, tag, sha256, now, signer, unsigned, commit)
         val folder = File(home, version.folder)
         // Same name means same checksum, so the files are the same as well.
         if (folder.isDirectory) incoming.deleteRecursively()

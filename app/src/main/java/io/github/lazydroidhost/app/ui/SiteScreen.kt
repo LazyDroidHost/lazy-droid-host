@@ -121,7 +121,7 @@ internal fun SiteScreen(
             SiteTab.STATISTICS -> StatsView(app, all, site.id)
             SiteTab.LOG -> LogView(app, all, site.id, scroll, printed = deploy.live?.isProgram == true)
             SiteTab.SETTINGS -> {
-                SourceCard(site.deployer, deploy, settings, ::change, allowUnsigned = { app.sites.allowUnsigned(site.id, it) }) {
+                SourceCard(app, all, site.deployer, deploy, settings, ::change, allowUnsigned = { app.sites.allowUnsigned(site.id, it) }) {
                     app.sites.install(site.id, it)
                     // There one can watch it arrive.
                     onTab(SiteTab.OVERVIEW)

@@ -2,8 +2,11 @@ package io.github.lazydroidhost.app.deploy
 
 import java.io.File
 
-/** A file of a release, usually its `site.zip`. */
-data class SiteAsset(val sha256: String, val size: Long?, val name: String = SITE_ZIP) {
+/** What came with a branch, all at once. [version] is what the commit message calls it, and [signature] the content of `ldh-app.zip.sig`. */
+data class Fetched(val file: File, val version: String?, val signature: String?)
+
+/** A file of a release, usually its `site.zip`. Only from a branch, it's already [fetched]. */
+data class SiteAsset(val sha256: String, val size: Long?, val name: String = SITE_ZIP, val fetched: Fetched? = null) {
     /** Whether it's a web app with a program, not just files to show. */
     val isProgram get() = name == PROGRAM_ZIP
 
@@ -23,17 +26,27 @@ open class NotNowException(message: String) : Exception(message)
 class UnsignedException(val tag: String) :
     NotNowException("$tag has no signature yet. To run it anyway, allow unsigned releases under Settings.")
 
-/** Where releases come from. All calls block, and throw IOException when the network fails. */
+/** Where releases come from: from GitHub, or from a branch on any git server. All calls block, and throw IOException when the network fails. */
 interface ReleaseSource {
-    /** The tag of the latest full release, or null if there is none. */
+    /** The tag of the latest full release, or null if there is none. For a branch, it's the start of its newest commit's number. */
     fun latestTag(repo: Repo): String?
 
-    /** The `site.zip` of [tag], or its `ldh-app.zip`. */
-    fun siteAsset(repo: Repo, tag: String): SiteAsset
+    /** The `site.zip` of [tag], or its `ldh-app.zip`. If it has to be fetched for that, it's in the folder [work] afterwards. */
+    fun siteAsset(repo: Repo, tag: String, work: File): SiteAsset
 
     /** What the `ldh-app.zip.sig` of [tag] says, or null if there is none. */
     fun signature(repo: Repo, tag: String): String?
 
     /** Downloads the file [name] of [tag] to [target] and returns its SHA-256. */
     fun download(repo: Repo, tag: String, name: String, target: File, onProgress: (bytes: Long, total: Long?) -> Unit): String
+}
+
+/** Asks [github] for releases, and [git] for everything that comes from a branch. */
+class BothSources(private val github: ReleaseSource, private val git: ReleaseSource) : ReleaseSource {
+    private fun of(repo: Repo) = if (repo.git == null) github else git
+
+    override fun latestTag(repo: Repo) = of(repo).latestTag(repo)
+    override fun siteAsset(repo: Repo, tag: String, work: File) = of(repo).siteAsset(repo, tag, work)
+    override fun signature(repo: Repo, tag: String) = of(repo).signature(repo, tag)
+    override fun download(repo: Repo, tag: String, name: String, target: File, onProgress: (Long, Long?) -> Unit) = of(repo).download(repo, tag, name, target, onProgress)
 }

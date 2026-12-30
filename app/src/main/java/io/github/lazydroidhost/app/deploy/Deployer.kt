@@ -27,7 +27,7 @@ import java.io.File
 import java.io.IOException
 import java.net.UnknownHostException
 
-/** What the app remembers between checks. */
+/** What the app remembers between checks. For a branch, all tags in here are the start of a commit's number. */
 @Serializable
 data class DeployRecord(
     val repo: String? = null,
@@ -132,6 +132,8 @@ class Deployer(
             } catch (e: Exception) {
                 // Whatever a strange file or answer sets off, the website that is live must stay up.
                 before.copy(problem = "Something went wrong: $e")
+            } finally {
+                cacheDir.deleteRecursively()
             }
             save(after.copy(checkedAt = now()))
         }
@@ -205,7 +207,7 @@ class Deployer(
             val text = "${new.tag} didn't work, so ${old.tag} is back, with its data. $reason"
             record.copy(
                 available = null, problem = text, installedTag = trial.installedBefore, signer = old.signer ?: record.signer,
-                refusedTag = new.tag, refusedSha256 = trial.identity, refusedReason = text,
+                refusedTag = new.sourceTag, refusedSha256 = trial.identity, refusedReason = text,
             )
         }
         return done
@@ -253,17 +255,26 @@ class Deployer(
 
         // Already here, for example because the newest release was withdrawn on GitHub.
         val here = store.versions().filter { it.repo == repo.toString() }
-        here.firstOrNull { it.tag == tag }?.let {
+        here.firstOrNull { it.sourceTag == tag }?.let {
             // A newer version of a web app has to prove itself, so it takes the whole way again.
             if (it.isProgram && it.installedAt > (store.current()?.installedAt ?: Long.MAX_VALUE)) return@let store.delete(it)
             store.activate(it)
-            tell("$tag is live now. It was still on the phone.")
+            tell("${it.tag} is live now. It was still on the phone.")
             return DeployRecord(repo = before.repo, installedTag = tag, signer = it.signer ?: before.signer)
         }
 
         if (store.current()?.run { isProgram && this.repo == repo.toString() } == true) hold()?.let { throw NotNowException("$tag has to wait. $it") }
-        val asset = source.siteAsset(repo, tag)
-        val signature = if (asset.isProgram) source.signature(repo, tag) else null
+        // A commit never changes, so what was wrong with it still is. No reason to fetch it all again.
+        if (repo.git != null && tag == before.unsignedTag && !allowsUnsigned()) throw UnsignedException(tag)
+        if (repo.git != null && tag == before.refusedTag && !retry) return before.copy(problem = before.refusedReason)
+        show(if (repo.git == null) Activity.Checking else Activity.Downloading(tag, null))
+        val asset = try {
+            source.siteAsset(repo, tag, cacheDir)
+        } catch (e: RefusedException) {
+            return refused(before, tag, tag, "", e)
+        }
+        val name = asset.fetched?.version ?: tag
+        val signature = if (!asset.isProgram) null else if (asset.fetched != null) asset.fetched.signature else source.signature(repo, tag)
         val unsigned = asset.isProgram && signature == null
         if (unsigned && !allowsUnsigned()) throw UnsignedException(tag)
         // A new signature can be right for the same file.
@@ -272,28 +283,29 @@ class Deployer(
             return before.copy(problem = before.refusedReason)
         }
         return try {
-            val signer = signature?.let { ProgramSignature.signer(it, repo, tag, asset.sha256) }
+            val signer = signature?.let { ProgramSignature.signer(it, repo, name, asset.sha256) }
             // The record can be lost, but the versions say it too.
             val known = before.signer ?: here.firstNotNullOfOrNull { it.signer }
             if (!trust && here.isNotEmpty()) refuseStranger(asset.isProgram, signer, wasProgram = known != null || here.any { it.isProgram }, known)
-            val version = install(repo, tag, asset, signer)
+            val version = install(repo, tag, name, asset, signer)
             val done = DeployRecord(repo = before.repo, installedTag = tag, signer = signer ?: known.takeIf { unsigned && !trust })
             // Nobody should lose what works because the next version has a question.
             if (version.isProgram && store.current() != null && lacks(version).isNotEmpty()) {
-                tell("$tag was installed. ${waits(version)}")
+                tell("$name was installed. ${waits(version)}")
                 done.copy(waiting = version.folder, waitingIdentity = identity, problem = waits(version))
             } else {
                 goLive(version, identity, before.installedTag)
-                tell("$tag was installed, and is live now.")
+                tell("$name was installed, and is live now.")
                 done
             }.also { store.prune() }
         } catch (e: RefusedException) {
-            val reason = "$tag was refused. ${e.message}"
-            before.copy(
-                available = null, problem = reason,
-                refusedTag = tag, refusedSha256 = identity, refusedReason = reason,
-            )
+            refused(before, tag, name, identity, e)
         }
+    }
+
+    private fun refused(before: DeployRecord, tag: String, name: String, identity: String, why: RefusedException): DeployRecord {
+        val reason = "$name was refused. ${why.message}"
+        return before.copy(available = null, problem = reason, refusedTag = tag, refusedSha256 = identity, refusedReason = reason)
     }
 
     /** Whoever takes over the repository can publish anything there, but doesn't have the key. */
@@ -311,17 +323,17 @@ class Deployer(
 
     private fun waits(version: SiteVersion) = "${version.tag} can't go live yet. Under Settings, fill in: ${lacks(version).joinToString()}."
 
-    private fun install(repo: Repo, tag: String, asset: SiteAsset, signer: String?): SiteVersion {
+    private fun install(repo: Repo, tag: String, name: String, asset: SiteAsset, signer: String?): SiteVersion {
         cacheDir.mkdirs()
-        val zip = File(cacheDir, "${asset.name}.part")
+        val zip = asset.fetched?.file ?: File(cacheDir, "${asset.name}.part")
         try {
-            show(Activity.Downloading(tag, null))
-            val sha256 = source.download(repo, tag, asset.name, zip) { bytes, total ->
+            if (asset.fetched == null) show(Activity.Downloading(tag, null))
+            val sha256 = if (asset.fetched != null) asset.sha256 else source.download(repo, tag, asset.name, zip) { bytes, total ->
                 val percent = (total ?: asset.size)?.takeIf { it > 0 }?.let { (bytes * 100 / it).toInt().coerceAtMost(100) }
                 show(Activity.Downloading(tag, percent))
             }
             if (sha256 != asset.sha256) throw RefusedException("The download doesn't match its checksum.")
-            show(Activity.Unpacking(tag))
+            show(Activity.Unpacking(name))
             val folder = store.startInstall()
             if (asset.isProgram) {
                 sitePackage.unpack(zip, folder, ProgramPackage.MANIFEST)
@@ -329,7 +341,7 @@ class Deployer(
             } else {
                 sitePackage.unpack(zip, folder)
             }
-            return store.finishInstall(repo.toString(), tag, sha256, now(), signer, unsigned = asset.isProgram && signer == null)
+            return store.finishInstall(repo.toString(), name, sha256, now(), signer, unsigned = asset.isProgram && signer == null, commit = tag.takeIf { asset.fetched != null })
         } finally {
             zip.delete()
             store.abandonInstall()

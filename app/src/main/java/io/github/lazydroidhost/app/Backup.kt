@@ -1,6 +1,8 @@
 package io.github.lazydroidhost.app
 
 import io.github.lazydroidhost.app.deploy.Repo
+import io.github.lazydroidhost.app.git.GitAddress
+import io.github.lazydroidhost.app.git.GitServer
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.Serializable
@@ -12,11 +14,13 @@ class BackupException(message: String) : Exception(message)
 /**
  * The settings as a file, for another phone or a fresh start. Without the tunnel token: it would be there for
  * anyone to read, and two phones on one tunnel take each other's visitors. Without the certificates, because their
- * keys are secret as well. Without the websites' files too, because they come from GitHub.
+ * keys are secret as well. The git servers are in it, but not their passwords and keys. Without the websites' files too, because
+ * they come from GitHub or a git server.
  */
 object Backup {
     private const val APP = "LazyDroidHost"
-    private const val FORMAT = 1
+    /** 2 is for backups with websites from git servers. Older versions of the app would look for them on GitHub, and find somebody else's. */
+    private const val FORMAT = 2
     const val MAX_LENGTH = 1024 * 1024
 
     /** IDs become names of folders, so a file from who knows where must not choose freely. */
@@ -30,7 +34,7 @@ object Backup {
     @Serializable
     private data class Content(
         val app: String = APP,
-        val format: Int = FORMAT,
+        val format: Int,
         val sites: List<SiteSettings>,
         val ownDomain: Boolean = false,
         val startWithPhone: Boolean = true,
@@ -38,10 +42,12 @@ object Backup {
         val statistics: Boolean = true,
         val appLogDays: Int = HostSettings().appLogDays,
         val siteLogDays: Int = HostSettings().siteLogDays,
+        val gitServers: List<GitServer> = emptyList(),
     )
 
     fun write(settings: HostSettings): String = json.encodeToString(
         Content(
+            format = if (settings.sites.any { it.repo?.git != null }) FORMAT else 1,
             sites = settings.sites,
             ownDomain = settings.ownDomain,
             startWithPhone = settings.startWithPhone,
@@ -49,6 +55,7 @@ object Backup {
             statistics = settings.statistics,
             appLogDays = settings.appLogDays,
             siteLogDays = settings.siteLogDays,
+            gitServers = settings.gitServers,
         ),
     )
 
@@ -64,14 +71,18 @@ object Backup {
         val sites = content.sites
         val valid = sites.all { site ->
             ID.matches(site.id) && site.port in HostSettings.PORTS && site.runner in 0..99 &&
-                (site.certificate == null || ID.matches(site.certificate)) && (!site.https || site.httpsPort in HostSettings.PORTS) && (site.repo == null || Repo.parse("${site.repo}") == site.repo)
-        }
+                (site.certificate == null || ID.matches(site.certificate)) && (!site.https || site.httpsPort in HostSettings.PORTS) && (site.repo == null || isRepo(site.repo))
+        } && content.gitServers.all { ID.matches(it.id) && it.isValid } && content.gitServers.distinctBy { it.id }.size == content.gitServers.size
         if (!valid || sites.distinctBy { it.id }.size < sites.size || sites.flatMap { listOfNotNull(it.port, it.httpsPort.takeIf { _ -> it.https }) }.run { distinct().size < size }) {
             throw BackupException("This backup is damaged.")
         }
         return HostSettings(
             sites, content.ownDomain, null, content.startWithPhone, content.appUpdates, content.statistics,
             content.appLogDays.coerceIn(HostSettings.APP_LOG_DAYS), content.siteLogDays.coerceIn(HostSettings.SITE_LOG_DAYS),
+            gitServers = content.gitServers,
         )
     }
+
+    private fun isRepo(repo: Repo) =
+        if (repo.git == null) Repo.parse("$repo") == repo else GitAddress.isHost(repo.git.host) && ID.matches(repo.git.server) && Repo.parse(repo.path, repo.git) == repo
 }
