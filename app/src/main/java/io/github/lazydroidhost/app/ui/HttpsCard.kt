@@ -46,6 +46,8 @@ import io.github.lazydroidhost.app.tls.CertificateKind
 import io.github.lazydroidhost.app.tls.TlsMaterial
 import io.github.lazydroidhost.design.Choice
 import io.github.lazydroidhost.design.Muted
+import io.github.lazydroidhost.design.Pick
+import io.github.lazydroidhost.design.Picker
 import io.github.lazydroidhost.design.Section
 import io.github.lazydroidhost.design.SwitchRow
 import io.github.lazydroidhost.design.Symbol
@@ -105,6 +107,8 @@ private fun expiry(certificate: Certificate): String {
     return (if (time < System.currentTimeMillis()) "expired " else "valid until ") + DateFormat.format("MMM d, yyyy", time)
 }
 
+private fun usedBy(users: List<String>) = if (users.isEmpty()) "Not in use" else "Used by ${users.joinToString()}"
+
 @Composable
 private fun CertificateDetails(certificate: Certificate) {
     certificate.problem()?.let { Wrong(it) }
@@ -127,14 +131,13 @@ private fun ChooseCertificate(
     BackHandler(onBack = cancel)
     Text("Certificate", style = MaterialTheme.typography.titleMedium)
     Muted("It proves to browsers that they talk to this phone. Several websites can share one, for example one for *.home.example.com.")
-    if (usable.isNotEmpty()) Column(Modifier.selectableGroup()) {
-        for (one in usable) Choice(
-            one.name + all.usersOf(one.id).let { if (it.isEmpty()) "" else ", used by ${it.joinToString()}" }, !adding && selected == one.id,
-        ) {
-            adding = false
-            selected = one.id
-        }
-        Choice("A new one", adding) { adding = true }
+    // Not round buttons: a new one has some of its own right below, and they looked like one list.
+    if (usable.isNotEmpty()) Picker(
+        "Which one", usable.map { one -> Pick(one.id, one.name, usedBy(all.usersOf(one.id))) } + Pick(null, "A new certificate"),
+        if (adding) null else selected,
+    ) { id ->
+        adding = id == null
+        if (id != null) selected = id
     }
     if (adding) NewCertificate(name, cancel) { kind, given, material -> use(app.certificates.add(given, kind, material)) }
     else Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -273,8 +276,7 @@ private fun OneCertificate(app: HostApp, one: Certificate, users: List<String>) 
     var replacing by rememberSaveable { mutableStateOf(false) }
     var removing by rememberSaveable { mutableStateOf(false) }
     var renaming by rememberSaveable { mutableStateOf(false) }
-    val used = if (users.isEmpty()) "Not in use" else "Used by ${users.joinToString()}"
-    SymbolRow(Symbol.PAGE, one.name, "${expiry(one).replaceFirstChar(Char::uppercase)}. $used.", { open = !open })
+    SymbolRow(Symbol.PAGE, one.name, "${expiry(one).replaceFirstChar(Char::uppercase)}. ${usedBy(users)}.", { open = !open })
     if (!open) return one.problem()?.let { Wrong(it) } ?: Unit
     CertificateDetails(one)
     if (replacing) {
