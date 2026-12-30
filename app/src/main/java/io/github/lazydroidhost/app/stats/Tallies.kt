@@ -25,7 +25,7 @@ class Traffic(
     val visitors: Sketch = Sketch(),
     /** How often each HTTP status was the answer. */
     val statuses: MutableMap<Int, Long> = mutableMapOf(),
-    /** How many answers took how long, in steps of [Speed]. */
+    /** How many answers took how long, in steps of [Speed]. Without live connections, which are open for as long as somebody stays. */
     val speeds: MutableMap<Int, Long> = mutableMapOf(),
     val pages: MutableMap<String, Long> = mutableMapOf(),
     val missing: MutableMap<String, Long> = mutableMapOf(),
@@ -36,7 +36,7 @@ class Traffic(
         requests++
         bytes += hit.bytes
         statuses.count(hit.status)
-        speeds.count(Speed.step(hit.micros))
+        if (!hit.live) speeds.count(Speed.step(hit.micros))
         if (hit.bot) {
             bots++
             return

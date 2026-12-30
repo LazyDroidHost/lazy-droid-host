@@ -149,6 +149,10 @@ class StatisticsTest {
         for (i in 1..100) traffic.add(Hit("GET", "/", 200, 0, i * 1000L, true, false, null, null, null))
         assertEquals(50.0, traffic.numbers().medianMs!!, 5.0)
         assertEquals(95.0, traffic.numbers().slowMs!!, 10.0)
+        // Somebody who leaves a page open for an hour doesn't make the website slow.
+        repeat(100) { traffic.add(Hit("GET", "/live", 101, 0, 3_600_000_000, false, false, null, null, null, live = true)) }
+        assertEquals(95.0, traffic.numbers().slowMs!!, 10.0)
+        assertEquals(200, traffic.numbers().requests)
     }
 
     @Test fun `reads what Android says about a program`() {
