@@ -153,10 +153,9 @@ function sourceFields(site) {
 
 /** What the fields above say. A whole address of a repository finds its git server by itself. */
 function typedSource() {
-  const server = $('from')?.value;
+  const gitServer = $('from')?.value;
   const repo = $('repo').value.trim();
-  if (server) return { repo, gitServer: server, branch: $('branch').value.trim() };
-  return /^[\w.-]+\/[\w.-]+$/.test(repo) ? { repo, gitServer: null } : { repo };
+  return gitServer ? { repo, gitServer, branch: $('branch').value.trim() } : { repo };
 }
 
 function addSite() {
