@@ -28,13 +28,16 @@ import kotlin.coroutines.EmptyCoroutineContext
 /**
  * Serves the admin page and the API behind it, on a port of its own.
  *
- * Everything under `/api/` needs the key as `Authorization: Bearer <key>`. There are no cookies: a browser sends those
- * to every port of the same address, so also to the websites on this phone, and lets their pages use them here.
+ * Everything under `/api/` needs a key as `Authorization: Bearer <key>`: the main one, or the one that can only read.
+ * There are no cookies: a browser sends those to every port of the same address, so also to the websites on this phone,
+ * and lets their pages use them here.
  * The page itself has no secrets in it.
  */
 class AdminServer(
     private val api: AdminApi,
     private val keyHash: () -> String?,
+    /** Of the key that can only read. */
+    private val readKeyHash: () -> String?,
     context: CoroutineContext = EmptyCoroutineContext,
     /** Somebody tried another key. Says whether that came through Cloudflare. */
     private val onWrongKey: (Boolean) -> Unit = {},
@@ -70,7 +73,8 @@ class AdminServer(
         val key = if (authorization.startsWith("Bearer ", ignoreCase = true)) authorization.drop(7) else ""
         // Only hints for the page. Any program on this phone could send these headers, so nothing is allowed because of them.
         val cloudflare = caller.isTunnel && request.header("Cf-Ray") != null
-        val answer = if (!AdminKey.matches(key, keyHash())) {
+        val mayChange = AdminKey.matches(key, keyHash())
+        val answer = if (!mayChange && !AdminKey.matches(key, readKeyHash())) {
             response.header(HttpHeaders.WWWAuthenticate, "Bearer")
             if (key.isNotEmpty()) onWrongKey(cloudflare)
             api.failure(401, "The key is missing or wrong.")
@@ -78,7 +82,7 @@ class AdminServer(
             val body = receiveChannel().readRemaining(MAX_BODY + 1L).readByteArray()
             if (body.size > MAX_BODY) api.failure(413, "The request is too big.")
             else withContext(Dispatchers.IO) {
-                val connection = ConnectionJson(cloudflare, cloudflare && request.header("Cf-Access-Jwt-Assertion") != null)
+                val connection = ConnectionJson(cloudflare, cloudflare && request.header("Cf-Access-Jwt-Assertion") != null, readOnly = !mayChange)
                 val query = request.queryParameters.entries().associate { (name, values) -> name to values.first() }
                 api.handle(AdminRequest(request.httpMethod.value, path, body.decodeToString(), connection, query))
             }

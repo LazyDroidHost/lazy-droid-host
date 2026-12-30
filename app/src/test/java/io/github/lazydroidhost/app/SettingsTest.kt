@@ -74,6 +74,7 @@ class SettingsTest {
         assertTrue(shouldRun(awake = false, adminOpen = true, restarted = true, startWithPhone = true))
         assertFalse(shouldRun(awake = false, adminOpen = true, restarted = true, startWithPhone = false))
         assertFalse("no key yet", AdminSettings(enabled = true).open)
+        assertFalse("the read-only key isn't enough", AdminSettings(enabled = true, readKeyHash = "x").open)
         assertFalse(AdminSettings(keyHash = "x").open)
         assertTrue(AdminSettings(enabled = true, keyHash = "x").open)
     }

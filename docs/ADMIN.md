@@ -80,6 +80,18 @@ Then connect, with the address of the admin page and the key. What it can't do i
   <picture><source media="(prefers-color-scheme: dark)" srcset="../site/img/companion-list-dark.webp"><img src="../site/img/companion-list-light.webp" alt="LDH Companion on another phone: how the phone at home is, and its websites." width="250" height="551" loading="lazy"></picture>
 </p>
 
+## A key that can only read
+
+For a program that only watches the phone, such as a dashboard, make a second key: in the **Admin page** card, next to
+**Read-only key**, tap **Create**. It's shown only once too.
+
+- It can see what the admin page shows: how the phone is, the websites, statistics, logs and settings, and a backup. The logs have the
+  addresses of the pages that visitors opened.
+- **It can't change anything**, also not start or stop the websites.
+- It can't see what the program of a [web app](WEB-APPS.md) printed. Some programs print a password or a link to log in there.
+- It works with `ldh`, LDH Companion, the admin page and the [API](API.md). A change is refused with a message.
+- **Remove** ends it at once. To replace it, create it again. The main key stays as it is, and a new main key doesn't change this one.
+
 ## Asleep, but still there
 
 **Stop** puts all websites to sleep. Nobody can open them then, but the admin page stays open, so you can wake them up from
@@ -110,7 +122,7 @@ To write your own program, see the [API](API.md).
 ## What it can't do
 
 - **End the app.** Nobody could reach it to start it again. **Stop** only puts the websites to sleep.
-- **Change the admin page**: its key, port, local network or HTTPS. That's only in the app, so nobody who finds a key can open
+- **Change the admin page**: its keys, port, local network or HTTPS. That's only in the app, so nobody who finds a key can open
   further doors with it.
 - **Add or replace a certificate** for [HTTPS](HTTPS.md). Its key would have to travel. You can only choose one for a website.
 - **Switch off your own domain, or change its token, while you're connected through it.** You would cut yourself off.
@@ -127,6 +139,7 @@ To write your own program, see the [API](API.md).
 | The browser says the connection isn't private | That's normal with a certificate that the phone made itself. [Compare the fingerprint](HTTPS.md#the-warning-in-the-browser) first |
 | The address with `http` stopped working | HTTPS is on. Use the address with `https` that the app shows |
 | "The key is missing or wrong" | Somebody created a new key. Create another one in the app |
+| "The read-only key can't change anything" | Log in with the main key, the one from switching on the admin page |
 | "Cloudflare Access is in front of the phone" | `ldh` and LDH Companion need a service token, see [above](#protect-it-with-cloudflare-access) |
 
-**Did a key get into the wrong hands?** Tap **New key** in the app. The old one stops working at once.
+**Did a key get into the wrong hands?** Tap **New key** in the app, or **Remove** for the read-only key. The old one stops working at once.

@@ -53,13 +53,15 @@ data class PhoneJson(
     val freeBytes: Long,
 )
 
-/** How this request got here. */
+/** How this request got here, and what it may do. */
 @Serializable
 data class ConnectionJson(
     /** Through the tunnel, so from anywhere on the internet. */
     val cloudflare: Boolean,
     /** With Cloudflare Access in front, which lets only certain people through. */
     val access: Boolean,
+    /** With the read-only key, which can't change anything. */
+    val readOnly: Boolean = false,
 )
 
 @Serializable

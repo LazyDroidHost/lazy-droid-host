@@ -58,6 +58,7 @@ internal fun AdminCard(
     val admin = settings.admin
     // Not rememberSaveable: Android would write the key to disk with the state of the screen.
     var key by remember { mutableStateOf<String?>(null) }
+    var readKey by remember { mutableStateOf<String?>(null) }
 
     fun change(edit: (AdminSettings) -> AdminSettings) = update { it.copy(admin = edit(it.admin)) }
     fun newKey() {
@@ -84,6 +85,16 @@ internal fun AdminCard(
         if (!admin.enabled) return@Panel
 
         Key(key, done = { key = null }, create = ::newKey)
+        HorizontalDivider()
+        ReadKey(
+            readKey, exists = admin.readKeyHash != null, done = { readKey = null },
+            create = {
+                val created = AdminKey.create()
+                change { it.copy(readKeyHash = AdminKey.hash(created)) }
+                readKey = created
+            },
+            remove = { change { it.copy(readKeyHash = null) } },
+        )
         HorizontalDivider()
 
         when (val server = state.adminServer) {
@@ -112,26 +123,32 @@ internal fun AdminCard(
     }
 }
 
+/** Right after a key was made. Later, nobody can see it again. */
+@Composable
+private fun FreshKey(title: String, key: String, about: String, done: () -> Unit) {
+    val context = LocalContext.current
+    Text(title, style = MaterialTheme.typography.titleMedium)
+    SelectionContainer {
+        Text(key, color = MaterialTheme.colorScheme.primary, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyLarge)
+    }
+    Text(about)
+    // It appears below what was tapped, which may be at the lower edge of the screen.
+    val buttons = remember { BringIntoViewRequester() }
+    LaunchedEffect(key) {
+        withFrameNanos { } // Until then, it has no place yet.
+        buttons.bringIntoView()
+    }
+    Row(Modifier.bringIntoViewRequester(buttons), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        Button(onClick = { copy(context, "Key", key, secret = true) }) { Text("Copy") }
+        TextButton(onClick = done) { Text("Done") }
+    }
+}
+
 @Composable
 private fun Key(key: String?, done: () -> Unit, create: () -> Unit) {
-    val context = LocalContext.current
     var asking by rememberSaveable { mutableStateOf(false) }
     if (key != null) {
-        Text("Your key", style = MaterialTheme.typography.titleMedium)
-        SelectionContainer {
-            Text(key, color = MaterialTheme.colorScheme.primary, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyLarge)
-        }
-        Text("It's the password for the admin page. Write it down now: it's shown only this once.")
-        // It appears below the switch, which may be at the lower edge of the screen.
-        val buttons = remember { BringIntoViewRequester() }
-        LaunchedEffect(key) {
-            withFrameNanos { } // Until then, it has no place yet.
-            buttons.bringIntoView()
-        }
-        Row(Modifier.bringIntoViewRequester(buttons), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            Button(onClick = { copy(context, "Key", key, secret = true) }) { Text("Copy") }
-            TextButton(onClick = done) { Text("Done") }
-        }
+        FreshKey("Your key", key, "It's the password for the admin page. Write it down now: it's shown only this once.", done)
     } else {
         Row(verticalAlignment = Alignment.CenterVertically) {
             StateMark("Key created", Symbol.KEY, MaterialTheme.colorScheme.primary)
@@ -145,6 +162,30 @@ private fun Key(key: String?, done: () -> Unit, create: () -> Unit) {
         title = { Text("Create a new key?") },
         text = { Text("The old one stops working at once. Every browser and program that uses it needs the new one.") },
         confirmButton = { TextButton(onClick = { asking = false; create() }) { Text("Create") } },
+        dismissButton = { TextButton(onClick = { asking = false }) { Text("Cancel") } },
+    )
+}
+
+/** A second key, for programs that only watch the phone. To get another one, remove it and create it again. */
+@Composable
+private fun ReadKey(key: String?, exists: Boolean, done: () -> Unit, create: () -> Unit, remove: () -> Unit) {
+    var asking by rememberSaveable { mutableStateOf(false) }
+    if (key != null) {
+        FreshKey("Your read-only key", key, "It can see how the phone is, and change nothing. Write it down now: it's shown only this once.", done)
+    } else {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            if (exists) StateMark("Read-only key created", Symbol.KEY, MaterialTheme.colorScheme.primary) else Text("Read-only key")
+            Spacer(Modifier.weight(1f))
+            if (exists) TextButton(onClick = { asking = true }) { Text("Remove") } else TextButton(onClick = create) { Text("Create") }
+        }
+        if (!exists) Muted("For a program that only watches this phone, such as a dashboard. It can't change anything.")
+    }
+    if (!asking) return
+    AlertDialog(
+        onDismissRequest = { asking = false },
+        title = { Text("Remove the read-only key?") },
+        text = { Text("It stops working at once. Every program that uses it needs a new one.") },
+        confirmButton = { TextButton(onClick = { asking = false; remove() }) { Text("Remove") } },
         dismissButton = { TextButton(onClick = { asking = false }) { Text("Cancel") } },
     )
 }

@@ -35,19 +35,20 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.File
 import java.util.Base64
 
 class AdminApiTest {
     private val blog = SiteSettings("main", 8090, Repo("me", "blog"))
     private val shop = SiteSettings("a1", 8091, Repo("me", "shop"), UpdateMode.ASK, localNetwork = true, temporary = true)
     private val before = HostSettings(
-        listOf(blog, shop), ownDomain = true, tunnelToken = "secret", admin = AdminSettings(enabled = true, keyHash = "secret hash"),
+        listOf(blog, shop), ownDomain = true, tunnelToken = "secret", admin = AdminSettings(enabled = true, keyHash = "secret hash", readKeyHash = "secret too"),
     )
     private val host = FakeAdminHost(before)
     private val api = AdminApi(host, now = { 5000 })
 
-    private fun call(method: String, path: String, body: String = "", cloudflare: Boolean = false) =
-        api.handle(AdminRequest(method, path.split('/'), body, ConnectionJson(cloudflare, access = false)))
+    private fun call(method: String, path: String, body: String = "", cloudflare: Boolean = false, readOnly: Boolean = false) =
+        api.handle(AdminRequest(method, path.split('/'), body, ConnectionJson(cloudflare, access = false, readOnly)))
 
     private inline fun <reified T> AdminResponse.read(expected: Int = 200): T {
         assertEquals(json, expected, status)
@@ -242,8 +243,30 @@ class AdminApiTest {
     }
 
     @Test fun `nobody can change the admin page from here`() {
-        listOf("admin", "adminPort", "keyHash").forEach { assertEquals(400, call("PATCH", "settings", """{"$it":true}""").status) }
+        listOf("admin", "adminPort", "keyHash", "readKeyHash").forEach { assertEquals(400, call("PATCH", "settings", """{"$it":true}""").status) }
         assertEquals(before.admin, host.settings.admin)
+    }
+
+    @Test fun `the read-only key sees the same, and changes nothing`() {
+        // Every address in docs/API.md, so a new one is checked without anybody thinking of it.
+        val requests = Regex("`(GET|POST|PATCH|PUT|DELETE) ([a-z<][^`?]*)").findAll(File("../docs/API.md").readText())
+            .map { it.groupValues[1] to it.groupValues[2].trim().replace("<id>", "main").replace("<version id>", "v1") }.toSet()
+        val (reading, changing) = requests.partition { it.first == "GET" }
+        assertTrue("$requests", reading.size >= 10 && changing.size >= 18)
+        changing.forEach { (method, path) ->
+            assertEquals("$method $path", "The read-only key can't change anything.", call(method, path, "{}", readOnly = true).error(403))
+        }
+        assertEquals(before, host.settings)
+        assertTrue(host.done.isEmpty())
+        reading.filter { it.second != "sites/main/output" }.forEach { (method, path) ->
+            val answer = call(method, path, readOnly = true)
+            assertEquals(path, 200, answer.status)
+            assertEquals(path, call(method, path).json.replace("\"readOnly\":false", "\"readOnly\":true"), answer.json)
+            assertFalse(path, "secret" in answer.json)
+        }
+        assertEquals("only reading", emptyList<String>(), host.done.filterNot { it.startsWith("log ") })
+        assertEquals("The read-only key can't see what a program printed.", call("GET", "sites/main/output", readOnly = true).error(403))
+        assertEquals(403, call("PURGE", "status", readOnly = true).status)
     }
 
     @Test fun `puts the websites to sleep and wakes them up, and leaves the admin page alone`() {
