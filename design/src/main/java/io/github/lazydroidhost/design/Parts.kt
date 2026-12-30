@@ -1,5 +1,6 @@
 package io.github.lazydroidhost.design
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -17,13 +18,24 @@ import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.ExposedDropdownMenu
+import androidx.compose.material3.ExposedDropdownMenuAnchorType
+import androidx.compose.material3.ExposedDropdownMenuBox
+import androidx.compose.material3.ExposedDropdownMenuDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -136,6 +148,40 @@ fun Choice(text: String, selected: Boolean, enabled: Boolean = true, onClick: ()
     ) {
         RadioButton(selected, onClick = null, enabled = enabled)
         Text(text)
+    }
+}
+
+/** One choice in a [Picker], with a second line that says more about it. */
+data class Pick<out T>(val value: T, val text: String, val more: String? = null)
+
+/** A list that opens with a tap, and otherwise only shows what is chosen. For choices that decide what stands below, as those may have a list of their own. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun <T> Picker(label: String, picks: List<Pick<T>>, selected: T, onSelect: (T) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    val chosen = picks.firstOrNull { it.value == selected }
+    ExposedDropdownMenuBox(open, { open = it }) {
+        OutlinedTextField(
+            chosen?.text.orEmpty(), {}, Modifier.menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable).fillMaxWidth(),
+            readOnly = true, singleLine = true, label = { Text(label) }, supportingText = chosen?.more?.let { { Text(it) } },
+            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(open) },
+        )
+        // With an edge: in the dark, it would melt into the card behind it.
+        ExposedDropdownMenu(open, { open = false }, border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline)) {
+            for (pick in picks) DropdownMenuItem(
+                text = {
+                    Column(Modifier.padding(vertical = 6.dp)) {
+                        Text(pick.text)
+                        pick.more?.let { Muted(it) }
+                    }
+                },
+                onClick = {
+                    open = false
+                    onSelect(pick.value)
+                },
+                contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
+            )
+        }
     }
 }
 
