@@ -7,6 +7,7 @@ import io.github.lazydroidhost.app.program.Trials
 import io.github.lazydroidhost.app.site.SiteStore
 import io.github.lazydroidhost.app.site.SiteVersion
 import io.github.lazydroidhost.app.site.Trial
+import io.github.lazydroidhost.app.web.HeaderRules
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -297,7 +298,10 @@ class Deployer(
                 goLive(version, identity, before.installedTag)
                 tell("$name was installed, and is live now.")
                 done
-            }.also { store.prune() }
+            }.also {
+                version.warning?.let { warning -> tell("$name: $warning") }
+                store.prune()
+            }
         } catch (e: RefusedException) {
             refused(before, tag, name, identity, e)
         }
@@ -341,7 +345,9 @@ class Deployer(
             } else {
                 sitePackage.unpack(zip, folder)
             }
-            return store.finishInstall(repo.toString(), name, sha256, now(), signer, unsigned = asset.isProgram && signer == null, commit = tag.takeIf { asset.fetched != null })
+            // A web app sets its headers itself.
+            val warning = if (asset.isProgram) null else HeaderRules.read(folder).warning()
+            return store.finishInstall(repo.toString(), name, sha256, now(), signer, unsigned = asset.isProgram && signer == null, commit = tag.takeIf { asset.fetched != null }, warning = warning)
         } finally {
             zip.delete()
             store.abandonInstall()

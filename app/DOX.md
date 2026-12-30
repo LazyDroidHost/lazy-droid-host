@@ -22,6 +22,7 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - The host of a git server never changes: it's in the name of each repository (`Repo.toString`), and that names the data of web apps. The branch isn't in the name, on purpose.
 - A backup with websites from git servers has format 2, so that older apps refuse it. They would look for the same name on GitHub, which can belong to somebody else.
 - With HTTPS on, the local network never gets plain HTTP, also not after a mistake or a failure. Only `127.0.0.1` has it.
+- Headers of websites are only set through `web/HeaderRules.kt`. A file `_headers` made for Cloudflare must mean the same here, and a mistake in it never keeps a version from going live.
 - Who a request comes from is `call.caller` in `web/Caller.kt`. Never read Cloudflare's headers elsewhere: anybody on the local network can send them.
 - Text from cloudflared's log is a contract with one version of cloudflared. When `../scripts/cloudflared-version.txt` changes, check `tunnel/TunnelLog.kt` and its tests against the new log lines.
 - Don't restart a tunnel that is connected: a temporary address would change.
@@ -65,7 +66,7 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 
 ## Feature Map
 - **Several websites** — adds, removes and orders websites, and keeps the parts of each together. Start: `site/HostedSites.kt`. Files: `Settings.kt`, `ui/HomeScreen.kt`, `ui/OrderScreen.kt`, `ui/SiteScreen.kt`.
-- **Web server** — serves the live version of one website by the rules of the package format. Start: `web/WebServer.kt`. Files: `web/SiteFiles.kt`, `web/MimeTypes.kt`, `src/main/assets/welcome/`.
+- **Web server** — serves the live version of one website by the rules of the package format, with the headers it asks for. Start: `web/WebServer.kt`. Files: `web/SiteFiles.kt`, `web/HeaderRules.kt`, `web/MimeTypes.kt`, `src/main/assets/welcome/`.
 - **Install releases** — finds, downloads, checks, unpacks and activates a release, or refuses it. Start: `deploy/Deployer.kt`. Files: `deploy/`, `site/SiteStore.kt`.
 - **Git servers** — logins for private repositories and other servers than GitHub, shared by websites, and a branch as the source of versions. Start: `git/GitServers.kt`. Files: `git/`, `deploy/ReleaseSource.kt`, `deploy/Repo.kt`, `ui/GitCard.kt`, `ui/RepoForm.kt`, `Settings.kt`, `admin/AdminApi.kt`, `src/main/assets/admin/sites.js`, `../git/`, `../docs/GIT.md`.
 - **Unsigned web apps** — runs them only where the user allows it. Start: `deploy/Deployer.kt` (`refuseStranger`). Files: `site/HostedSites.kt`, `ui/SiteCard.kt`, `../docs/WEB-APPS.md`.

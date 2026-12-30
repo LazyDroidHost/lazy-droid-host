@@ -7,7 +7,8 @@ import java.nio.charset.CharacterCodingException
 
 /** What a request path leads to. */
 sealed interface Resolved {
-    data class Page(val file: File) : Resolved
+    /** With [standsIn], it isn't the file of this address: the single-page app decides what the address means. */
+    data class Page(val file: File, val standsIn: Boolean = false) : Resolved
 
     /** The folder exists, but its address has to end in a slash or the page's relative links break. */
     data class Redirect(val path: String) : Resolved
@@ -20,13 +21,15 @@ sealed interface Resolved {
  * Finds the file for a request path, by the rules in docs/SITE-PACKAGE.md ("How files are served").
  * Free of Android and HTTP types, so the rules can be unit tested.
  */
-class SiteFiles(private val root: File, private val singlePageApp: Boolean = false) {
+class SiteFiles(val root: File, private val singlePageApp: Boolean = false) {
 
     /** [rawPath] is the path as sent by the client: percent-encoded, starting with "/", no query. */
     fun resolve(rawPath: String): Resolved {
         val segments = segments(rawPath) ?: return missing()
         // .well-known holds files that are meant to be public, such as security.txt.
         if (segments.firstOrNull() != WELL_KNOWN && segments.any { it.startsWith(".") }) return missing()
+        // Meant for the server, not for visitors.
+        if (segments == listOf(HeaderRules.FILE)) return missing()
 
         val target = segments.fold(root) { dir, name -> File(dir, name) }
         val wantsFolder = rawPath.endsWith("/")
@@ -45,7 +48,7 @@ class SiteFiles(private val root: File, private val singlePageApp: Boolean = fal
     /** In single-page app mode, the app itself decides what an unknown address means. */
     private fun missingPage(): Resolved {
         val index = File(root, INDEX)
-        return if (singlePageApp && servable(index)) Resolved.Page(index) else missing()
+        return if (singlePageApp && servable(index)) Resolved.Page(index, standsIn = true) else missing()
     }
 
     private fun missing() = Resolved.Missing(File(root, NOT_FOUND).takeIf(::servable))
@@ -74,7 +77,7 @@ class SiteFiles(private val root: File, private val singlePageApp: Boolean = fal
         }
 
         /** Percent-decoding as UTF-8. Unlike URLDecoder, a "+" stays a "+". Null if malformed. */
-        private fun percentDecode(text: String): String? {
+        internal fun percentDecode(text: String): String? {
             if ('%' !in text) return text
             val bytes = ByteArrayOutputStream()
             var i = 0

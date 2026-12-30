@@ -93,6 +93,21 @@ The app also remembers which release it installed last, apart from which version
 stays: the next check only installs something newer. If you delete a release on GitHub, the one before it is the
 latest again, and the phone goes back to it.
 
+## Headers of websites
+
+- **They come with the website,** in its file `_headers`. So they're checked, updated and rolled back together with the pages they're about. Nobody
+  has to type a security policy on a phone, and there is no switch to forget.
+- **The format is that of Cloudflare and Netlify.** Many websites have the file already. Where the two differ, Cloudflare's rules count.
+- **The defaults must not break an ordinary website.** That is why they don't say where scripts may come from, or who may use the
+  camera: what a website needs, only its maker knows.
+- **`upgrade-insecure-requests` follows the visitor.** Over HTTPS it's on, because browsers block most of what comes without it anyway. Without HTTPS
+  it's never sent, also if the website asks for it: the same website is often open both ways, through the tunnel and in the local network.
+- **A mistake costs a line, not the release.** The file may have been fine on another server. But the user has to hear about it, or they would
+  rely on a protection that isn't there.
+- **Only a file that exists can be cached for long.** Otherwise browsers would remember for a year that something is missing, although the next
+  version has it.
+- **Web apps are left alone.** A program can send its own headers, and only it knows them.
+
 ## Several websites
 
 - **Each website has its own port and its own web server.** The first one gets 8090, the next one the first free port

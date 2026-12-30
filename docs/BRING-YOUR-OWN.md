@@ -40,6 +40,8 @@ Your release needs a `site.zip` with `index.html` at the top.
 4. **Add the workflow** from [Site package format](SITE-PACKAGE.md#a-workflow-to-copy), and change the build step.
 5. **Check it** [before the first release](#check-it-before-you-publish).
 
+**From Netlify or Cloudflare Pages?** A file `_headers` [works here too](SITE-PACKAGE.md#headers-of-your-own). `_redirects` doesn't.
+
 **An API on another server** goes on working, if that server allows requests from the new address (CORS). Never put a secret into
 a website: everybody can read all of its files.
 

@@ -58,6 +58,7 @@ internal fun SiteCard(deployer: Deployer, status: DeployStatus, settings: SiteSe
             repo.git?.let { Muted("Branch ${it.branch}") }
             val checked = status.record.takeIf { it.repo == repo.toString() }?.checkedAt?.let { "Last checked ${ago(it)}" }
             status.live?.let { SymbolRow(Symbol.GOOD, "${it.tag} is live", checked, tint = if (asleep) MaterialTheme.colorScheme.onSurfaceVariant else palette.good) }
+            status.live?.warning?.let { Wrong(it) }
             // A record of another repository is history until the first check of this one is done.
             CheckRow(deployer, status, repo, settings.updates)
         }

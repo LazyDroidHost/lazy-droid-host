@@ -288,7 +288,7 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
             unsigned = record?.unsignedTag,
             live = deploy.live?.tag,
             available = record?.available,
-            versions = deploy.versions.map { VersionJson(it.folder, it.tag, it.repo, it.installedAt, it == deploy.live, sizes[it.folder]) },
+            versions = deploy.versions.map { VersionJson(it.folder, it.tag, it.repo, it.installedAt, it == deploy.live, sizes[it.folder], it.warning) },
             addresses = if (!runs) emptyList() else listOfNotNull(
                 routes.addressOf(settings.port)?.let { AddressJson("domain", it) },
                 (status.temporary as? TunnelState.Connected)?.url?.let { AddressJson("temporary", it) },

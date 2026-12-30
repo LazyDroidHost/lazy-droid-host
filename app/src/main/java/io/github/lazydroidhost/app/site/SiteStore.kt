@@ -21,6 +21,8 @@ data class SiteVersion(
     val unsigned: Boolean = false,
     /** The start of the commit's number, if it came from a branch. */
     val commit: String? = null,
+    /** What in it can't be used, although it works. In words, for the user. */
+    val warning: String? = null,
 ) {
     /** What its source calls it. Two versions can have the same [tag] in a commit message, but not this. */
     val sourceTag get() = commit ?: tag
@@ -96,10 +98,10 @@ class SiteStore(filesDir: File, siteId: String) {
     }
 
     /** Keeps what was unpacked into [startInstall]'s folder as a version. It isn't live yet. */
-    fun finishInstall(repo: String, tag: String, sha256: String, now: Long, signer: String? = null, unsigned: Boolean = false, commit: String? = null): SiteVersion {
+    fun finishInstall(repo: String, tag: String, sha256: String, now: Long, signer: String? = null, unsigned: Boolean = false, commit: String? = null, warning: String? = null): SiteVersion {
         // The checksum in the name keeps a corrected file under the same tag apart from the first one.
         val readable = tag.replace(Regex("[^A-Za-z0-9._-]"), "_").trimStart('.', '_', '-').take(60).ifEmpty { "version" }
-        val version = SiteVersion("$readable-${sha256.take(8)}", repo, tag, sha256, now, signer, unsigned, commit)
+        val version = SiteVersion("$readable-${sha256.take(8)}", repo, tag, sha256, now, signer, unsigned, commit, warning)
         val folder = File(home, version.folder)
         // Same name means same checksum, so the files are the same as well.
         if (folder.isDirectory) incoming.deleteRecursively()

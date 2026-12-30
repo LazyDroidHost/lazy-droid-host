@@ -34,6 +34,10 @@ The git servers were tested with GitLab and a Gitea of our own.
 
 **Not in v1.0:** building on the phone, Google Play.
 
+## v1.1: headers
+
+**Released.** Websites can bring [headers of their own](SITE-PACKAGE.md#headers-of-your-own), and all of them get stricter ones.
+
 ## Later, if people ask
 
 - A reusable GitHub Action that builds the site package
