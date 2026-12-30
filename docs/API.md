@@ -7,7 +7,9 @@ What the [admin page](ADMIN.md) and `ldh` use, for your own programs. It answers
 curl -H "Authorization: Bearer ldh-7k3m-..." http://192.168.1.50:8089/api/v1/status
 ```
 
-- **Every request needs the key**, as `Authorization: Bearer <key>`. Without it, the answer is 401.
+- **Every request needs a key**, as `Authorization: Bearer <key>`. Without it, the answer is 401.
+- For a program that only watches the phone, use the [read-only key](ADMIN.md#a-key-that-can-only-read). It works for each `GET`, except
+  `sites/<id>/output`. Everything else is refused with 403. `connection.readOnly` in `status` says whether a request came with it.
 - Requests and answers are JSON. Times are in milliseconds since 1970, by the phone's clock.
 - An error has a status from 400 on, and `{"error": "What went wrong."}`, written for people.
 - Within `v1`, answers only get new fields. Ignore the ones you don't know.

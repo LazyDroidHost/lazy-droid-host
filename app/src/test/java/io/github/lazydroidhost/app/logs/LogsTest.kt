@@ -56,7 +56,7 @@ class LogsTest {
         val site = blog.copy(port = 9000, updates = UpdateMode.OFF, singlePageApp = true, localNetwork = true, temporary = true, repo = Repo("me", "new"))
         val after = HostSettings(
             listOf(SiteSettings("b", 8092), site), ownDomain = true, tunnelToken = "secret", startWithPhone = false, appUpdates = UpdateMode.AUTOMATIC,
-            statistics = false, appLogDays = 1, siteLogDays = 0, admin = AdminSettings(true, 8089, true, "secret hash"),
+            statistics = false, appLogDays = 1, siteLogDays = 0, admin = AdminSettings(true, 8089, true, "secret hash", "secret too"),
         )
         val all = changes(settings, after)
         assertFalse(all.toString().contains("secret"))
@@ -66,10 +66,11 @@ class LogsTest {
             listOf(
                 "The website New website was removed.", "Your own domain: on.", "There is a new tunnel token.", "Start with the phone: off.",
                 "New versions of the app: install automatically.", "Statistics: off.", "The log of the app is kept for 1 day.", "Logs of the websites: off.",
-                "Admin page: on.", "Admin page on the local network: on.", "The admin page has a new key.",
+                "Admin page: on.", "Admin page on the local network: on.", "The admin page has a new key.", "There is a new read-only key.",
             ),
             all.filter { it.site == null }.map { it.text },
         )
+        assertEquals(listOf("The read-only key was removed."), changes(after, after.copy(admin = after.admin.copy(readKeyHash = null))).map { it.text })
         assertEquals(listOf(Change(null, "The websites have another order.")), changes(settings, settings.moved("a1", 0)))
         assertEquals(emptyList<Change>(), changes(settings, settings.withSite("a1") { it.copy(typedRepo = "me/x") }))
     }

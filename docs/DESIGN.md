@@ -215,8 +215,11 @@ folders.
 ## Admin page
 
 - **Off at first, and then only for the phone itself.** The local network and the tunnel each take a step of their own.
-- **One key.** The app makes it up, with 120 random bits, and only keeps its SHA-256. That's too much to guess, so
+- **One key for everything.** The app makes it up, with 120 random bits, and only keeps its SHA-256. That's too much to guess, so
   there is no lock after wrong tries, which strangers could use to lock the owner out.
+- **A second key that can only read.** A dashboard asks every minute, often from a server that others use too, and shouldn't be able to
+  replace a website. One rule covers all of the API: this key can only send a `GET`, and no `GET` changes anything. What programs
+  print is left out, because a first password in there would be a way in. There are no finer rights: nobody would get them right.
 - **No cookies.** Browsers send a cookie to every port of an address. So the websites on this phone would get the one of the
   admin page, and their scripts could use it. The page sends the key as a header instead, and keeps it in the
   browser's storage, which belongs to one port only.

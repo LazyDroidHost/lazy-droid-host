@@ -65,6 +65,8 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
     fun failure(status: Int, message: String) = AdminResponse(status, json.encodeToString(ErrorJson(message)))
 
     private fun answer(request: AdminRequest): AdminResponse {
+        // Before anything else, so that no address can forget it. A GET never changes anything.
+        if (request.connection.readOnly && request.method != "GET") throw AdminException(403, "The read-only key can't change anything.")
         val path = request.path
         val id = path.getOrNull(1).orEmpty()
         return when (path.firstOrNull()) {
@@ -95,7 +97,12 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
                 )
                 3 if path[2] == "output" -> request.only(
                     true,
-                    "GET" to { site(id); ok(host.log(id, logQuery(request), output = true)) },
+                    "GET" to {
+                        // Programs like to print their first password or a link to log in. That would be a way to change something.
+                        if (request.connection.readOnly) throw AdminException(403, "The read-only key can't see what a program printed.")
+                        site(id)
+                        ok(host.log(id, logQuery(request), output = true))
+                    },
                     "DELETE" to { site(id); host.clearLog(id, output = true); AdminResponse(204, "") },
                 )
                 3 if path[2] == "app-settings" -> request.only(true, "PATCH" to { fillIn(id, fields(request)); ok(site(id)) })

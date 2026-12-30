@@ -58,12 +58,14 @@ data class AdminSettings(
     val localNetwork: Boolean = false,
     /** Of the key that opens it. Nobody can read the key itself from here. */
     val keyHash: String? = null,
+    /** Of a second key, for programs that only look. Null without one. */
+    val readKeyHash: String? = null,
     /** The same as for a website. */
     val https: Boolean = false,
     val httpsPort: Int = 0,
     val certificate: String? = null,
 ) {
-    /** Without a key, nobody could open it. */
+    /** Without a key, nobody could open it. The one that only looks isn't enough. */
     val open get() = enabled && keyHash != null
 }
 
@@ -227,6 +229,7 @@ class SettingsStore(private val context: Context) {
                 port = prefs.getInt(ADMIN_PORT, AdminSettings().port),
                 localNetwork = prefs.getBoolean(ADMIN_LOCAL_NETWORK, false),
                 keyHash = prefs.getString(ADMIN_KEY_HASH, null),
+                readKeyHash = prefs.getString(ADMIN_READ_KEY_HASH, null),
                 https = prefs.getBoolean(ADMIN_HTTPS, false),
                 httpsPort = prefs.getInt(ADMIN_HTTPS_PORT, 0),
                 certificate = prefs.getString(ADMIN_CERTIFICATE, null),
@@ -302,6 +305,7 @@ class SettingsStore(private val context: Context) {
             putInt(ADMIN_PORT, settings.admin.port)
             putBoolean(ADMIN_LOCAL_NETWORK, settings.admin.localNetwork)
             putString(ADMIN_KEY_HASH, settings.admin.keyHash)
+            putString(ADMIN_READ_KEY_HASH, settings.admin.readKeyHash)
             putBoolean(ADMIN_HTTPS, settings.admin.https)
             putInt(ADMIN_HTTPS_PORT, settings.admin.httpsPort)
             putString(ADMIN_CERTIFICATE, settings.admin.certificate)
@@ -329,6 +333,7 @@ class SettingsStore(private val context: Context) {
         const val ADMIN_PORT = "admin_port"
         const val ADMIN_LOCAL_NETWORK = "admin_local_network"
         const val ADMIN_KEY_HASH = "admin_key_hash"
+        const val ADMIN_READ_KEY_HASH = "admin_read_key_hash"
         const val ADMIN_HTTPS = "admin_https"
         const val ADMIN_HTTPS_PORT = "admin_https_port"
         const val ADMIN_CERTIFICATE = "admin_certificate"

@@ -48,6 +48,7 @@ internal fun changes(before: HostSettings, after: HostSettings): List<Change> = 
         app(before.admin.certificate, after.admin.certificate) { "The admin page has another certificate." }
     }
     app(before.admin.keyHash, after.admin.keyHash) { "The admin page has a new key." }
+    app(before.admin.readKeyHash, after.admin.readKeyHash) { if (it == null) "The read-only key was removed." else "There is a new read-only key." }
 }
 
 private fun changes(before: SiteSettings, after: SiteSettings): List<String> = buildList {

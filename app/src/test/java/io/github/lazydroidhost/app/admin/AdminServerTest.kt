@@ -18,8 +18,9 @@ class AdminServerTest {
     private val host = FakeAdminHost(HostSettings())
     private val wrong = mutableListOf<Boolean>()
     private var hash: String? = AdminKey.hash("ldh-good")
+    private var readHash: String? = AdminKey.hash("ldh-read")
     private val page = File("src/main/assets/admin")
-    private val server = AdminServer(AdminApi(host), { hash }, onWrongKey = { wrong += it }) { File(page, it).takeIf(File::isFile)?.readBytes() }
+    private val server = AdminServer(AdminApi(host), { hash }, { readHash }, onWrongKey = { wrong += it }) { File(page, it).takeIf(File::isFile)?.readBytes() }
     private var port = 0
 
     @Before fun start() {
@@ -40,6 +41,7 @@ class AdminServerTest {
         }
 
     private val good = "Authorization" to "Bearer ldh-good"
+    private val reads = "Authorization" to "Bearer ldh-read"
     private val HttpURLConnection.body get() = (errorStream ?: inputStream).bufferedReader().readText()
 
     @Test fun `opens the page without a key`() {
@@ -111,6 +113,30 @@ class AdminServerTest {
         assertEquals(401, request("/api/v1/status", "GET", null, good).responseCode)
         hash = null
         assertEquals(401, request("/api/v1/status", "GET", null, "Authorization" to "Bearer ").responseCode)
+    }
+
+    @Test fun `the read-only key opens the API, but changes nothing`() {
+        val status = Json.decodeFromString<StatusJson>(request("/api/v1/status", headers = arrayOf(reads)).body)
+        assertTrue(status.connection.readOnly)
+        listOf("POST" to "sites", "PUT" to "backup", "DELETE" to "sites/main", "POST" to "stop").forEach { (method, path) ->
+            val answer = request("/api/v1/$path", method, if (method == "DELETE") null else "{}", reads)
+            assertEquals("$method $path", 403, answer.responseCode)
+            assertEquals("{\"error\":\"The read-only key can't change anything.\"}", answer.body)
+        }
+        assertEquals(HostSettings(), host.settings)
+        assertTrue(host.done.isEmpty())
+        assertTrue("it isn't a wrong key", wrong.isEmpty())
+    }
+
+    @Test fun `each key works without the other`() {
+        hash = AdminKey.hash("ldh-new")
+        assertEquals(200, request("/api/v1/status", headers = arrayOf(reads)).responseCode)
+        assertEquals(401, request("/api/v1/status", headers = arrayOf(good)).responseCode)
+        hash = AdminKey.hash("ldh-good")
+        readHash = null
+        assertEquals(401, request("/api/v1/status", headers = arrayOf(reads)).responseCode)
+        assertEquals(401, request("/api/v1/status", headers = arrayOf("Authorization" to "Bearer ")).responseCode)
+        assertEquals(200, request("/api/v1/status", headers = arrayOf(good)).responseCode)
     }
 
     @Test fun `answers other websites' scripts with nothing they may read`() {

@@ -38,6 +38,10 @@ The git servers were tested with GitLab and a Gitea of our own.
 
 **Released.** Websites can bring [headers of their own](SITE-PACKAGE.md#headers-of-your-own), and all of them get stricter ones.
 
+## v1.2: a key that can only read
+
+**Released.** A [second key](ADMIN.md#a-key-that-can-only-read) for programs that watch the phone, such as a dashboard.
+
 ## Later, if people ask
 
 - A reusable GitHub Action that builds the site package

@@ -233,6 +233,7 @@ class HostService : Service() {
             return AdminServer(
                 AdminApi(AppAdminHost(app)),
                 keyHash = { app.settings.values.value.admin.keyHash },
+                readKeyHash = { app.settings.values.value.admin.readKeyHash },
                 page = { name -> runCatching { assets.open("admin/$name").use { it.readBytes() } }.getOrNull() },
                 context = app.statistics.adminMeter(),
                 onWrongKey = app.logs::wrongKey,
