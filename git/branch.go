@@ -155,7 +155,7 @@ func pack(tree *object.Tree, target string) (name, signature string, err error) 
 			continue
 		}
 		if whole == programZip {
-			if sig, err := tree.File(programZip + ".sig"); err == nil && sig.Size < 64<<10 {
+			if sig, err := tree.File(programZip + ".sig"); err == nil && sig.Size < 8<<10 {
 				if signature, err = sig.Contents(); err != nil {
 					return "", "", err
 				}
