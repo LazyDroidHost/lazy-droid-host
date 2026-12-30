@@ -6,6 +6,9 @@ What fits on the phone, which way to go, and how to check it before you publish.
 **The phone never builds anything.** It installs finished files from a GitHub release. So bringing your project means: build it
 on GitHub, pack the result into one zip, and attach that to each release.
 
+**The repository is private, or not on GitHub?** Then the finished files go into a branch instead of a release. Follow this guide all the
+same, and for publishing [Private repositories and other git servers](GIT.md).
+
 ## Does it fit?
 
 | What you have | Does it fit? | Your way |
@@ -20,7 +23,7 @@ on GitHub, pack the result into one zip, and attach that to each release.
 
 Also good to know before you start:
 
-- **The repository has to be public.** Private ones come later, see the [roadmap](ROADMAP.md).
+- **Releases only work from public repositories on GitHub.** Everything else goes through [a branch](GIT.md).
 - **One repository, one website or web app.** For several from one repository, publish each from a repository of its own.
 - **Only HTTP, on one port.** Mail servers, game servers and the like don't work through it. WebSockets do.
 - **If the phone is off, so is the site.**
@@ -126,4 +129,6 @@ Don't push, tag or publish anything unless I ask. Never print or commit a signin
 
 **For agents:** the links here lead to files next to this one. As plain text, they are at
 [SITE-PACKAGE.md](https://raw.githubusercontent.com/LazyDroidHost/lazy-droid-host/main/docs/SITE-PACKAGE.md) for a website, and
-[WEB-APPS.md](https://raw.githubusercontent.com/LazyDroidHost/lazy-droid-host/main/docs/WEB-APPS.md) for a web app.
+[WEB-APPS.md](https://raw.githubusercontent.com/LazyDroidHost/lazy-droid-host/main/docs/WEB-APPS.md) for a web app. If the repository is
+private or not on GitHub, [GIT.md](https://raw.githubusercontent.com/LazyDroidHost/lazy-droid-host/main/docs/GIT.md) replaces their part about
+publishing.

@@ -62,7 +62,7 @@ below it. To encrypt these connections too, see [HTTPS on your own network](HTTP
 ## 5. Use your own website
 
 The phone doesn't build websites. It installs finished ones from GitHub **releases**, which are versions that you publish.
-Your repository has to be public, and each release needs a file named `site.zip` with the website in it.
+Each release needs a file named `site.zip` with the website in it.
 
 - **Starting from zero?** With a GitHub account, open the
   [demo](https://github.com/LazyDroidHost/demo-static-generic) and select **Fork** to get your own copy. On its
@@ -71,6 +71,9 @@ Your repository has to be public, and each release needs a file named `site.zip`
   change for your own pages.
 - **You have a website or web app already?** [Bring your own](BRING-YOUR-OWN.md) says if it fits and what to change. An AI
   agent can do it for you: there is a text to copy.
+
+- **Your repository is private, or not on GitHub?** That works too, with a key or a password: see
+  [Private repositories and other git servers](GIT.md).
 
 Then enter your repository in the app: on the website's **Settings**, tap **Change**. From now on, publish a new release, and
 the phone installs it within about 15 minutes.
@@ -141,6 +144,7 @@ Google said in December 2026: see its
    the new phone are replaced, and the ones from the backup are downloaded again.
 4. If you use your own domain, enter the [token](OWN-DOMAIN.md#step-1-get-a-token) again. Your addresses stay the same.
 5. If you use [HTTPS](HTTPS.md), add the certificates again, and choose them for your websites.
+6. If you use [git servers](GIT.md), enter their logins again: the app marks them under **Settings** > **Git servers**.
 
 It's worth saving a backup even if you don't plan to move. Phones break.
 
@@ -152,6 +156,7 @@ It's worth saving a backup even if you don't plan to move. Phones break.
 | Android says that the developer isn't verified, also during an update | Allow such apps once on this phone: [Apps from unverified developers](#apps-from-unverified-developers) |
 | "... has no full release yet" | On GitHub, publish a release that isn't a draft or a pre-release |
 | "... has no site.zip yet" | The release needs a file with exactly that name. If GitHub is still building it, wait a few minutes |
+| Something about a git server, a branch or an SSH key | See [the guide for git servers](GIT.md#if-it-doesnt-work) |
 | The temporary address doesn't open | Some networks and ad blockers block `trycloudflare.com`. Try it on mobile data |
 | The temporary address is gone | It changes with every start. For one that stays, use [your own domain](OWN-DOMAIN.md) |
 | The website goes offline at night | Look at the battery settings in step 2. The [log of the app](LOGS.md) says since when, and often why |

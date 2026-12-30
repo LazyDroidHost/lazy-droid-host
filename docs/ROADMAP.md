@@ -10,6 +10,7 @@ Versions are in order, without dates.
 | --- | --- |
 | Installs releases: checked, with three versions kept and one-tap rollback | [Site package format](SITE-PACKAGE.md) |
 | Several websites, each with its own repository, versions, port and address | [Setup guide](GETTING-STARTED.md) |
+| Takes them from private repositories too, on GitHub, GitLab or a git server of your own | [Git servers](GIT.md) |
 | Public through a Cloudflare Tunnel, on your own domain or a temporary address | [Your own domain](OWN-DOMAIN.md) |
 | Runs unattended: starts with the phone, survives changes of the network, updates itself | [Setup guide](GETTING-STARTED.md#6-leave-the-phone-alone) |
 | Web apps in Go and Rust, signed, each in a Runner of its own. Bad updates undo themselves | [Web apps](WEB-APPS.md) |
@@ -26,16 +27,14 @@ Versions are in order, without dates.
 - went on over mobile data when the Wi-Fi was gone, and then back to Wi-Fi
 - updated itself from a test version to a newer one
 
+The git servers were tested with GitLab and a Gitea of our own.
+
 **What wasn't tested:** a run over many weeks. If the app needs more and more memory on your phone, please open an
 [issue](https://github.com/LazyDroidHost/lazy-droid-host/issues).
 
-**Not in v1.0:** private repositories, building on the phone, Google Play.
-
-## v1.1: private sites
-
-- Private repositories, with a read-only GitHub token
-- A reusable GitHub Action that builds the site package
+**Not in v1.0:** building on the phone, Google Play.
 
 ## Later, if people ask
 
+- A reusable GitHub Action that builds the site package
 - Node.js, then Python

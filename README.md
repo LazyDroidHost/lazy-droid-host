@@ -34,6 +34,7 @@ puts them online through a built-in Cloudflare Tunnel, and installs each new rel
 - 🌍 **Online in minutes.** With a temporary address to try it out, or on your own domain. It works on mobile data too
 - ↩️ **Back in one tap.** The last three versions stay on the phone
 - 📚 **As many sites as you like.** Each has its own repository, versions and address
+- 🔑 **Private repositories too.** On GitHub, GitLab or [your own git server](docs/GIT.md), with a key or a token
 - 🧩 **Web apps, not only pages.** [Go and Rust](docs/WEB-APPS.md) programs with a database, each kept apart from the rest
 - 📊 **See who visits.** [Statistics](docs/STATISTICS.md) and [logs](docs/LOGS.md) stay on the phone, and don't say who it was
 - 🔒 **[HTTPS](docs/HTTPS.md) at home as well**, not only through the tunnel
@@ -77,9 +78,10 @@ don't need a website yet.
 | [Setup guide](docs/GETTING-STARTED.md) | [Bring your own website or web app](docs/BRING-YOUR-OWN.md) |
 | [Your own domain](docs/OWN-DOMAIN.md) | [What goes into `site.zip`](docs/SITE-PACKAGE.md) |
 | [Manage it from elsewhere](docs/ADMIN.md) | [Web apps in Go or Rust](docs/WEB-APPS.md) |
-| [HTTPS on your own network](docs/HTTPS.md) | [API](docs/API.md) |
-| [Statistics](docs/STATISTICS.md) | [Design, and why](docs/DESIGN.md) |
-| [Logs](docs/LOGS.md) | [Contributing](CONTRIBUTING.md) |
+| [Private repositories and other git servers](docs/GIT.md) | [API](docs/API.md) |
+| [HTTPS on your own network](docs/HTTPS.md) | [Design, and why](docs/DESIGN.md) |
+| [Statistics](docs/STATISTICS.md) | [Contributing](CONTRIBUTING.md) |
+| [Logs](docs/LOGS.md) | |
 
 What comes next is on the [roadmap](docs/ROADMAP.md).
 
@@ -89,7 +91,8 @@ gateway.
 ## License
 
 The app includes [cloudflared](https://github.com/cloudflare/cloudflared) by Cloudflare, under the
-[Apache License 2.0](https://github.com/cloudflare/cloudflared/blob/master/LICENSE).
+[Apache License 2.0](https://github.com/cloudflare/cloudflared/blob/master/LICENSE), and
+[go-git](https://github.com/go-git/go-git), under the same license.
 Its titles are in the font [Space Grotesk](https://github.com/floriankarsten/space-grotesk), under the
 [SIL Open Font License](design/SPACE-GROTESK-LICENSE.txt).
 

@@ -2,6 +2,9 @@
 
 What a GitHub release needs, so LazyDroidHost can install a website from it.
 
+A private repository, or one that isn't on GitHub? The same files can come from a branch: see
+[Private repositories and other git servers](GIT.md).
+
 This is about websites made of files. For a program, see [Web apps with a program](WEB-APPS.md). Not sure which one fits? See
 [Bring your own website or web app](BRING-YOUR-OWN.md).
 

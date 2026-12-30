@@ -1,10 +1,10 @@
 # app
 
 ## Purpose
-The Android app. It serves websites and web apps from the phone, installs new versions from GitHub releases, and puts them online through Cloudflare Tunnels.
+The Android app. It serves websites and web apps from the phone, installs new versions from GitHub releases or a branch on any git server, and puts them online through Cloudflare Tunnels.
 
 ## Ownership
-Owns everything under `app/`. The package formats it follows are owned by `../docs/SITE-PACKAGE.md` and `../docs/WEB-APPS.md`, the Runners by `../runner/`, and the script that builds cloudflared by the root.
+Owns everything under `app/`. The package formats it follows are owned by `../docs/SITE-PACKAGE.md` and `../docs/WEB-APPS.md`, the Runners by `../runner/`, the git program by `../git/`, and the scripts that build it and cloudflared by the root.
 
 Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless they start with `src/`.
 
@@ -18,6 +18,9 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - `HostService` follows the settings and opens and closes ports strictly one after the other. Don't do that anywhere else.
 - The tunnel token is stored only through `SecretBox.kt`. It never goes into logs, program arguments, or the saved state of a screen.
 - The key of a certificate is stored only through `SecretBox.kt`, and only the app's own screens add or replace one. It never goes into logs, backups, the API, or the saved state of a screen.
+- Passwords and private keys for git servers are stored only through `GitSecrets`, apart from the settings, and only the app's own screens take them. They never go into logs, program arguments, backups, the API, or the saved state of a screen. The API shows the servers and their public keys.
+- The host of a git server never changes: it's in the name of each repository (`Repo.toString`), and that names the data of web apps. The branch isn't in the name, on purpose.
+- A backup with websites from git servers has format 2, so that older apps refuse it. They would look for the same name on GitHub, which can belong to somebody else.
 - With HTTPS on, the local network never gets plain HTTP, also not after a mistake or a failure. Only `127.0.0.1` has it.
 - Who a request comes from is `call.caller` in `web/Caller.kt`. Never read Cloudflare's headers elsewhere: anybody on the local network can send them.
 - Text from cloudflared's log is a contract with one version of cloudflared. When `../scripts/cloudflared-version.txt` changes, check `tunnel/TunnelLog.kt` and its tests against the new log lines.
@@ -58,12 +61,13 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - From the repository root: `./gradlew testDebugUnitTest lintDebug assembleDebug`.
 - Logic that doesn't need a phone gets a unit test in `src/test/`.
 - Changes to the service, the tunnel, permissions or screens are also tried on Android 9 (API 28) and Android 16 (API 36), on emulators or phones.
-- Without `src/main/jniLibs/`, the app builds but has no tunnel. See `../CONTRIBUTING.md`.
+- Without `src/main/jniLibs/`, the app builds but has no tunnel and no git servers. See `../CONTRIBUTING.md`.
 
 ## Feature Map
 - **Several websites** — adds, removes and orders websites, and keeps the parts of each together. Start: `site/HostedSites.kt`. Files: `Settings.kt`, `ui/HomeScreen.kt`, `ui/OrderScreen.kt`, `ui/SiteScreen.kt`.
 - **Web server** — serves the live version of one website by the rules of the package format. Start: `web/WebServer.kt`. Files: `web/SiteFiles.kt`, `web/MimeTypes.kt`, `src/main/assets/welcome/`.
 - **Install releases** — finds, downloads, checks, unpacks and activates a release, or refuses it. Start: `deploy/Deployer.kt`. Files: `deploy/`, `site/SiteStore.kt`.
+- **Git servers** — logins for private repositories and other servers than GitHub, shared by websites, and a branch as the source of versions. Start: `git/GitServers.kt`. Files: `git/`, `deploy/ReleaseSource.kt`, `deploy/Repo.kt`, `ui/GitCard.kt`, `ui/RepoForm.kt`, `Settings.kt`, `admin/AdminApi.kt`, `src/main/assets/admin/sites.js`, `../git/`, `../docs/GIT.md`.
 - **Unsigned web apps** — runs them only where the user allows it. Start: `deploy/Deployer.kt` (`refuseStranger`). Files: `site/HostedSites.kt`, `ui/SiteCard.kt`, `../docs/WEB-APPS.md`.
 - **Web apps with a program** — checks the package and its signature, installs Runners, starts programs again when they end, and hands requests on to them. Start: `program/ProgramHost.kt`. Files: `program/`, `web/ProxyServer.kt`, `deploy/Deployer.kt`, `ui/ProgramCard.kt`, `update/ApkInstaller.kt`, `build.gradle.kts`, `../docs/WEB-APPS.md`.
 - **Settings of web apps** — what a web app wants to know, the form for it, and the encrypted answers. Start: `program/ProgramSettings.kt`. Files: `site/HostedSites.kt`, `ui/AppSettingsCard.kt`, `admin/AdminApi.kt`, `SecretBox.kt`, `src/main/assets/admin/app.js`.

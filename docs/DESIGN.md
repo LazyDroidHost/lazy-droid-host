@@ -31,6 +31,7 @@ flowchart LR
 | Part | Notes |
 | --- | --- |
 | Web server | Ktor with the CIO engine, inside the app. One for each website. The first listens on `127.0.0.1:8090`. Each can be opened to the local network by itself |
+| Git program | Gets a branch from any git server, built from `git/` and shipped in the APK. Runs only for a moment |
 | Tunnel | cloudflared, built from source and shipped in the APK. One child process for your own domain, and one for each temporary address |
 | Deployer | Finds, downloads, checks and unpacks releases, and switches versions |
 | Service | Foreground service with wake and Wi-Fi locks; starts at boot |
@@ -55,6 +56,24 @@ redirect. The redirect's address ends in the newest tag. Only when the tag is ne
 for the file's SHA-256. If the API refuses, `SHA256SUMS.txt` has the same information.
 
 The default is one check every 15 minutes, plus a **Check now** button.
+
+## Private repositories and other git servers
+
+- **A branch, not releases.** Every git server has branches, and they need nothing but git. Releases work differently on each of them, need
+  another API and another kind of login, and a deploy key can't read them.
+- **The newest commit is the version.** The app remembers the commit's number, and shows the commit message if it looks like a version. A
+  commit never changes, so one that was refused is never fetched again.
+- **A small program of its own speaks git.** It's in [`git/`](../git/), written in Go with go-git, and built like cloudflared. The app starts it
+  for each check, and hands it the order and the login on its input. So neither git nor a big Java library has to be in the app, and what a
+  server sends is read outside of it. It only gets the newest commit, not the history.
+- **What comes out is a package,** a `site.zip` or an `ldh-app.zip`. From there on, everything is the same as for a release: the limits, the
+  signatures, the way back.
+- **Servers in the settings, secrets apart.** The passwords and keys are encrypted with a key from the Android Keystore. The API, the logs and the
+  backups only have the rest, and only the app's own screens take a login. A website keeps the ID of its git server, so a new login works for all
+  of them.
+- **Trusted once, then pinned.** Nobody vouches for an SSH server or a certificate that was made at home. So the user compares its fingerprint, and
+  from then on only that one is accepted. Those of GitHub and GitLab are built in. A password never follows a redirect to another server.
+- **The branch isn't part of the name.** A web app keeps its data when somebody moves it from a test branch to the real one.
 
 ## Installing a version
 

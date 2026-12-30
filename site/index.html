@@ -105,8 +105,8 @@
           <p>Your websites and small web apps, looked after by the phone.</p>
         </div>
         <ul class="features">
-          <li class="feature"><span class="tile">UPDATE</span><h3>Automatic, or when you say so</h3><p>Install each release right away, ask first, or stay on one version.</p></li>
-          <li class="feature"><span class="tile">UNDO</span><h3>One-tap rollback</h3><p>The last three versions stay on the phone.</p></li>
+          <li class="feature"><span class="tile">UPDATE</span><h3>Automatic, and one tap back</h3><p>Install each release right away, or ask first. The last three versions stay on the phone.</p></li>
+          <li class="feature"><span class="tile">GIT</span><h3>Private repositories, too</h3><p>On GitHub, GitLab, or a git server of your own, with an SSH key or a token. <a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/GIT.md">How it works</a>.</p></li>
           <li class="feature"><span class="tile">TUNNEL</span><h3>A public HTTPS address</h3><p>Use your own domain on Cloudflare, or a temporary address to try it out.</p></li>
           <li class="feature"><span class="tile">MANY</span><h3>Several sites on one phone</h3><p>Each with its own repository, versions and address. They share one tunnel for your domain.</p></li>
           <li class="feature"><span class="tile">OUT</span><h3>Nothing listens for deploys</h3><p>The phone asks GitHub for new releases. There is no deploy token to leak.</p></li>
@@ -154,7 +154,7 @@
         <div class="section-head">
           <p class="eyebrow">Bring your own</p>
           <h2>Does your project fit?</h2>
-          <p>The phone builds nothing. GitHub does that, and each release brings the finished result.</p>
+          <p>The phone builds nothing. GitHub does that, and each release brings the finished result. From a private repository or another git server, <a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/GIT.md">a branch</a> does.</p>
         </div>
         <ul class="fits">
           <li class="fit"><span class="fit-mark yes">Yes</span><h3>Plain files</h3><p>HTML, Astro, Hugo, or React and Vue, if the build ends in files. They go into a <code>site.zip</code>.</p></li>
@@ -201,11 +201,11 @@ gh release create "$GITHUB_REF_NAME" \
           <li class="feature"><h3><a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/GETTING-STARTED.md">Setup guide</a></h3><p>From an empty phone to your first website, moving to another phone, and what to do when something is stuck.</p></li>
           <li class="feature"><h3><a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/OWN-DOMAIN.md">Your own domain</a></h3><p>The Cloudflare part, step by step.</p></li>
           <li class="feature"><h3><a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/ADMIN.md">Manage it from elsewhere</a></h3><p>The admin page, LDH Companion, the <code>ldh</code> command, and how to protect them.</p></li>
+          <li class="feature"><h3><a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/GIT.md">Private repositories and other git servers</a></h3><p>How to fill the branch, and where the key goes on GitHub, GitLab and Gitea.</p></li>
           <li class="feature"><h3><a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/HTTPS.md">HTTPS on your own network</a></h3><p>Certificates, and how to compare a fingerprint.</p></li>
           <li class="feature"><h3><a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/STATISTICS.md">Statistics</a> and <a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/LOGS.md">logs</a></h3><p>What the numbers mean, what is stored, and for how long.</p></li>
           <li class="feature"><h3><a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/BRING-YOUR-OWN.md">Bring your own</a></h3><p>Does your project fit, what has to change, and how to check it.</p></li>
           <li class="feature"><h3><a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/WEB-APPS.md">Web apps in Go or Rust</a></h3><p>How to run one, and how to make one.</p></li>
-          <li class="feature"><h3><a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/SITE-PACKAGE.md">Site package format</a></h3><p>What a release needs, so the phone can install it.</p></li>
           <li class="feature"><h3><a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/API.md">API</a></h3><p>Manage the phone from your own programs.</p></li>
         </ul>
       </div>
@@ -219,8 +219,7 @@ gh release create "$GITHUB_REF_NAME" \
         </div>
         <ul class="versions">
           <li><span class="v">v1.0</span><div><h3>Websites and web apps</h3><p>Everything above. It's out.</p></div></li>
-          <li><span class="v">v1.1</span><div><h3>Private sites</h3><p>Private repositories, and a ready-made GitHub Action.</p></div></li>
-          <li><span class="v">Later</span><div><h3>Node.js and Python</h3><p>If people ask for them.</p></div></li>
+          <li><span class="v">Later</span><div><h3>Node.js and Python, and a ready-made GitHub Action</h3><p>If people ask for them.</p></div></li>
         </ul>
         <p class="after"><a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/ROADMAP.md">Full roadmap</a> · <a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/DESIGN.md">Design and reasons</a></p>
       </div>

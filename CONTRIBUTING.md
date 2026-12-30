@@ -13,11 +13,12 @@ You need **JDK 25** and the **Android SDK**. Android Studio installs both.
 ./gradlew testDebugUnitTest lintDebug        # unit tests and Android's own checks
 ```
 
-The public address needs cloudflared, which CI builds from source. Without it, the app still builds, and says that
-the phone isn't supported. To include it, install **Go** and the **Android NDK**, then:
+The public address needs cloudflared, and private repositories need the small program in `git/`. CI builds both from source. Without them, the app
+still builds, and says that the phone isn't supported. To include them, install **Go** and the **Android NDK**, then:
 
 ```sh
 ANDROID_NDK_HOME=/path/to/ndk scripts/build-cloudflared.sh    # version: scripts/cloudflared-version.txt
+ANDROID_NDK_HOME=/path/to/ndk scripts/build-git.sh            # for private repositories, from git/
 ```
 
 No Android SDK? Push a branch and open a pull request. CI builds it and attaches the APK to the run, as
