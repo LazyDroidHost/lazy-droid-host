@@ -120,7 +120,7 @@ internal fun RepoForm(app: HostApp, all: HostSettings, repo: Repo?, typed: Strin
         }
     }
     if (server != null && server.id == added && server.login == GitLogin.SSH_KEY) {
-        AddKey(server)
+        AddKey(server, chosen?.path)
         Test(app, server)
         HorizontalDivider()
         Text("Repository", style = MaterialTheme.typography.titleMedium)

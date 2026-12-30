@@ -138,18 +138,18 @@ private fun OneGitServer(app: HostApp, one: GitServer, users: List<String>, isNe
     )
 }
 
-/** The key that the git server has to know, and where to add it there. */
+/** The key that the git server has to know, and where to add it there. [path] is the repository that it's for, if somebody has said so. */
 @Composable
-internal fun AddKey(server: GitServer) {
+internal fun AddKey(server: GitServer, path: String? = null) {
     val context = LocalContext.current
     val links = LocalUriHandler.current
     val key = server.publicKey ?: return
     Text("Public key", style = MaterialTheme.typography.titleMedium)
     Muted(
         when (server.host) {
-            "github.com" -> "Copy it and add it on GitHub, with a title of your choice. That key can read all your repositories. For only one of them, open that repository, then Settings > Deploy keys. Leave \"Allow write access\" off."
-            "gitlab.com" -> "Copy it and add it on GitLab, under Preferences > SSH Keys. That key can read all your projects. For only one of them, open that project, then Settings > Repository > Deploy keys."
-            else -> "Copy it and add it on ${server.host}: in your own settings under SSH keys, or for only one repository, in its settings under Deploy keys. It only has to read."
+            "github.com" -> "Copy it and add it on GitHub. Safest is a key for only one repository: in its Settings under Deploy keys, with \"Allow write access\" off. For all your repositories, add it in your own settings under SSH keys."
+            "gitlab.com" -> "Copy it and add it on GitLab. Safest is a key for only some projects: in their Settings > Repository > Deploy keys, without write permissions. For all your projects, add it in your own settings under SSH Keys."
+            else -> "Copy it and add it on ${server.host}. Safest is a key for only some repositories: in their settings under Deploy keys, without write access. For all your repositories, add it in your own settings under SSH keys."
         },
     )
     SelectionContainer { Text(key, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodySmall) }
@@ -159,8 +159,8 @@ internal fun AddKey(server: GitServer) {
             runCatching {
                 links.openUri(
                     when (server.host) {
-                        "github.com" -> "https://github.com/settings/ssh/new"
-                        "gitlab.com" -> "https://gitlab.com/-/user_settings/ssh_keys"
+                        "github.com" -> if (path == null) "https://github.com/settings/keys" else "https://github.com/$path/settings/keys/new"
+                        "gitlab.com" -> if (path == null) "https://gitlab.com/-/user_settings/ssh_keys" else "https://gitlab.com/$path/-/settings/repository"
                         else -> "https://${server.host}"
                     },
                 )

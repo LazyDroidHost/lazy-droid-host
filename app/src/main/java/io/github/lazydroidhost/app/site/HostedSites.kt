@@ -30,6 +30,7 @@ import io.github.lazydroidhost.app.service.HostState
 import io.github.lazydroidhost.app.service.ServerState
 import io.github.lazydroidhost.app.service.problem
 import io.github.lazydroidhost.app.stats.TunnelReading
+import io.github.lazydroidhost.app.tls.Certificates
 import io.github.lazydroidhost.app.tunnel.CloudflaredTunnel
 import io.github.lazydroidhost.app.tunnel.TunnelTarget
 import kotlinx.coroutines.CoroutineScope
@@ -226,7 +227,9 @@ class HostedSites(
             // The data of a web app that is already here stays where it is.
             val sites = backup.sites.map { site -> all.site(site.id)?.takeIf { it.runner != 0 }?.let { site.copy(runner = it.runner) } ?: site }
             // The git servers that are already here have their logins.
-            val servers = all.gitServers + backup.gitServers.filter { new -> all.gitServers.none { it.id == new.id } }
+            val servers = backup.gitServers.fold(all.gitServers) { here, new ->
+                if (here.any { it.id == new.id }) here else here + new.copy(name = Certificates.freeName(new.name, here.map { it.name }))
+            }
             backup.copy(sites = sites, tunnelToken = all.tunnelToken, admin = all.admin, gitServers = servers)
         }
         _all.value = after
