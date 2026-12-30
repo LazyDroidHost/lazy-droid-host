@@ -20,6 +20,30 @@ You don't need your own website yet. This guide starts with a demo.
 The app isn't on Google Play, so Google Play Protect may show a warning about an unknown app. If you want to go on, tap
 **More details**, then **Install anyway**.
 
+### Apps from unverified developers
+
+**During 2027, Android starts to ask for one more step.** Google is making Android check who has made an app, also if it
+doesn't come from Google Play. LazyDroidHost isn't registered with Google. Once the check reaches your phone, Android only
+installs and **updates** the app after you have allowed apps from unverified developers. You do that **once for each phone**, for
+all such apps:
+
+1. Turn on the phone's **Developer options**, and allow apps from unverified developers there.
+2. Confirm that nobody is telling you to do this, and restart the phone.
+3. **Come back after a day.** Confirm with your fingerprint, face or PIN, and allow it for 7 days or indefinitely. For updates,
+   choose indefinitely.
+4. Install the app. Android still warns you that the developer is unverified: tap **Install anyway**.
+
+You can turn **Developer options** off again afterwards. Installing over USB with `adb` works without any of this.
+
+The same goes for the [Runners](WEB-APPS.md#what-a-runner-is), which web apps need, and for
+[LDH Companion](https://github.com/LazyDroidHost/ldh-companion). Whether **Install automatically** still works without a tap then,
+we don't know yet.
+
+Google starts with a few app stores in January 2027, and adds other ways to install over several months, without a date for
+each country. If you want to be ready, do it before you need it, above all on a phone that is hard to get to. This is what
+Google said in December 2026: see its
+[questions and answers](https://developer.android.com/developer-verification/guides/faq#advanced-flow).
+
 ## 2. Start it
 
 1. Open **LazyDroidHost** and tap **Start**.
@@ -42,6 +66,11 @@ A website comes from a **repository** on GitHub, which is the place where its fi
 3. The app goes to **Overview**. After a few seconds, the version shows up under **On this phone**, marked **Live**.
 
 Under **Addresses**, tap the address. The phone now shows the website that it serves itself.
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="../site/img/add-dark.webp"><img src="../site/img/add-light.webp" alt="A new website: the name of the repository is filled in, and the button Install is below it." width="250" height="551" loading="lazy"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="../site/img/websites-dark.webp"><img src="../site/img/websites-light.webp" alt="The Websites screen of LazyDroidHost: awake, with four websites online and the visitors of each." width="250" height="551" loading="lazy"></picture>
+</p>
 
 ## 4. Put it online
 
@@ -113,6 +142,7 @@ It's worth saving a backup even if you don't plan to move. Phones break.
 | What you see | What to do |
 | --- | --- |
 | Android doesn't install the app: "App not installed" | Check that the phone has Android 9 or newer, and some free space |
+| Android says that the developer isn't verified, also during an update | Allow such apps once on this phone: [Apps from unverified developers](#apps-from-unverified-developers) |
 | "... has no full release yet" | On GitHub, publish a release that isn't a draft or a pre-release |
 | "... has no site.zip yet" | The release needs a file with exactly that name. If GitHub is still building it, wait a few minutes |
 | The temporary address doesn't open | Some networks and ad blockers block `trycloudflare.com`. Try it on mobile data |

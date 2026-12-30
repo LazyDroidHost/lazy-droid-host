@@ -47,6 +47,10 @@ The address shows up in the app by itself. For the next website, add another rou
 | `www.example.com` | `http://localhost:8090` |
 | `blog.example.com` | `http://localhost:8091` |
 
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="../site/img/connect-dark.webp"><img src="../site/img/connect-light.webp" alt="The Connect screen: this phone, Cloudflare and everyone are connected, with the address of each website below." width="250" height="551" loading="lazy"></picture>
+</p>
+
 ## If it doesn't work
 
 | What you see | What to do |

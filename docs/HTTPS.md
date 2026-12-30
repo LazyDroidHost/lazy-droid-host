@@ -25,6 +25,13 @@ A **certificate** proves to browsers that they talk to your phone, and not to so
 
 After that, the app shows the new address, for example `https://192.168.1.50:8490`.
 
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="../site/img/https-dark.webp"><img src="../site/img/https-light.webp" alt="HTTPS for the admin page is on. The app shows how long the certificate is valid, and its fingerprint." width="250" height="551" loading="lazy"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="../site/img/companion-trust-dark.webp"><img src="../site/img/companion-trust-light.webp" alt="LDH Companion asks whether this is your phone, and shows the fingerprint of the certificate to compare." width="250" height="551" loading="lazy"></picture>
+</p>
+
+*Left: the fingerprint in LazyDroidHost. Right: LDH Companion on another phone asks you to compare it.*
+
 ## What changes
 
 | | Without HTTPS | With HTTPS |

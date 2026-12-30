@@ -29,6 +29,10 @@ If the program ends, it starts again by itself: after a second at first, then af
 - When you save, the web app starts again. Its data stays.
 - They aren't in a [backup](GETTING-STARTED.md#move-to-another-phone).
 
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="../site/img/web-app-dark.webp"><img src="../site/img/web-app-light.webp" alt="The settings of a web app: a headline, a color to choose, and a password." width="250" height="551" loading="lazy"></picture>
+</p>
+
 ### If an update doesn't work
 
 A new version of a web app has to prove itself:
