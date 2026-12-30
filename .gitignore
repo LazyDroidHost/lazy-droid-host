@@ -9,7 +9,7 @@
 /local.properties
 build/
 
-# Built by scripts/build-cloudflared.sh
+# Built by scripts/build-cloudflared.sh and scripts/build-git.sh
 /app/src/main/jniLibs/
 
 # Signing keys never belong in the repository
