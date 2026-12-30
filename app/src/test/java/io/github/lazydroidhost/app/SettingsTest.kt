@@ -2,6 +2,7 @@ package io.github.lazydroidhost.app
 
 import io.github.lazydroidhost.app.deploy.Repo
 import io.github.lazydroidhost.app.service.HostState
+import io.github.lazydroidhost.app.service.Https
 import io.github.lazydroidhost.app.service.ServerState
 import io.github.lazydroidhost.app.site.temporaryTarget
 import io.github.lazydroidhost.app.tunnel.TunnelTarget
@@ -112,5 +113,43 @@ class SettingsTest {
         assertNull(domainTarget(HostState.Running(emptyMap()), on.copy(ownDomain = false)))
         assertNull(domainTarget(HostState.Running(emptyMap()), on.copy(tunnelToken = null)))
         assertFalse(on.toString().contains("secret"))
+    }
+
+    @Test fun `gives HTTPS a port of its own`() {
+        val before = HostSettings(listOf(blog, shop), admin = AdminSettings(enabled = true, keyHash = "x"))
+        val on = before.withSite("main") { it.copy(https = true) }.withHttpsPorts(before)
+        assertEquals(8490, on.site("main")!!.httpsPort)
+        assertEquals("nothing changes once it's on", on, on.withHttpsPorts(on))
+        val admin = on.copy(admin = on.admin.copy(https = true)).withHttpsPorts(on)
+        assertEquals(8489, admin.admin.httpsPort)
+        assertEquals("blog uses this port.", admin.portProblem(8490, shop.id))
+        assertEquals("blog uses this port.", admin.portProblem(8490, HostSettings.ADMIN, https = true))
+        assertEquals("The admin page uses this port.", admin.portProblem(8489, shop.id, https = true))
+        assertTrue(admin.portProblem(8090, "main", https = true)!!.startsWith("It needs two ports"))
+        assertTrue(admin.portProblem(8490, "main")!!.startsWith("It needs two ports"))
+        assertNull(admin.portProblem(8490, "main", https = true))
+    }
+
+    @Test fun `finds another port for HTTPS if somebody took it in the meantime`() {
+        val off = HostSettings(listOf(blog.copy(httpsPort = 8490), shop.copy(port = 8490)))
+        assertNull(off.portProblem(8490, shop.id))
+        val on = off.withSite("main") { it.copy(https = true) }.withHttpsPorts(off)
+        assertEquals(8491, on.site("main")!!.httpsPort)
+        val both = off.copy(sites = listOf(blog.copy(https = true), shop.copy(https = true))).withHttpsPorts(off)
+        assertEquals(listOf(8490, 8491), both.sites.map { it.httpsPort })
+    }
+
+    @Test fun `knows who uses a certificate`() {
+        val all = HostSettings(listOf(blog.copy(certificate = "c1"), shop.copy(certificate = "c1")), admin = AdminSettings(certificate = "c2"))
+        assertEquals(listOf("blog", "shop"), all.usersOf("c1"))
+        assertEquals(listOf("the admin page"), all.usersOf("c2"))
+        assertEquals(emptyList<String>(), all.usersOf("c3"))
+    }
+
+    @Test fun `with HTTPS, the network has no way in without it`() {
+        assertEquals("http://192.0.2.5:8090", ServerState.Running(8090, true).url("192.0.2.5"))
+        assertEquals("https://192.0.2.5:8490", ServerState.Running(8090, true, https = Https(8490)).url("192.0.2.5"))
+        assertNull(ServerState.Running(8090, true, https = Https(8490, "no certificate")).url("192.0.2.5"))
+        assertNull(ServerState.Running(8090, false).url("192.0.2.5"))
     }
 }

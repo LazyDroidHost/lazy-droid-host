@@ -40,6 +40,8 @@ domain is a program of its own, for all websites together.
 
 The processor counts for all cores together: with 8 cores, 12.5% is one busy core.
 
+**Over time** shows all three for the chosen range. Storage starts with version 1.0.0: the app didn't write it down before.
+
 For single visits instead of numbers, see the [logs](LOGS.md).
 
 ## Privacy

@@ -17,6 +17,9 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - `HostApp.kt` holds the app-wide objects. `HostedSites` creates and removes the parts of a website. A tunnel follows its web server: no server, no tunnel.
 - `HostService` follows the settings and opens and closes ports strictly one after the other. Don't do that anywhere else.
 - The tunnel token is stored only through `SecretBox.kt`. It never goes into logs, program arguments, or the saved state of a screen.
+- The key of a certificate is stored only through `SecretBox.kt`, and only the app's own screens add or replace one. It never goes into logs, backups, the API, or the saved state of a screen.
+- With HTTPS on, the local network never gets plain HTTP, also not after a mistake or a failure. Only `127.0.0.1` has it.
+- Who a request comes from is `call.caller` in `web/Caller.kt`. Never read Cloudflare's headers elsewhere: anybody on the local network can send them.
 - Text from cloudflared's log is a contract with one version of cloudflared. When `../scripts/cloudflared-version.txt` changes, check `tunnel/TunnelLog.kt` and its tests against the new log lines.
 - Don't restart a tunnel that is connected: a temporary address would change.
 - Settings that an older version stored must still be read. `SitesCodec` has the format, and `SettingsTest.kt` the examples.
@@ -26,7 +29,7 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - Anything that has to survive a restart of the phone goes through `SettingsStore`, `SiteStore` or `ProblemLog`. Memory is lost whenever Android ends the app.
 
 - This app never runs a program from a release itself: it could read the tunnel token. Only a Runner does, see `../runner/DOX.md`.
-- A program is installed only with a valid signature, and only from the key that signed the first version. Only the user can accept another key, by entering the repository again on the phone, the admin page or `ldh`.
+- A program is installed only with a valid signature, and only from the key that signed the first version. Without a signature, only if the user allows it for this website, which ends when its repository changes. Only the user can accept another key, by entering the repository again on the phone, the admin page or `ldh`.
 - Each web app gets a Runner of its own. Two share one only if the user says so. A web app never changes its Runner: its data is in there.
 - An update of a web app always has a way back: a copy of the data in the Runner, and `Trial` on disk, written before each step. The phone can go off at any moment, so every step can be done again. Don't delete a copy before the trial is over.
 - A web app that works never goes offline because the next version needs a setting. That version waits.
@@ -61,10 +64,12 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - **Several websites** — adds, removes and orders websites, and keeps the parts of each together. Start: `site/HostedSites.kt`. Files: `Settings.kt`, `ui/HomeScreen.kt`, `ui/OrderScreen.kt`, `ui/SiteScreen.kt`.
 - **Web server** — serves the live version of one website by the rules of the package format. Start: `web/WebServer.kt`. Files: `web/SiteFiles.kt`, `web/MimeTypes.kt`, `src/main/assets/welcome/`.
 - **Install releases** — finds, downloads, checks, unpacks and activates a release, or refuses it. Start: `deploy/Deployer.kt`. Files: `deploy/`, `site/SiteStore.kt`.
+- **Unsigned web apps** — runs them only where the user allows it. Start: `deploy/Deployer.kt` (`refuseStranger`). Files: `site/HostedSites.kt`, `ui/SiteCard.kt`, `../docs/WEB-APPS.md`.
 - **Web apps with a program** — checks the package and its signature, installs Runners, starts programs again when they end, and hands requests on to them. Start: `program/ProgramHost.kt`. Files: `program/`, `web/ProxyServer.kt`, `deploy/Deployer.kt`, `ui/ProgramCard.kt`, `update/ApkInstaller.kt`, `build.gradle.kts`, `../docs/WEB-APPS.md`.
 - **Settings of web apps** — what a web app wants to know, the form for it, and the encrypted answers. Start: `program/ProgramSettings.kt`. Files: `site/HostedSites.kt`, `ui/AppSettingsCard.kt`, `admin/AdminApi.kt`, `SecretBox.kt`, `src/main/assets/admin/app.js`.
 - **Safe updates of web apps** — tries a new version out, and goes back to the old one with its data. Start: `deploy/Deployer.kt`. Files: `program/ProgramHost.kt`, `program/RunnerStarter.kt`, `site/SiteStore.kt`, `../runner/`.
 - **Versions and rollback** — keeps three versions on the phone and switches between them. Start: `site/SiteStore.kt`. Files: `deploy/Deployer.kt`, `ui/SiteCard.kt`.
+- **HTTPS on the local network** — certificates, own or shared, and encrypted ports for each website and the admin page. Start: `web/HttpServer.kt`. Files: `tls/`, `web/Caller.kt`, `service/HostService.kt`, `ui/HttpsCard.kt`, `Settings.kt`, `src/main/assets/admin/sites.js`, `../docs/HTTPS.md`.
 - **Public address** — runs cloudflared, follows its log, and reconnects after network changes. Start: `tunnel/CloudflaredTunnel.kt`. Files: `tunnel/`, `ui/DomainCard.kt`, `ui/SiteScreen.kt`.
 - **Way to the phone** — shows whether everyone, the local network or only this phone can open the websites. Start: `ui/ConnectScreen.kt`. Files: `ui/DomainCard.kt`, `ui/AdminCard.kt`.
 - **Look** — auto, dark or light, chosen under Settings. Start: `ui/MainActivity.kt`. Files: `HostApp.kt`, `ui/HomeScreen.kt`, `../design/`, `src/main/res/values-night/`.

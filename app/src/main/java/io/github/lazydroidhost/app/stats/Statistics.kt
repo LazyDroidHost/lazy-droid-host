@@ -9,6 +9,8 @@ class Reading(
     val cpuMs: Long,
     val memoryBytes: Long,
     val tunnels: List<TunnelReading>,
+    /** The app, its websites and the data of its web apps. Null if the phone doesn't say. */
+    val diskBytes: Long? = null,
 )
 
 /**
@@ -126,7 +128,13 @@ class Statistics(
             }
             val memory = now.memoryBytes + now.tunnels.sumOf { it.memoryBytes }
             load.record {
-                it.add(Load(passed, app, domain.values.sum(), tunnels.values.sum(), adminMs, memory * passed, memory))
+                val disk = now.diskBytes
+                it.add(
+                    Load(
+                        passed, app, domain.values.sum(), tunnels.values.sum(), adminMs, memory * passed, memory,
+                        disk = (disk ?: 0) * passed, diskSeconds = if (disk == null) 0.0 else passed,
+                    ),
+                )
             }
         }
 

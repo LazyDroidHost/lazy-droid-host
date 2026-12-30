@@ -43,8 +43,8 @@ private fun ApplicationCall.hit(watch: Watch, micros: Long): Hit {
     val status = response.status()?.value ?: 0
     // As it arrived. AutoHeadResponse makes request.httpMethod a GET.
     val method = request.local.method
-    // Without a name: looking that up could take seconds.
-    val remote = request.local.remoteAddress
+    val remote = caller.address
+    fun cloudflare(name: String) = if (caller.isTunnel) request.header(name) else null
     // Browsers fetch some pages before anybody has opened them.
     val page = PAGE in attributes && method == HttpMethod.Get && request.header("Sec-Purpose")?.contains("prefetch") != true
     return Hit(
@@ -55,8 +55,8 @@ private fun ApplicationCall.hit(watch: Watch, micros: Long): Hit {
         micros = micros,
         page = page,
         bot = Sender.isBot(request.header(HttpHeaders.UserAgent)),
-        visitor = if (page) watch.visitor(Sender.address(remote, request.header("CF-Connecting-IP"))) else null,
+        visitor = if (page) watch.visitor(Sender.address(remote, cloudflare("CF-Connecting-IP"))) else null,
         referrer = Sender.referrer(request.header(HttpHeaders.Referrer), request.header(HttpHeaders.Host)),
-        country = Sender.country(remote, request.header("CF-IPCountry")),
+        country = Sender.country(remote, cloudflare("CF-IPCountry")),
     )
 }

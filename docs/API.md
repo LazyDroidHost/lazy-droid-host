@@ -59,6 +59,11 @@ everything back. Temporary addresses are new ones then.
   "singlePageApp": false,
   "localNetwork": false,
   "temporaryAddress": false,
+  "https": false,
+  "httpsPort": null,
+  "certificate": null,
+  "allowUnsigned": false,
+  "unsigned": null,
   "live": "v1.2.0",
   "available": null,
   "versions": [
@@ -76,7 +81,14 @@ everything back. Temporary addresses are new ones then.
 ```
 
 - `PATCH` takes `repo`, `port`, `updates` (`automatic`, `ask` or `off`), `singlePageApp`, `localNetwork`,
-  `temporaryAddress`, `position` and `runner`. A request with a mistake changes nothing.
+  `temporaryAddress`, `position`, `runner`, `https`, `httpsPort`, `certificate` and `allowUnsigned`. A request with a mistake
+  changes nothing.
+- With `https`, the [local network needs HTTPS](HTTPS.md), at `httpsPort`. `certificate` is the ID of one of the `certificates` in
+  `status`. In a `PATCH`, its name works too.
+- With `allowUnsigned`, the phone also installs [web apps without a signature](WEB-APPS.md#without-a-signature) from this repository. A
+  new `repo` switches it off again, unless the same request switches it on. `unsigned` is the tag of a release that waits because of
+  that, or null.
+- These fields for HTTPS and signatures are missing in versions up to 0.1.0-beta.23.
 - `position` is the website's place in the list, from 1. The ones between its old and its new place move by one.
 - `kind` is `domain`, `temporary` or `local`.
 - `activity` is `idle`, `checking`, `downloading` or `unpacking`.
@@ -93,7 +105,7 @@ everything back. Temporary addresses are new ones then.
   taken. While `canChooseRunner` is true, `PATCH` with `{"runner": 2}` lets the web app share one that is already there.
 - `trial` is true while a new version [has to prove itself](WEB-APPS.md#if-an-update-doesnt-work). If it fails, the version before it
   comes back.
-- `signer` is the fingerprint of the key that the version is signed with.
+- `signer` is the fingerprint of the key that the version is signed with, or null if it isn't signed.
 - `runners` in `status` lists the Runners on the phone, as `{"number": 1, "version": 1, "sites": ["main"]}`.
 
 **If a web app wants to know something from the user**, `appSettings` has its [settings](WEB-APPS.md#settings). Otherwise it's null.
@@ -116,6 +128,22 @@ everything back. Temporary addresses are new ones then.
 - `value` is what the program gets. **It's always null for a secret.** `filled` says whether there is one that isn't the default.
 - With `waiting`, this version is on the phone, but only goes live once all that is `required` is filled in.
 
+## Certificates
+
+`certificates` in `status` lists those for [HTTPS](HTTPS.md) on the local network. **Only the app itself can add, replace or remove
+them**, so that a key never travels.
+
+```json
+{
+  "id": "5f0c2a7e", "name": "*.home.example.com", "kind": "pem", "names": ["*.home.example.com"], "expiresAt": 1802649600000,
+  "fingerprint": "E1:50:1F:...", "sites": ["main"], "admin": true
+}
+```
+
+- `kind` is `self-signed`, `pem` or `pkcs12`. `names` are the names and addresses that it's valid for.
+- `sites` and `admin` say who has chosen it.
+- `fingerprint` is SHA-256, as browsers show it. It's null if the phone can't read the certificate anymore.
+
 ## Statistics
 
 What the numbers mean is in [Statistics](STATISTICS.md).
@@ -133,12 +161,12 @@ What the numbers mean is in [Statistics](STATISTICS.md).
   "pages": [{ "name": "/", "count": 5200 }],
   "missing": [], "referrers": [], "countries": [], "statuses": [{ "name": "200", "count": 9800 }],
   "sites": [{ "id": "main", "name": "blog", "total": {} }],
-  "load": [{ "time": 1797955200000, "cpuPercent": 1.4, "memoryBytes": 168000000, "mostMemoryBytes": 201000000 }]
+  "load": [{ "time": 1797955200000, "cpuPercent": 1.4, "memoryBytes": 168000000, "mostMemoryBytes": 201000000, "diskBytes": 47600000 }]
 }
 ```
 
 - `series` and `load` have one entry for each hour, day or month, by the phone's time zone, from the oldest to the newest.
-  The numbers in `load` are null while the websites were off.
+  The numbers in `load` are null while the websites were off. `diskBytes` is also null for the time before the app counted it.
 - `visitors` can't be added up: whoever came on two days is in both, but only once in `total`.
 - `pages` and the other lists have the 20 most common entries. Across several websites, the same page can be from any of them.
 - `sites` and `load` are empty for a single website. In `sites`, `total` has the same fields as above.
@@ -201,4 +229,5 @@ While the app updates itself, nobody answers for a few seconds.
   cut off whoever sent it.
 - `app/install`, if somebody has to be at the phone for it, or if there is no newer version.
 - `check` and `install` for a website without a repository.
+- `https`, if the website has no certificate yet. Send `certificate` in the same request.
 - `runner` for a web app that already has another one, because its data is in there.

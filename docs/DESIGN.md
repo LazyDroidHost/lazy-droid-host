@@ -194,10 +194,26 @@ folders.
   an admin page, a stop ends the service. What the user chose survives a restart of the phone, an update, and Android ending the app.
 - **What the key can't do:** change the admin page itself, end the app, or cut the tunnel it came through. A key in
   the wrong hands can still stop or replace websites, so a new key is one tap away, and works at once.
-- **No HTTPS on the local network.** Browsers would warn about a certificate that the phone made itself, and people would
-  learn to click such warnings away. The tunnel has real HTTPS.
 - **Cloudflare Access is a suggestion, not a condition.** The page recommends it as long as requests come through
   Cloudflare without it. It goes by the headers of the request. Anyone can fake those, so they never allow anything.
+
+## HTTPS on the local network
+
+How to use it is in [HTTPS on your own network](HTTPS.md).
+
+- **Certificates are a list, and each website and the admin page chooses one.** So everything can have its own, or share a wildcard.
+  Replacing one keeps its place in the list, so nobody has to choose again.
+- **With HTTPS on, plain HTTP only listens on the phone itself**, for the tunnels. A missing certificate or a taken port closes the
+  local network, and the app says so. It never falls back to an open connection: nobody would notice.
+- **Android's own TLS does the encryption**, in front of the web server, which stays the same for everybody. Decrypted requests go to
+  a second port of the same server, on the phone itself. So the server knows for sure who came that way.
+- **Headers from Cloudflare only count on the port for the tunnel.** Otherwise somebody on the local network could pretend to come
+  through the tunnel, or from another address.
+- **Only the app adds certificates.** Through the API, a key would travel over the network, maybe over an open connection.
+  Keys are encrypted on the phone with one from Android's Keystore, and never in a backup.
+- **`ldh` and LDH Companion remember the fingerprint** of a certificate that their device doesn't trust, after somebody has
+  compared it. They send nothing before that, not even the address of a page.
+- **No Let's Encrypt on the phone.** A name that only works at home can only be proven through DNS, and each provider is different.
 
 ## Web apps with a program
 
@@ -232,7 +248,9 @@ start. Other apps on the phone could find it, so it's no secret and no protectio
 
 - The phone remembers the key of the first version, and refuses any other one. Nobody has to look up keys, and it's how Android
   itself does it. Only entering the repository again accepts a new key.
-- A website never turns into a program by itself, and a signed web app never into anything unsigned.
+- A website never turns into a program by itself, and never the other way around.
+- **Unsigned web apps** need a switch, for each website, and only for its current repository. The key of a signed version is
+  remembered even through unsigned ones, so another key is refused as before.
 - The repository and the tag are signed too. Otherwise an old package could be offered as a new one.
 - ECDSA on the curve P-256, because Android 9 doesn't know Ed25519.
 - What it doesn't prevent: somebody with the repository can make an older, genuine version the latest one.

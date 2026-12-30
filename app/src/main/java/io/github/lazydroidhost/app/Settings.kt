@@ -32,6 +32,14 @@ data class SiteSettings(
     val typedRepo: String = "",
     /** Which Runner a web app is in, from 1. It has the web app's data, so it stays the same. 0 until there is one. */
     val runner: Int = 0,
+    /** Whether the local network has to use HTTPS. The tunnels don't need it: Cloudflare has its own. */
+    val https: Boolean = false,
+    /** For HTTPS, next to [port]. 0 until it was on for the first time. */
+    val httpsPort: Int = 0,
+    /** The ID of the certificate for HTTPS. Websites can share one. */
+    val certificate: String? = null,
+    /** Whether a web app may come without a signature. Only for the repository it was switched on for. */
+    val allowUnsigned: Boolean = false,
 ) {
     val name get() = repo?.name ?: "New website"
 
@@ -49,6 +57,10 @@ data class AdminSettings(
     val localNetwork: Boolean = false,
     /** Of the key that opens it. Nobody can read the key itself from here. */
     val keyHash: String? = null,
+    /** The same as for a website. */
+    val https: Boolean = false,
+    val httpsPort: Int = 0,
+    val certificate: String? = null,
 ) {
     /** Without a key, nobody could open it. */
     val open get() = enabled && keyHash != null
@@ -86,20 +98,53 @@ data class HostSettings(
     /** The first port from [DEFAULT_PORT] up that no website has yet. */
     fun freePort(): Int = (DEFAULT_PORT..PORTS.last).first { portProblem(it, null) == null }
 
-    /** Why the website with the ID [site] can't have [port], or null if it can. */
-    fun portProblem(port: Int?, site: String?): String? {
+    /** A port in use: who has it, and whether it's the one for HTTPS. */
+    private class Taken(val by: String, val name: String, val https: Boolean, val port: Int)
+
+    private fun taken(): List<Taken> = sites.flatMap { site ->
+        listOfNotNull(Taken(site.id, site.name, false, site.port), if (site.https) Taken(site.id, site.name, true, site.httpsPort) else null)
+    } + if (!admin.enabled) emptyList() else listOfNotNull(
+        Taken(ADMIN, "The admin page", false, admin.port), if (admin.https) Taken(ADMIN, "The admin page", true, admin.httpsPort) else null,
+    )
+
+    /** Why the website with the ID [site] can't have [port], or null if it can. With [https], it's about its second one. */
+    fun portProblem(port: Int?, site: String?, https: Boolean = false): String? {
         if (port == null || port !in PORTS) return "A port is a number from ${PORTS.first} to ${PORTS.last}."
-        sites.firstOrNull { it.id != site && it.port == port }?.let { return "${it.name} uses this port." }
-        return if (site != ADMIN && admin.enabled && admin.port == port) "The admin page uses this port." else null
+        val other = taken().firstOrNull { it.port == port && (it.by != site || it.https != https) } ?: return null
+        return if (other.by == site) "It needs two ports, one for HTTPS and one for this phone and the tunnels." else "${other.name} uses this port."
     }
+
+    /** A port for HTTPS, close to 8443, which many know. With the default ports, that of 8090 is 8490. */
+    fun freeHttpsPort(port: Int, site: String?): Int =
+        (sequenceOf(port + HTTPS_STEP) + (DEFAULT_PORT + HTTPS_STEP..PORTS.last).asSequence()).first { portProblem(it, site, https = true) == null }
+
+    /** Gives everything a port for HTTPS that has just been switched on, if it has none yet or somebody else took it since [before]. */
+    internal fun withHttpsPorts(before: HostSettings): HostSettings {
+        var all = this
+        for (site in sites) {
+            if (!site.https || before.site(site.id)?.https == true && site.httpsPort != 0) continue
+            if (all.portProblem(site.httpsPort, site.id, https = true) != null) all = all.withSite(site.id) { it.copy(httpsPort = all.freeHttpsPort(site.port, site.id)) }
+        }
+        val on = admin.enabled && admin.https
+        if (on && (!before.admin.enabled || !before.admin.https || admin.httpsPort == 0) && all.portProblem(admin.httpsPort, ADMIN, https = true) != null) {
+            all = all.copy(admin = admin.copy(httpsPort = all.freeHttpsPort(admin.port, ADMIN)))
+        }
+        return all
+    }
+
+    /** What uses the certificate with this [id]: the names of the websites, and the admin page. */
+    fun usersOf(id: String): List<String> =
+        sites.filter { it.certificate == id }.map { it.name } + if (admin.certificate == id) listOf("the admin page") else emptyList()
 
     /** The names of the web apps in the Runner with this [number]. */
     fun inRunner(number: Int): List<String> = sites.filter { it.runner == number }.map { it.name }
 
     /** Why [backup] can't be restored here, or null if it can. The admin page stays as it is, so its port has to be free. */
     fun restoreProblem(backup: HostSettings): String? = backup.copy(admin = admin).run {
-        sites.firstOrNull { portProblem(it.port, it.id) != null }
-            ?.let { "In this backup, ${it.name} has port ${it.port}, which the admin page uses here. Change the port of the admin page first." }
+        sites.firstNotNullOfOrNull { site ->
+            val port = if (portProblem(site.port, site.id) != null) site.port else if (site.https && portProblem(site.httpsPort, site.id, https = true) != null) site.httpsPort else return@firstNotNullOfOrNull null
+            "In this backup, ${site.name} has port $port, which the admin page uses here. Change the port of the admin page first."
+        }
     }
 
     /** The generated one would put the token in any log that prints the settings. */
@@ -108,6 +153,8 @@ data class HostSettings(
     companion object {
         /** Not 8080, which SMS Gateway uses: both apps suit the same spare phone. */
         const val DEFAULT_PORT = 8090
+
+        private const val HTTPS_STEP = 400
 
         /** Android doesn't let apps open the ports below 1024. */
         val PORTS = 1024..65535
@@ -170,6 +217,9 @@ class SettingsStore(private val context: Context) {
                 port = prefs.getInt(ADMIN_PORT, AdminSettings().port),
                 localNetwork = prefs.getBoolean(ADMIN_LOCAL_NETWORK, false),
                 keyHash = prefs.getString(ADMIN_KEY_HASH, null),
+                https = prefs.getBoolean(ADMIN_HTTPS, false),
+                httpsPort = prefs.getInt(ADMIN_HTTPS_PORT, 0),
+                certificate = prefs.getString(ADMIN_CERTIFICATE, null),
             ),
             appUpdates = prefs.getString(APP_UPDATES, null).let { stored ->
                 UpdateMode.entries.firstOrNull { it.name == stored } ?: UpdateMode.ASK
@@ -223,7 +273,7 @@ class SettingsStore(private val context: Context) {
     @Synchronized
     fun update(change: (HostSettings) -> HostSettings) {
         val before = _values.value
-        val settings = change(before)
+        val settings = change(before).withHttpsPorts(before)
         prefs.edit {
             putString(SITES, SitesCodec.encode(settings.sites))
             putBoolean(OWN_DOMAIN, settings.ownDomain)
@@ -240,6 +290,9 @@ class SettingsStore(private val context: Context) {
             putInt(ADMIN_PORT, settings.admin.port)
             putBoolean(ADMIN_LOCAL_NETWORK, settings.admin.localNetwork)
             putString(ADMIN_KEY_HASH, settings.admin.keyHash)
+            putBoolean(ADMIN_HTTPS, settings.admin.https)
+            putInt(ADMIN_HTTPS_PORT, settings.admin.httpsPort)
+            putString(ADMIN_CERTIFICATE, settings.admin.certificate)
         }
         _values.value = settings
         onChange(before, settings)
@@ -263,6 +316,9 @@ class SettingsStore(private val context: Context) {
         const val ADMIN_PORT = "admin_port"
         const val ADMIN_LOCAL_NETWORK = "admin_local_network"
         const val ADMIN_KEY_HASH = "admin_key_hash"
+        const val ADMIN_HTTPS = "admin_https"
+        const val ADMIN_HTTPS_PORT = "admin_https_port"
+        const val ADMIN_CERTIFICATE = "admin_certificate"
         const val SWITCHED_ON = "switched_on"
         const val SWITCHED_AT_BOOT = "switched_at_boot"
     }

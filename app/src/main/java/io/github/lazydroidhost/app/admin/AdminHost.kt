@@ -23,6 +23,7 @@ import io.github.lazydroidhost.app.site.Asked
 import io.github.lazydroidhost.app.stats.StatsJson
 import io.github.lazydroidhost.app.stats.StatsRange
 import io.github.lazydroidhost.app.stats.UsageJson
+import io.github.lazydroidhost.app.tls.Certificate
 import io.github.lazydroidhost.app.tunnel.TunnelState
 import io.github.lazydroidhost.app.update.AppUpdateStatus
 import kotlinx.coroutines.flow.first
@@ -55,7 +56,9 @@ interface AdminHost {
     fun site(id: String): SiteStatus?
     fun addSite(): String
     fun removeSite(id: String)
-    fun install(id: String, repo: Repo)
+    /** [allowUnsigned] is null if nobody said anything about it. */
+    fun install(id: String, repo: Repo, allowUnsigned: Boolean? = null)
+    fun allowUnsigned(id: String, on: Boolean)
     fun check(id: String, repo: Repo, install: Boolean)
     fun activate(id: String, versionId: String)
 
@@ -70,6 +73,8 @@ interface AdminHost {
     /** The log of one website, or that of the app if [id] is null. With [output], what the web app has printed. */
     fun log(id: String?, query: LogQuery, output: Boolean = false): LogPage
     fun clearLog(id: String?, output: Boolean = false)
+
+    val certificates: List<Certificate>
 
     /** The version of each Runner on the phone, by its number. */
     val runners: Map<Int, Long>
@@ -132,7 +137,8 @@ class AppAdminHost(private val app: HostApp) : AdminHost {
 
     override fun addSite() = remote { app.sites.add() }
     override fun removeSite(id: String) = remote { app.sites.remove(id) }
-    override fun install(id: String, repo: Repo) = remote { app.sites.install(id, repo) }
+    override fun install(id: String, repo: Repo, allowUnsigned: Boolean?) = remote { app.sites.install(id, repo, allowUnsigned) }
+    override fun allowUnsigned(id: String, on: Boolean) = remote { app.sites.allowUnsigned(id, on) }
     override fun check(id: String, repo: Repo, install: Boolean) {
         app.sites[id]?.deployer?.check(repo, install, retry = install)
     }
@@ -149,6 +155,7 @@ class AppAdminHost(private val app: HostApp) : AdminHost {
     override fun log(id: String?, query: LogQuery, output: Boolean) = app.logs.read(id, query, output)
     override fun clearLog(id: String?, output: Boolean) = remote { app.logs.clear(id, output) }
 
+    override val certificates get() = app.certificates.all.value
     override val runners get() = app.runners.installed.value
     override fun chooseRunner(id: String, number: Int) = remote { app.sites.chooseRunner(id, number) }
 

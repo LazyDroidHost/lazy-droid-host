@@ -16,10 +16,14 @@ import io.github.lazydroidhost.app.logs.LogPage
 import io.github.lazydroidhost.app.logs.LoggedRequest
 import io.github.lazydroidhost.app.program.ProgramSetting
 import io.github.lazydroidhost.app.program.ProgramState
+import io.github.lazydroidhost.app.service.Https
 import io.github.lazydroidhost.app.service.ServerState
 import io.github.lazydroidhost.app.site.Asked
 import io.github.lazydroidhost.app.site.SiteVersion
 import io.github.lazydroidhost.app.stats.StatsJson
+import io.github.lazydroidhost.app.tls.Certificate
+import io.github.lazydroidhost.app.tls.CertificateKind
+import io.github.lazydroidhost.app.tls.TlsMaterial
 import io.github.lazydroidhost.app.tunnel.Route
 import io.github.lazydroidhost.app.tunnel.TunnelState
 import io.github.lazydroidhost.app.update.AppUpdateRecord
@@ -337,5 +341,42 @@ class AdminApiTest {
         call("PATCH", "sites/main/app-settings", """{"MAIL":["a"]}""").error(400)
         call("PATCH", "sites/none/app-settings", """{"MAIL":"a"}""").error(404)
         assertTrue("MAIL" in program(1, ProgramState.NeedsSettings(listOf("MAIL"))).problems.single())
+    }
+
+    private val shared = Certificate("c1", "*.home.example.com", CertificateKind.PEM, TlsMaterial.selfSigned(listOf("*.home.example.com")))
+
+    @Test fun `switches HTTPS on with a certificate from the phone`() {
+        assertTrue(call("PATCH", "sites/a1", """{"https":true}""").error(409).contains("needs a certificate"))
+        assertFalse(host.settings.site("a1")!!.https)
+        host.certificates = listOf(shared)
+        assertEquals("There is no certificate \"other\" on the phone. There is *.home.example.com.", call("PATCH", "sites/a1", """{"certificate":"other"}""").error(400))
+        val site = call("PATCH", "sites/a1", """{"https":true,"certificate":"*.home.example.com"}""").read<SiteJson>()
+        assertEquals(listOf(true, 8491, "c1"), listOf(site.https, site.httpsPort, site.certificate))
+        assertEquals(listOf(AddressJson("local", "https://192.0.2.5:8491")), site.addresses)
+        assertEquals(9443, call("PATCH", "sites/a1", """{"httpsPort":9443}""").read<SiteJson>().httpsPort)
+        assertEquals("blog uses this port.", call("PATCH", "sites/a1", """{"httpsPort":8090}""").error(400))
+        val answer = call("GET", "status")
+        val certificate = answer.read<StatusJson>().certificates.single()
+        assertEquals(listOf("*.home.example.com") to listOf("a1"), certificate.names to certificate.sites)
+        assertEquals(shared.material!!.sha256Fingerprint, certificate.fingerprint)
+        assertFalse(answer.json.contains("PRIVATE KEY"))
+    }
+
+    @Test fun `says why HTTPS doesn't work, and shows no address then`() {
+        host.settings = before.withSite("a1") { it.copy(https = true, httpsPort = 8491, certificate = "gone") }
+        host.servers["a1"] = ServerState.Running(8091, true, https = Https(8491, "HTTPS has no certificate."))
+        val site = call("GET", "sites/a1").read<SiteJson>()
+        assertEquals(listOf("HTTPS has no certificate."), site.problems.take(1))
+        assertTrue(site.addresses.isEmpty())
+        // Everything else can still be changed.
+        assertEquals("off", call("PATCH", "sites/a1", """{"updates":"off"}""").read<SiteJson>().updates)
+    }
+
+    @Test fun `allows unsigned releases, but not for the next repository`() {
+        assertTrue(call("PATCH", "sites/main", """{"allowUnsigned":true}""").read<SiteJson>().allowUnsigned)
+        call("PATCH", "sites/main", """{"repo":"me/new"}""")
+        call("PATCH", "sites/main", """{"repo":"me/app","allowUnsigned":true}""")
+        assertEquals(listOf("install me/new", "install me/app unsigned true"), host.done)
+        assertEquals("\"allowUnsigned\" has to be true or false.", call("PATCH", "sites/main", """{"allowUnsigned":"yes"}""").error(400))
     }
 }

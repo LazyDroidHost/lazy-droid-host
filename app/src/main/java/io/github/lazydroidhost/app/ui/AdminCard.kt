@@ -28,6 +28,7 @@ import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
 import io.github.lazydroidhost.app.AdminSettings
+import io.github.lazydroidhost.app.HostApp
 import io.github.lazydroidhost.app.HostSettings
 import io.github.lazydroidhost.app.admin.AdminKey
 import io.github.lazydroidhost.app.service.HostState
@@ -48,6 +49,7 @@ private const val ADMIN_GUIDE = "https://github.com/LazyDroidHost/lazy-droid-hos
 /** Lets the user manage this phone from a browser or the command line. Only set up here, never from there. */
 @Composable
 internal fun AdminCard(
+    app: HostApp,
     settings: HostSettings,
     state: HostState,
     domain: TunnelState,
@@ -87,14 +89,17 @@ internal fun AdminCard(
         when (val server = state.adminServer) {
             is ServerState.Failed -> Wrong(server.message)
             null -> Muted("Opens when you tap Start.")
-            is ServerState.Running -> Unit
+            is ServerState.Running -> server.https?.problem?.let { Wrong(it) }
         }
         SwitchRow(
             "Local network",
-            "Other devices on the same network can open it. Only for networks you trust: the key isn't encrypted on its way.",
+            "Other devices on the same network can open it." + if (admin.https) "" else " Only for networks you trust: without HTTPS, the key isn't encrypted on its way.",
             admin.localNetwork, Symbol.NETWORK,
         ) { on -> change { it.copy(localNetwork = on) } }
-        LocalAddresses(admin.port, admin.localNetwork)
+        if (admin.localNetwork) HttpsSettings(app, settings, HostSettings.ADMIN, "Admin page", HttpsChoice(admin.https, admin.httpsPort, admin.certificate)) { new ->
+            change { it.copy(https = new.on, httpsPort = new.port, certificate = new.certificate) }
+        }
+        LocalAddresses(admin.port, state.adminServer)
         HorizontalDivider()
 
         Anywhere(settings, domain)

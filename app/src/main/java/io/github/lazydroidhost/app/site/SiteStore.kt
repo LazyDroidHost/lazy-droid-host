@@ -15,11 +15,13 @@ data class SiteVersion(
     val tag: String,
     val sha256: String,
     val installedAt: Long,
-    /** The fingerprint of the key that signed it. Only web apps with a program have one. */
+    /** The fingerprint of the key that signed it. Only web apps with a program have one, unless the user allows unsigned ones. */
     val signer: String? = null,
+    /** Set for a web app without a [signer]. Versions up to beta 23 only knew signed ones. */
+    val unsigned: Boolean = false,
 ) {
     /** Whether it's a web app with a program, not just files to show. */
-    val isProgram get() = signer != null
+    val isProgram get() = signer != null || unsigned
 }
 
 /**
@@ -89,10 +91,10 @@ class SiteStore(filesDir: File, siteId: String) {
     }
 
     /** Keeps what was unpacked into [startInstall]'s folder as a version. It isn't live yet. */
-    fun finishInstall(repo: String, tag: String, sha256: String, now: Long, signer: String? = null): SiteVersion {
+    fun finishInstall(repo: String, tag: String, sha256: String, now: Long, signer: String? = null, unsigned: Boolean = false): SiteVersion {
         // The checksum in the name keeps a corrected file under the same tag apart from the first one.
         val readable = tag.replace(Regex("[^A-Za-z0-9._-]"), "_").trimStart('.', '_', '-').take(60).ifEmpty { "version" }
-        val version = SiteVersion("$readable-${sha256.take(8)}", repo, tag, sha256, now, signer)
+        val version = SiteVersion("$readable-${sha256.take(8)}", repo, tag, sha256, now, signer, unsigned)
         val folder = File(home, version.folder)
         // Same name means same checksum, so the files are the same as well.
         if (folder.isDirectory) incoming.deleteRecursively()

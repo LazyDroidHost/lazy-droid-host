@@ -20,6 +20,8 @@ data class StatusJson(
     val problems: List<ProblemJson>,
     /** The apps in which web apps run, as far as they are on the phone. */
     val runners: List<RunnerJson>,
+    /** For HTTPS on the local network. Only the phone itself can add or change them. */
+    val certificates: List<CertificateJson>,
     /** What the app needs right now. Null if the phone doesn't say. */
     val usage: UsageJson?,
 )
@@ -96,6 +98,16 @@ data class SiteJson(
     val singlePageApp: Boolean,
     val localNetwork: Boolean,
     val temporaryAddress: Boolean,
+    /** Whether the local network has to use HTTPS. */
+    val https: Boolean,
+    /** Null until HTTPS was on for the first time. */
+    val httpsPort: Int?,
+    /** The ID of the certificate for HTTPS. */
+    val certificate: String?,
+    /** Whether a web app may come without a signature. */
+    val allowUnsigned: Boolean,
+    /** The tag of a release that isn't installed because it has no signature. */
+    val unsigned: String?,
     /** The tag of the version that visitors see. Null while it's the welcome page. */
     val live: String?,
     /** A newer release that waits for a yes. */
@@ -154,10 +166,28 @@ data class ProgramJson(
     val runner: Int?,
     /** Whether [runner] can still be another one. */
     val canChooseRunner: Boolean,
-    /** The fingerprint of the key that the version is signed with. */
+    /** The fingerprint of the key that the version is signed with. Null if it isn't signed. */
     val signer: String?,
     /** Whether this version is new and still has to prove itself. If it fails, the one before it comes back. */
     val trial: Boolean,
+)
+
+/** A certificate, without its key. */
+@Serializable
+data class CertificateJson(
+    val id: String,
+    val name: String,
+    /** self-signed, pem or pkcs12 */
+    val kind: String,
+    /** The names and addresses it's valid for. One can start with "*.". */
+    val names: List<String>,
+    val expiresAt: Long?,
+    /** SHA-256, to compare with what a browser shows. Null if the phone can't read the certificate anymore. */
+    val fingerprint: String?,
+    /** The IDs of the websites that use it. */
+    val sites: List<String>,
+    /** Whether the admin page uses it. */
+    val admin: Boolean,
 )
 
 /** [sites] are the IDs of the web apps in it. */

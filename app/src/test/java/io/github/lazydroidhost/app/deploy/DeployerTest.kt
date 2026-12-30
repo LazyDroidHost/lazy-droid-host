@@ -29,6 +29,7 @@ class DeployerTest {
     private lateinit var store: SiteStore
     private lateinit var deployer: Deployer
     private var clock = 1_000L
+    private var allowsUnsigned = false
 
     @Before fun start() {
         store = SiteStore(temp.newFolder("files"), "main")
@@ -36,7 +37,7 @@ class DeployerTest {
     }
 
     private fun newDeployer() =
-        Deployer(store, github, temp.newFolder(), CoroutineScope(Dispatchers.Default), programPackage = ProgramPackage(listOf("armeabi-v7a")), now = { clock++ })
+        Deployer(store, github, temp.newFolder(), CoroutineScope(Dispatchers.Default), programPackage = ProgramPackage(listOf("armeabi-v7a")), now = { clock++ }, allowsUnsigned = { allowsUnsigned })
 
     private fun check(install: Boolean = true, retry: Boolean = false, from: Repo = repo, trust: Boolean = false) =
         runBlocking { deployer.check(from, install, retry, trust).join() }
@@ -243,7 +244,8 @@ class DeployerTest {
         check()
         assertNull(live)
         assertEquals(0, github.downloads)
-        assertEquals("v1 has no signature yet.", record.problem)
+        assertTrue(record.problem!!, record.problem!!.startsWith("v1 has no signature yet."))
+        assertEquals("v1", record.unsignedTag)
         github.signers["v1"] = mine
         check()
         assertEquals("v1", live)
@@ -444,5 +446,80 @@ class DeployerTest {
         hold = null
         check()
         assertEquals("v2", live)
+    }
+
+    /** Like [check], and a new version of a web app then proves itself. */
+    private fun checkAndTry(trust: Boolean = false) {
+        check(retry = trust, trust = trust)
+        store.trial()?.let { runBlocking { deployer.passed(it.copy) } }
+    }
+
+    @Test fun `installs an unsigned web app only if the user allows it`() {
+        github.publishProgram("v1", null)
+        checkAndTry()
+        assertNull(live)
+        allowsUnsigned = true
+        checkAndTry()
+        assertEquals("v1", live)
+        assertTrue(store.current()!!.isProgram)
+        assertNull(store.current()!!.signer)
+        assertNull(record.problem)
+        assertNull(record.unsignedTag)
+        github.publishProgram("v2", null)
+        checkAndTry()
+        assertEquals("v2", live)
+        allowsUnsigned = false
+        github.publishProgram("v3", null)
+        checkAndTry()
+        assertEquals("what is there stays online", "v2", live)
+        assertEquals("v3", record.unsignedTag)
+    }
+
+    @Test fun `still knows the key after unsigned versions, and refuses another one`() {
+        val mine = newKey()
+        github.publishProgram("v1", mine)
+        checkAndTry()
+        val signer = record.signer
+        allowsUnsigned = true
+        github.publishProgram("v2", null)
+        checkAndTry()
+        assertEquals("v2", live)
+        assertEquals(signer, record.signer)
+        github.publishProgram("v3", newKey())
+        checkAndTry()
+        assertEquals("v2", live)
+        assertTrue(record.problem!!, record.problem!!.contains("another key"))
+        github.publishProgram("v4", mine)
+        checkAndTry()
+        assertEquals("v4", live)
+    }
+
+    @Test fun `remembers the first key that comes after unsigned versions`() {
+        allowsUnsigned = true
+        github.publishProgram("v1", null)
+        checkAndTry()
+        github.publishProgram("v2", newKey())
+        checkAndTry()
+        assertEquals("v2", live)
+        assertEquals(store.current()!!.signer, record.signer)
+        github.publishProgram("v3", newKey())
+        checkAndTry()
+        assertEquals("v2", live)
+    }
+
+    @Test fun `allowing unsigned releases doesn't let a website turn into a web app, or the other way around`() {
+        allowsUnsigned = true
+        github.publish("v1")
+        checkAndTry()
+        github.publishProgram("v2", null)
+        checkAndTry()
+        assertEquals("v1", live)
+        assertTrue(record.problem!!, record.problem!!.contains("without a program"))
+        checkAndTry(trust = true)
+        assertEquals("v2", live)
+        github.publish("v3")
+        checkAndTry()
+        assertEquals("v2", live)
+        assertTrue(record.problem!!, record.problem!!.contains("this release has none"))
     }
 }

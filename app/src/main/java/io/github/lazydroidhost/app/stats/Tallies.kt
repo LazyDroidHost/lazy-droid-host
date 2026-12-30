@@ -98,6 +98,9 @@ class Load(
     /** Bytes times seconds, for the average. */
     var memory: Double = 0.0,
     var mostMemory: Long = 0,
+    /** Bytes times seconds, and for how many of them the phone said how much it is. Missing in versions up to beta 23. */
+    var disk: Double = 0.0,
+    var diskSeconds: Double = 0.0,
 ) : Tally<Load> {
     override fun add(other: Load) {
         seconds += other.seconds
@@ -107,6 +110,8 @@ class Load(
         adminCpuMs += other.adminCpuMs
         memory += other.memory
         mostMemory = maxOf(mostMemory, other.mostMemory)
+        disk += other.disk
+        diskSeconds += other.diskSeconds
     }
 }
 

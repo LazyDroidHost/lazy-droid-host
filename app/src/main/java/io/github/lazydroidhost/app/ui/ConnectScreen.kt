@@ -57,7 +57,8 @@ internal fun ConnectScreen(app: HostApp, sites: List<HostedSite>, settings: Host
     Page({ Header("Connect", reach, Pose.CONNECT, state !is HostState.Running) }, columns = true) {
         Reach(state is HostState.Running, public > 0)
         DomainCard(app.domainTunnel, domain, state.isUp, settings, app.settings::update)
-        AdminCard(settings, state, domain, app.settings::update)
+        AdminCard(app, settings, state, domain, app.settings::update)
+        CertificatesCard(app, settings)
     }
 }
 

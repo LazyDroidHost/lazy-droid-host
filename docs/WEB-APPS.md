@@ -80,6 +80,18 @@ LazyDroidHost remembers the key that signed the first version, and **refuses upd
 somebody who gets into the repository can't put their own program on your phone. If the makers really have a new key, enter the
 repository again under **Settings**. Ask them first.
 
+### Without a signature
+
+A signature proves that a new version comes from the same makers as the first one. Without one, LazyDroidHost doesn't install a
+web app, unless you allow it. When a release has no signature, the website says so. Then open its **Settings**, and turn on **Allow
+unsigned releases**. That's handy for trying out a web app of your own.
+
+- **It's only for this repository**, and off again if you enter another one.
+- **Whoever can publish a release there can run a program on your phone**, also somebody who has broken into the GitHub account.
+  The [Runner](#what-a-runner-is) still keeps it away from the rest of the phone.
+- If one version was signed, a later one with **another** key is still refused. One without a signature isn't.
+- Everything else stays the same: the download is checked, and a bad update [undoes itself](#if-an-update-doesnt-work).
+
 ## Making one
 
 ### 1. What the program has to do
@@ -205,6 +217,9 @@ It finds what a phone would refuse, for example a program that isn't built for A
 
 ### 4. Sign it
 
+You can try a web app out [without a signature](#without-a-signature). Sign it before others use it: they'd have to switch off a
+protection otherwise.
+
 Once, create a key:
 
 ```sh
@@ -254,7 +269,7 @@ gh release upload v1.0.0 ldh-app.zip.sig --repo me/guestbook
 | --- | --- |
 | "Its program isn't built for Android" | Build it as in [step 2](#2-build-it-for-android) |
 | "This phone needs armeabi-v7a" | It's an old phone. Add a program for it, see [step 3](#3-pack-it) |
-| "has no signature yet" | The release needs an `ldh-app.zip.sig`, see [step 4](#4-sign-it) |
+| "has no signature yet" | The release needs an `ldh-app.zip.sig`, see [step 4](#4-sign-it). Or allow [unsigned releases](#without-a-signature) |
 | "signed with another key" | See [Whom you trust](#whom-you-trust) |
 | "didn't open the port in PORT" | The program has to listen on `HOST` and `PORT`, not on a fixed port |
 | "can't go live yet", "can't start yet" | Fill in the [settings of the web app](#its-settings) |

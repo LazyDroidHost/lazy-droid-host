@@ -37,6 +37,7 @@ import io.github.lazydroidhost.app.service.HostService
 import io.github.lazydroidhost.app.service.HostState
 import io.github.lazydroidhost.app.service.ServerState
 import io.github.lazydroidhost.app.service.localAddresses
+import io.github.lazydroidhost.app.service.problem
 import io.github.lazydroidhost.app.site.HostedSite
 import io.github.lazydroidhost.app.stats.StatsRange
 import io.github.lazydroidhost.app.tunnel.TunnelState
@@ -102,7 +103,7 @@ internal fun SiteScreen(
         scroll, columns = tab == SiteTab.OVERVIEW || tab == SiteTab.STATISTICS,
         tabs = { Tabs(SiteTab.entries.map { it.symbol to it.title }, tab.ordinal) { onTab(SiteTab.entries[it]) } },
     ) {
-        if (server is ServerState.Failed) Wrong(server.message)
+        server?.problem?.let { Wrong(it) }
         when (tab) {
             SiteTab.OVERVIEW -> {
                 val hasProgram = deploy.live?.isProgram == true
@@ -120,13 +121,13 @@ internal fun SiteScreen(
             SiteTab.STATISTICS -> StatsView(app, all, site.id)
             SiteTab.LOG -> LogView(app, all, site.id, scroll, printed = deploy.live?.isProgram == true)
             SiteTab.SETTINGS -> {
-                SourceCard(site.deployer, settings, ::change) {
+                SourceCard(site.deployer, deploy, settings, ::change, allowUnsigned = { app.sites.allowUnsigned(site.id, it) }) {
                     app.sites.install(site.id, it)
                     // There one can watch it arrive.
                     onTab(SiteTab.OVERVIEW)
                 }
                 AppSettingsCard(app, site)
-                AddressSettingsCard(site, settings, all, server, domain, ::change)
+                AddressSettingsCard(app, site, settings, all, server, domain, ::change)
                 ServerSettingsCard(settings, all, program = deploy.live?.isProgram == true, ::change)
                 Remove(settings, program = deploy.live?.isProgram == true) {
                     back()
@@ -156,7 +157,7 @@ private fun AddressCard(site: HostedSite, settings: SiteSettings, all: HostSetti
             if (tunnel !is TunnelState.Connected) SymbolRow(Symbol.CLOUD, "Temporary address", null)
             TemporaryStatus(tunnel)
         }
-        for (url in rememberLocalAddresses(settings.port, settings.localNetwork)) {
+        for (url in rememberLocalAddresses(settings.port, server)) {
             if (url == thisPhone(settings.port)) AddressRow(Symbol.PHONE, "Only on this phone", url) else AddressRow(Symbol.NETWORK, "Local network", url)
         }
         if (!ownDomain && !settings.temporary && !settings.localNetwork) Muted("To open it from elsewhere, look under Settings.")
@@ -166,6 +167,7 @@ private fun AddressCard(site: HostedSite, settings: SiteSettings, all: HostSetti
 /** Who can open this website, and how. */
 @Composable
 private fun AddressSettingsCard(
+    app: HostApp,
     site: HostedSite,
     settings: SiteSettings,
     all: HostSettings,
@@ -204,15 +206,20 @@ private fun AddressSettingsCard(
             "Other devices on the same network can open this website. Off: only this phone and the addresses above.",
             settings.localNetwork, Symbol.NETWORK,
         ) { on -> change { it.copy(localNetwork = on) } }
-        LocalAddresses(settings.port, settings.localNetwork)
+        if (settings.localNetwork) HttpsSettings(app, all, settings.id, settings.name, HttpsChoice(settings.https, settings.httpsPort, settings.certificate)) { new ->
+            change { it.copy(https = new.on, httpsPort = new.port, certificate = new.certificate) }
+        }
+        LocalAddresses(settings.port, server)
     }
 }
 
 private fun thisPhone(port: Int) = "http://127.0.0.1:$port"
 
-/** The addresses for [port] that work without the internet. */
+/** The addresses that work without the internet. Those for other devices depend on the [server]. */
 @Composable
-private fun rememberLocalAddresses(port: Int, localNetwork: Boolean): List<String> {
+private fun rememberLocalAddresses(port: Int, server: ServerState?): List<String> {
+    val running = server as? ServerState.Running
+    val localNetwork = running?.localNetwork == true
     val context = LocalContext.current
     // Looked up again now and then, because the address changes with the Wi-Fi network.
     val addresses by produceState(emptyList<String>(), localNetwork) {
@@ -222,12 +229,12 @@ private fun rememberLocalAddresses(port: Int, localNetwork: Boolean): List<Strin
             delay(5_000)
         }
     }
-    return listOf(thisPhone(port)) + addresses.map { "http://$it:$port" }
+    return listOf(thisPhone(port)) + addresses.mapNotNull { running?.url(it) }
 }
 
 @Composable
-internal fun LocalAddresses(port: Int, localNetwork: Boolean) {
-    val addresses = rememberLocalAddresses(port, localNetwork)
+internal fun LocalAddresses(port: Int, server: ServerState?) {
+    val addresses = rememberLocalAddresses(port, server)
     SelectionContainer { Column { addresses.forEach { Text(it) } } }
 }
 
@@ -250,7 +257,10 @@ private fun ServerSettingsCard(settings: SiteSettings, all: HostSettings, progra
 
 /** [problem] says why a port can't be used. [warning] shows up before a change is saved. */
 @Composable
-internal fun PortField(port: Int, problem: (Int?) -> String?, warning: String? = null, save: (Int) -> Unit) {
+internal fun PortField(
+    port: Int, problem: (Int?) -> String?, warning: String? = null, label: String = "Port",
+    hint: String = "${HostSettings.PORTS.first} to ${HostSettings.PORTS.last}, one for each website", save: (Int) -> Unit,
+) {
     val focus = LocalFocusManager.current
     var text by rememberSaveable(port) { mutableStateOf(port.toString()) }
     val typed = text.toIntOrNull()
@@ -263,8 +273,8 @@ internal fun PortField(port: Int, problem: (Int?) -> String?, warning: String? =
         OutlinedTextField(
             value = text,
             onValueChange = { new -> text = new.filter(Char::isDigit).take(5) },
-            label = { Text("Port") },
-            supportingText = { Text(wrong ?: "${HostSettings.PORTS.first} to ${HostSettings.PORTS.last}, one for each website") },
+            label = { Text(label) },
+            supportingText = { Text(wrong ?: hint) },
             isError = wrong != null,
             singleLine = true,
             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number, imeAction = ImeAction.Done),

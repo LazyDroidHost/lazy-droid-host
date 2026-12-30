@@ -11,6 +11,7 @@ import io.github.lazydroidhost.app.logs.LogQuery
 import io.github.lazydroidhost.app.program.ProgramState
 import io.github.lazydroidhost.app.program.Runners
 import io.github.lazydroidhost.app.service.ServerState
+import io.github.lazydroidhost.app.service.problem
 import io.github.lazydroidhost.app.site.Asked
 import io.github.lazydroidhost.app.stats.StatsRange
 import io.github.lazydroidhost.app.tunnel.TunnelState
@@ -180,6 +181,12 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
         sites = sites(),
         problems = host.problems.map { ProblemJson(it.source.name.lowercase(), it.site, it.message, it.since, it.until) },
         runners = host.runners.toSortedMap().map { (number, version) -> RunnerJson(number, version, host.settings.sites.filter { it.runner == number }.map { it.id }) },
+        certificates = host.certificates.map { one ->
+            CertificateJson(
+                one.id, one.name, one.kind.id, one.material?.names.orEmpty(), one.expiresAt, one.material?.sha256Fingerprint,
+                sites = host.settings.sites.filter { it.certificate == one.id }.map { it.id }, admin = host.settings.admin.certificate == one.id,
+            )
+        },
         usage = host.usage(),
     )
 
@@ -262,13 +269,18 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
             singlePageApp = settings.singlePageApp,
             localNetwork = settings.localNetwork,
             temporaryAddress = settings.temporary,
+            https = settings.https,
+            httpsPort = settings.httpsPort.takeIf { it != 0 },
+            certificate = settings.certificate,
+            allowUnsigned = settings.allowUnsigned,
+            unsigned = record?.unsignedTag,
             live = deploy.live?.tag,
             available = record?.available,
             versions = deploy.versions.map { VersionJson(it.folder, it.tag, it.repo, it.installedAt, it == deploy.live, sizes[it.folder]) },
             addresses = if (!runs) emptyList() else listOfNotNull(
                 routes.addressOf(settings.port)?.let { AddressJson("domain", it) },
                 (status.temporary as? TunnelState.Connected)?.url?.let { AddressJson("temporary", it) },
-            ) + if (settings.localNetwork) local.map { AddressJson("local", "http://$it:${settings.port}") } else emptyList(),
+            ) + local.mapNotNull { (status.server as ServerState.Running).url(it) }.map { AddressJson("local", it) },
             activity = when (activity) {
                 Activity.Idle -> "idle"
                 Activity.Checking -> "checking"
@@ -278,7 +290,8 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
             percent = (activity as? Activity.Downloading)?.percent,
             checkedAt = record?.checkedAt,
             problems = listOfNotNull(
-                (status.server as? ServerState.Failed)?.message,
+                status.server?.problem,
+                if (settings.https && settings.localNetwork) host.certificates.firstOrNull { it.id == settings.certificate }?.problem(now()) else null,
                 record?.problem,
                 if (settings.temporary && runs) problemOf(status.temporary) else null,
                 problemOf(status.program),
@@ -339,13 +352,20 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
         if (host.settings.site(id) == null) site(id)
         val edits = edits(id, fields)
         val position = fields["position"]?.let { position(it, id) }
+        val before = host.settings.site(id)
+        val after = before?.let { edits.fold(it) { site, edit -> edit(site) } }
+        if (after != null && after.https && host.certificates.none { it.id == after.certificate } && (!before.https || after.certificate != before.certificate)) {
+            throw AdminException(409, "HTTPS needs a certificate. Choose one of those on the phone, or add one there first, under Connect.")
+        }
         host.change { all ->
             val changed = all.withSite(id) { site -> edits.fold(site) { before, edit -> edit(before) } }
             if (position == null) changed else changed.moved(id, position - 1)
         }
         fields["runner"]?.let { host.chooseRunner(id, runner(it, id)) }
         // Last, because this uses the settings.
-        fields["repo"]?.let { host.install(id, repo(it)) }
+        val allowUnsigned = fields["allowUnsigned"]?.let { yesNo("allowUnsigned", it) }
+        val repo = fields["repo"]?.let(::repo)
+        if (repo != null) host.install(id, repo, allowUnsigned) else if (allowUnsigned != null) host.allowUnsigned(id, allowUnsigned)
     }
 
     /** The answers can be numbers and the like, because that's how somebody may think of them. Null takes one back. */
@@ -368,6 +388,14 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
             "repo" -> { repo(value); { site -> site } }
             "position" -> { position(value, id); { site -> site } }
             "runner" -> { runner(value, id); { site -> site } }
+            "allowUnsigned" -> { yesNo(name, value); { site -> site } }
+            "https" -> yesNo(name, value).let { on -> { site -> site.copy(https = on) } }
+            "httpsPort" -> {
+                val port = (value as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
+                host.settings.portProblem(port, id, https = true)?.let { throw AdminException(400, it) };
+                { site -> site.copy(httpsPort = port!!) }
+            }
+            "certificate" -> certificate(value).let { certificate -> { site -> site.copy(certificate = certificate) } }
             "port" -> {
                 val port = (value as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
                 host.settings.portProblem(port, id)?.let { throw AdminException(400, it) };
@@ -469,6 +497,13 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
             throw AdminException(409, "The data of this web app is in Runner $now. For another one, remove it and add it again, which deletes its data.")
         }
         return number
+    }
+
+    /** By its ID, or by its name, which people know better. */
+    private fun certificate(value: JsonElement): String {
+        val wanted = text("certificate", value)
+        return (host.certificates.firstOrNull { it.id == wanted } ?: host.certificates.firstOrNull { it.name.equals(wanted, ignoreCase = true) })?.id
+            ?: throw AdminException(400, "There is no certificate \"$wanted\" on the phone." + if (host.certificates.isEmpty()) "" else " There is ${host.certificates.joinToString(" and ") { it.name }}.")
     }
 
     private fun text(name: String, value: JsonElement) =

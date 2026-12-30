@@ -15,6 +15,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -46,6 +47,7 @@ import io.github.lazydroidhost.app.deploy.Repo
 import io.github.lazydroidhost.design.Choice
 import io.github.lazydroidhost.design.Muted
 import io.github.lazydroidhost.design.Section
+import io.github.lazydroidhost.design.SwitchRow
 import io.github.lazydroidhost.design.Symbol
 import io.github.lazydroidhost.design.SymbolButton
 import io.github.lazydroidhost.design.SymbolRow
@@ -77,8 +79,10 @@ internal fun SiteCard(deployer: Deployer, status: DeployStatus, settings: SiteSe
 @Composable
 internal fun SourceCard(
     deployer: Deployer,
+    status: DeployStatus,
     settings: SiteSettings,
     change: ((SiteSettings) -> SiteSettings) -> Unit,
+    allowUnsigned: (Boolean) -> Unit,
     install: (Repo) -> Unit,
 ) {
     var editing by rememberSaveable { mutableStateOf(false) }
@@ -106,8 +110,38 @@ internal fun SourceCard(
                 if (mode != UpdateMode.OFF) deployer.check(repo, install = mode == UpdateMode.AUTOMATIC)
             }
             if (settings.updates != UpdateMode.OFF) Muted("Checks every 15 minutes while the server runs.")
+            // Only web apps with a program are signed.
+            val waits = status.record.takeIf { it.repo == "$repo" }?.unsignedTag
+            if (settings.allowUnsigned || waits != null || status.live?.isProgram == true) {
+                HorizontalDivider()
+                Unsigned(settings.allowUnsigned, waits, allowUnsigned)
+            }
         }
     }
+}
+
+/** Lets a web app come without a signature. [waits] is a release that isn't installed because of that. */
+@Composable
+private fun Unsigned(allowed: Boolean, waits: String?, change: (Boolean) -> Unit) {
+    var asking by rememberSaveable { mutableStateOf(false) }
+    SwitchRow(
+        "Allow unsigned releases",
+        if (waits != null && !allowed) "$waits has no signature, so it isn't installed." else "For web apps whose makers don't sign them, such as your own while you try things out.",
+        allowed, Symbol.KEY,
+    ) { on -> if (on) asking = true else change(false) }
+    if (!asking) return
+    AlertDialog(
+        onDismissRequest = { asking = false },
+        title = { Text("Allow unsigned releases?") },
+        text = {
+            Text(
+                "A signature proves that a new version comes from the same people as the one before. Without it, anybody who gets into the " +
+                    "repository can run their program on this phone, and in your network. Only do this if it's yours, or if you trust it.",
+            )
+        },
+        confirmButton = { TextButton(onClick = { asking = false; change(true) }) { Text("Allow") } },
+        dismissButton = { TextButton(onClick = { asking = false }) { Text("Cancel") } },
+    )
 }
 
 @Composable

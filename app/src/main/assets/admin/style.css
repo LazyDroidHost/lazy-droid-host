@@ -23,6 +23,7 @@
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
 h1, h2, h3, p, ul { margin: 0; }
+.code { font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
 h1, h2, h3 { font-family: Titles, system-ui, sans-serif; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 h1 { font-size: 1.375rem; font-weight: 700; }
 h2, h3 { font-size: 1.0625rem; }

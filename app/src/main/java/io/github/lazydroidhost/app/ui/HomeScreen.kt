@@ -38,6 +38,7 @@ import io.github.lazydroidhost.app.service.HostService
 import io.github.lazydroidhost.app.service.HostState
 import io.github.lazydroidhost.app.service.ServerState
 import io.github.lazydroidhost.app.service.isUp
+import io.github.lazydroidhost.app.service.problem
 import io.github.lazydroidhost.app.site.HostedSite
 import io.github.lazydroidhost.app.stats.StatsJson
 import io.github.lazydroidhost.app.stats.StatsRange
@@ -187,7 +188,7 @@ private fun SiteSummary(
                 Text(settings.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(
                     public.firstOrNull()?.takeIf { server is ServerState.Running }?.substringAfter("://")?.removeSuffix("/")
-                        ?: ("Port ${settings.port}" + if (settings.localNetwork) ", local network" else ""),
+                        ?: ("Port ${if (settings.localNetwork && settings.https) settings.httpsPort else settings.port}" + if (settings.localNetwork) ", local network" else ""),
                     style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis,
                 )
             }
@@ -201,7 +202,7 @@ private fun SiteSummary(
             }
         }
         if (recent != null && settings.repo != null) Visitors(recent, if (asleep) palette.asleep else siteColor(place))
-        if (server is ServerState.Failed) Wrong(server.message)
+        server?.problem?.let { Wrong(it) }
         if (server is ServerState.Running && settings.temporary && tunnel !is TunnelState.Connected) TunnelProblem(tunnel)
         when (val now = program) {
             is ProgramState.NeedsRunner -> Wrong("It needs a Runner. Tap here to install it.")
