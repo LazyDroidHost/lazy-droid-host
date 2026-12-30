@@ -40,7 +40,7 @@ The git servers were tested with GitLab and a Gitea of our own.
 
 ## v1.2: a key that can only read
 
-**Not released yet.** A [second key](ADMIN.md#a-key-that-can-only-read) for programs that watch the phone, such as a dashboard.
+**Released.** A [second key](ADMIN.md#a-key-that-can-only-read) for programs that watch the phone, such as a dashboard.
 
 ## Later, if people ask
 
