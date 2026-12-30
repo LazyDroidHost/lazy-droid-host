@@ -138,6 +138,7 @@ It works like the file of the same name on Cloudflare and Netlify:
 - **If several paths fit,** all of them count, in alphabetical order. The same header twice is joined with a comma.
 - `! X-Frame-Options` takes a header away, for example so that other websites may show yours.
 - Lines that start with `#` are comments.
+- There can be up to 100 paths, with up to 8,000 characters in a line. The file can have up to 256 KB.
 
 **Different here:** a path has to start with `/`, not with `https://`. Parts of the path, such as `:splat`, can't be used in a header. For the
 same path, Netlify goes by the order in the file, not by the alphabet.

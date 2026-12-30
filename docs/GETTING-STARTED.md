@@ -71,7 +71,6 @@ Each release needs a file named `site.zip` with the website in it.
   change for your own pages.
 - **You have a website or web app already?** [Bring your own](BRING-YOUR-OWN.md) says if it fits and what to change. An AI
   agent can do it for you: there is a text to copy.
-
 - **Your repository is private, or not on GitHub?** That works too, with a key or a password: see
   [Private repositories and other git servers](GIT.md).
 

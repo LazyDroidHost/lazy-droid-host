@@ -20,7 +20,7 @@ puts them online through a built-in Cloudflare Tunnel, and installs each new rel
   <a href="https://lazydroidhost.lazyway.io"><strong>Website</strong></a>
 </p>
 
-> **Version 1.0 is out.** It's still young: if something goes wrong, please [tell us](https://github.com/LazyDroidHost/lazy-droid-host/issues).
+> **It runs [lazyway.io](https://lazyway.io)**, the website of its maker. It's still young, though: if something goes wrong, please [tell us](https://github.com/LazyDroidHost/lazy-droid-host/issues).
 
 ## The release is the deploy
 
@@ -38,13 +38,15 @@ puts them online through a built-in Cloudflare Tunnel, and installs each new rel
 - 🧩 **Web apps, not only pages.** [Go and Rust](docs/WEB-APPS.md) programs with a database, each kept apart from the rest
 - 📊 **See who visits.** [Statistics](docs/STATISTICS.md) and [logs](docs/LOGS.md) stay on the phone, and don't say who it was
 - 🔒 **[HTTPS](docs/HTTPS.md) at home as well**, not only through the tunnel
+- 🛡️ **Safer from the start.** Every website gets security headers, and you can [set your own](docs/SITE-PACKAGE.md#headers-of-your-own)
 - 🔋 **Made to be left alone.** It starts with the phone, reconnects by itself, and keeps itself up to date
 
 ## Manage it from the sofa
 
 Switch on the [admin page](docs/ADMIN.md), and look after the phone from your computer's browser. For another Android phone,
 there is [LDH Companion](https://github.com/LazyDroidHost/ldh-companion), and for the command line
-[`ldh`](https://github.com/LazyDroidHost/ldh-cli).
+[`ldh`](https://github.com/LazyDroidHost/ldh-cli). A dashboard can watch the phone with a
+[key that can only read](docs/ADMIN.md#a-key-that-can-only-read).
 
 <p align="center">
   <picture><source media="(prefers-color-scheme: dark)" srcset="site/img/admin-page-dark.webp"><img src="site/img/admin-page-light.webp" alt="The admin page in a browser: battery, processor, memory and storage of the phone, and its four websites." width="800" height="427" loading="lazy"></picture>

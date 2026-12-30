@@ -258,6 +258,8 @@ h1, h2, h3 {
   width: 7px; height: 7px; border-radius: 50%;
   background: var(--accent-2);
 }
+.hero-proof { margin: 18px 0 0; color: var(--muted); font-size: 15px; }
+.hero-proof strong { color: var(--text); }
 
 /* Two phones next to the headline */
 .hero-phones { position: relative; width: min(100%, 440px); aspect-ratio: 440 / 630; justify-self: center; }
@@ -499,6 +501,8 @@ h1, h2, h3 {
 }
 @media (max-width: 520px) {
   .header-download { display: none; }
+  /* The button gets a line of its own, or it would cover the code. */
+  .code pre { padding: 50px 18px 16px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .feature:hover { transform: none; }

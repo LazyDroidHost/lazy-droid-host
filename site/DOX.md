@@ -24,7 +24,7 @@ Owns everything under `site/`, also the pictures of the apps that `../README.md`
 - After publishing, look at the changed part on the live page.
 
 ## Feature Map
-- **Landing page** — what the app does, pictures of it, how to start, what fits and a text for AI agents, links to the guides, and the roadmap in short. Start: `index.html`. Files: `style.css`, `logo.svg`, `og.png` (the preview when somebody shares the link), `img/`.
+- **Landing page** — what the app does, pictures of it, how to start, what fits and a text for AI agents, links to the guides, and the roadmap in short. Start: `index.html`. Files: `style.css`, `logo.svg`, `og.png` (the preview when somebody shares the link, 1200 x 630 pixels), `img/`.
 
 ## Child DOX Index
 - (none)
