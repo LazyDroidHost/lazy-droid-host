@@ -256,50 +256,24 @@ h1, h2, h3 {
   background: var(--accent-2);
 }
 
-/* Hero right-column spec card */
-.hero-spec {
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-top: 3px solid var(--accent);
-  border-radius: var(--radius);
-  padding: 24px;
-  box-shadow: 0 24px 60px -24px rgba(0, 0, 0, 0.45);
+/* Two phones next to the headline */
+.hero-phones { position: relative; width: min(100%, 440px); aspect-ratio: 440 / 630; justify-self: center; }
+.hero-phone { position: absolute; width: 58%; }
+.hero-phone img { filter: drop-shadow(0 24px 32px rgba(10, 4, 30, 0.42)); }
+.hero-phone-front { left: 0; bottom: 0; }
+.hero-phone-back { right: 0; top: 0; }
+
+/* Pictures of the apps */
+.shots {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px;
+  margin: 0; padding: 0; list-style: none;
 }
-.hero-spec-head {
-  display: flex; align-items: center; gap: 14px;
-  padding-bottom: 18px; margin-bottom: 18px;
-  border-bottom: 1px solid var(--line);
-}
-.hero-spec-head img { width: 48px; height: 48px; flex: none; }
-.hero-spec-title { font-family: var(--font-display); font-weight: 700; font-size: 18px; color: var(--text); }
-.hero-spec-sub { font-family: var(--font-mono); font-size: 12px; color: var(--muted); margin-top: 2px; }
-.spec-grid {
-  display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
-  margin: 0 0 18px;
-}
-.spec-item {
-  background: var(--bg-2); border: 1px solid var(--line);
-  border-radius: var(--radius-sm); padding: 12px 14px;
-}
-.spec-item dt {
-  font-family: var(--font-mono); font-size: 11px; text-transform: uppercase;
-  letter-spacing: 0.08em; color: var(--muted); margin-bottom: 4px;
-}
-.spec-item dd {
-  margin: 0; font-family: var(--font-display); font-weight: 700;
-  font-size: clamp(14px, 1.25vw, 16px); color: var(--text);
-  white-space: nowrap;
-}
-.spec-tools {
-  display: flex; flex-wrap: wrap; gap: 6px;
-}
-.spec-pill {
-  font-family: var(--font-mono); font-size: 11.5px; white-space: nowrap;
-  padding: 4px 9px; border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
-  border: 1px solid color-mix(in srgb, var(--accent) 32%, transparent);
-  color: var(--accent-soft);
-}
+.shots figure, .shot-wide { margin: 0; }
+.shots img { filter: drop-shadow(0 16px 22px rgba(10, 4, 30, 0.24)); }
+.shots figcaption, .shot-wide figcaption { margin-top: 16px; color: var(--muted); font-size: 15px; line-height: 1.5; }
+.shots figcaption strong, .shot-wide figcaption strong { display: block; color: var(--text); font-family: var(--font-display); font-size: 18px; }
+.shot-wide { margin-top: 56px; }
+.shot-wide img { filter: drop-shadow(0 20px 34px rgba(10, 4, 30, 0.26)); }
 
 /* Terminal showcase (SMS Gateway gold standard) */
 .terminal {
@@ -364,6 +338,9 @@ h1, h2, h3 {
   color: var(--text);
 }
 .notice strong { color: var(--warn-text); }
+.notice p { margin: 0; }
+.notice ol { margin: 10px 0; padding-left: 22px; }
+.notice li { margin-bottom: 4px; }
 
 .hero-fig {
   margin: 28px 0 0;
@@ -484,14 +461,21 @@ h1, h2, h3 {
   .header-nav a:not(.header-github) { display: none; }
 }
 @media (max-width: 920px) {
-  .hero-inner { grid-template-columns: 1fr; gap: 28px; }
+  .hero-inner { grid-template-columns: 1fr; gap: 44px; }
+  .hero-phones { width: min(88vw, 380px); }
+  /* Swipe through them, instead of scrolling past four tall pictures. */
+  .shots {
+    grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: min(66vw, 250px);
+    margin: 0 calc(-1 * var(--gutter)); padding: 0 var(--gutter) 16px;
+    overflow-x: auto; scroll-snap-type: x mandatory; scroll-padding: 0 var(--gutter);
+  }
+  .shots li { scroll-snap-align: start; }
 }
 @media (max-width: 780px) {
   .two { grid-template-columns: 1fr; }
 }
 @media (max-width: 520px) {
   .header-download { display: none; }
-  .spec-grid { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) {
   .feature:hover { transform: none; }
@@ -507,5 +491,6 @@ h1, h2, h3 {
 .versions p { margin: 4px 0 0; color: var(--muted); font-size: 15px; }
 .versions h3 { font-size: 19px; }
 .steps-3 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); }
+.steps-2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
 .after { margin: 28px 0 0; }
 @media (max-width: 520px) { .versions li { grid-template-columns: 1fr; gap: 4px; } }

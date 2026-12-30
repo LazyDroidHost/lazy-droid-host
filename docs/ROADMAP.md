@@ -28,7 +28,7 @@ updates itself.
 12. **Web apps, the rest** (in testing). [Settings](WEB-APPS.md#its-settings) that the user fills in, updates that
     [undo themselves](WEB-APPS.md#if-an-update-doesnt-work) if they don't work, and WebSockets.
 
-13. **HTTPS on your own network** (in testing). [Certificates](HTTPS.md) for each website and the admin page, their own or a shared one.
+13. **HTTPS on your own network** (done). [Certificates](HTTPS.md) for each website and the admin page, their own or a shared one.
 
 **Done when** the [demo site](https://github.com/LazyDroidHost/demo-static-generic) runs on a spare phone, and:
 
@@ -36,6 +36,7 @@ updates itself.
 - [x] installs 3 new releases without being touched
 - [x] refuses a deliberately broken release and stays online
 - [x] comes back by itself after a restart of the phone, once it's unlocked
+- [x] updates itself from a test version to a full one
 - [x] comes back by itself after the Wi-Fi drops: it went on over mobile data, and then back to Wi-Fi
 
 This was planned as a test over 7 days. Instead, the steps ran on the evening of 2026-12-28, on a phone with Android 9. The next

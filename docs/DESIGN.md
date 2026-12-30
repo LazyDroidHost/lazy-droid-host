@@ -286,5 +286,8 @@ data too:
 - **Target: Android 16** (API 36). From target 37, apps need an extra permission for the local network.
 - **Not on Google Play.** A foreground service like this is hard to get approved there, and the runner breaks
   its rule against downloaded code.
-- **Developer verification.** Google starts rolling it out worldwide in January 2027. The app and its Runners have to be
-  registered, or people need extra steps to install it.
+- **Developer verification.** In January 2027, Google starts to check with a few app stores who has made an app, and adds other
+  ways to install over several months, without a date for each country. Decided on 2026-12-30: the app, its Runners and the
+  companion aren't registered. People allow apps from unverified developers once for each phone. The
+  [setup guide](GETTING-STARTED.md#apps-from-unverified-developers) says how. Not known yet: whether Android then still installs
+  updates without a tap.

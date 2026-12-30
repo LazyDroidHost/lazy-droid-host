@@ -5,6 +5,10 @@ server runs. Look at it in the app under **Statistics**, on the [admin page](ADM
 
 You can look at the last 24 hours, 7 days, 30 days or 12 months, for all websites together or for one of them.
 
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="../site/img/statistics-dark.webp"><img src="../site/img/statistics-light.webp" alt="The Statistics screen: visitors, page views, requests and data sent in the last 24 hours, with a chart." width="250" height="551" loading="lazy"></picture>
+</p>
+
 ## Visits
 
 | Number | What it means |

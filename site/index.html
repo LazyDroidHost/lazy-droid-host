@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <script>try{var t=localStorage.getItem("ldh-theme");if(t==="light"||t==="dark")document.documentElement.setAttribute("data-theme",t);}catch(e){}</script>
   <title>LazyDroidHost · Your website, from the phone in your drawer</title>
-  <meta name="description" content="An Android app in development that serves your static website from a spare phone and updates it from your GitHub releases, through a built-in Cloudflare Tunnel. No root, no open ports.">
+  <meta name="description" content="An Android app that serves your static website from a spare phone and updates it from your GitHub releases, through a built-in Cloudflare Tunnel. No root, no open ports.">
   <meta name="theme-color" content="#0a0812">
   <meta property="og:title" content="LazyDroidHost">
-  <meta property="og:description" content="Publish a GitHub release, and the Android phone in your drawer updates your website. In development.">
+  <meta property="og:description" content="Publish a GitHub release, and the Android phone in your drawer updates your website. No root, no open ports.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://lazydroidhost.lazyway.io/">
   <meta property="og:image" content="https://lazydroidhost.lazyway.io/og.png">
@@ -27,9 +27,10 @@
       <a class="brand" href="#top"><img src="logo.svg" alt="" width="32" height="32"><span>LazyDroidHost</span></a>
       <nav class="header-nav" aria-label="Sections">
         <a href="#how">How it works</a>
-        <a href="#first-version">First version</a>
-        <a href="#prepare">Prepare your site</a>
-        <a href="#roadmap">Roadmap</a>
+        <a href="#screens">Screens</a>
+        <a href="#features">Features</a>
+        <a href="#start">Get started</a>
+        <a href="#guides">Guides</a>
         <a class="header-github" href="https://github.com/LazyDroidHost/lazy-droid-host" aria-label="GitHub repository"><svg viewBox="0 0 16 16" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"/></svg><span>GitHub</span></a>
       </nav>
       <div class="header-actions">
@@ -43,31 +44,21 @@
       <div class="wrap">
         <div class="hero-inner">
           <div class="hero-copy">
-            <p class="eyebrow">Android · In development</p>
+            <p class="eyebrow">Android 9+ · Release candidate</p>
             <h1>Your website, from <span class="accent-glow">the phone in your drawer</span>.</h1>
-            <p class="lede">Publish a GitHub release, and the phone installs it. LazyDroidHost serves your static site and puts it online through a built-in Cloudflare Tunnel.</p>
+            <p class="lede">Publish a GitHub release, and the phone installs it. LazyDroidHost serves your websites and small web apps, and puts them online through a built-in Cloudflare Tunnel.</p>
             <div class="hero-actions">
-              <a class="btn btn-primary" href="https://github.com/LazyDroidHost/lazy-droid-host">Follow it on GitHub</a>
-              <a class="btn" href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/GETTING-STARTED.md">Setup guide</a>
+              <a class="btn btn-primary" href="#start">Get started</a>
+              <a class="btn" href="https://github.com/LazyDroidHost/lazy-droid-host/releases">Download</a>
             </div>
+            <ul class="hero-facts"><li>No root</li><li>No open ports</li><li>One-tap rollback</li><li>Open source</li></ul>
           </div>
-          <aside class="hero-spec" aria-label="LazyDroidHost at a glance">
-            <div class="hero-spec-head">
-              <img src="logo.svg" alt="" width="48" height="48">
-              <div>
-                <div class="hero-spec-title">One release, one deploy</div>
-                <div class="hero-spec-sub">planned for v0.1</div>
-              </div>
-            </div>
-            <dl class="spec-grid">
-              <div class="spec-item"><dt>Runs on</dt><dd>Android 9+</dd></div>
-              <div class="spec-item"><dt>Root</dt><dd>Not needed</dd></div>
-              <div class="spec-item"><dt>Open ports</dt><dd>None</dd></div>
-              <div class="spec-item"><dt>Rollback</dt><dd>One tap</dd></div>
-            </dl>
-          </aside>
+          <div class="hero-phones">
+            <div class="hero-phone hero-phone-back"><picture><source media="(prefers-color-scheme: dark)" srcset="img/statistics-dark.webp"><img src="img/statistics-light.webp" alt="The Statistics screen: visitors, page views, requests and data sent in the last 24 hours, with a chart." width="568" height="1252"></picture></div>
+            <div class="hero-phone hero-phone-front"><picture><source media="(prefers-color-scheme: dark)" srcset="img/websites-dark.webp"><img src="img/websites-light.webp" alt="The Websites screen of LazyDroidHost: awake, with four websites online and the visitors of each." width="568" height="1252"></picture></div>
+          </div>
         </div>
-        <p class="notice"><strong>There are only early test builds so far.</strong> They install your site from GitHub and put it online, but aren't proven over days yet. The plan, the design and the release format are ready, and so is a demo site with a release workflow that follows them.</p>
+        <p class="notice"><strong>A release candidate for 1.0 is out.</strong> It works, but hasn't run for weeks on end yet.</p>
       </div>
     </section>
 
@@ -80,18 +71,38 @@
         </div>
         <div class="steps steps-3">
           <article class="step-card"><div class="step-head"><h3>You push a tag</h3></div><p>GitHub Actions builds your site and attaches it to a release as <code>site.zip</code>.</p></article>
-          <article class="step-card"><div class="step-head"><h3>The phone checks it</h3></div><p>It downloads the zip, compares the SHA-256, and unpacks it next to the version that is online.</p></article>
+          <article class="step-card"><div class="step-head"><h3>The phone checks it</h3></div><p>It downloads the zip, compares its checksum, and unpacks it next to the version that is online.</p></article>
           <article class="step-card"><div class="step-head"><h3>It switches over</h3></div><p>Visitors get the new version. If anything is wrong with the release, the old one stays online.</p></article>
         </div>
       </div>
     </section>
 
-    <section id="first-version" class="section">
+    <section id="screens" class="section">
       <div class="wrap">
         <div class="section-head">
-          <p class="eyebrow">First version</p>
-          <h2>What v0.1 will do</h2>
-          <p>Your sites and small web apps, looked after by the phone.</p>
+          <p class="eyebrow">Screens</p>
+          <h2>Everything at a glance</h2>
+          <p>On the phone itself, on another phone, or on your computer.</p>
+        </div>
+        <ul class="shots" tabindex="0" aria-label="Screens of the apps">
+          <li><figure><picture><source media="(prefers-color-scheme: dark)" srcset="img/website-dark.webp"><img src="img/website-light.webp" alt="One website: version 2.4.0 is live, and two older versions are ready to go live again." width="568" height="1252" loading="lazy"></picture><figcaption><strong>Versions</strong>What is live, and the older versions one tap away.</figcaption></figure></li>
+          <li><figure><picture><source media="(prefers-color-scheme: dark)" srcset="img/connect-dark.webp"><img src="img/connect-light.webp" alt="The Connect screen: this phone, Cloudflare and everyone are connected, with the address of each website below." width="568" height="1252" loading="lazy"></picture><figcaption><strong>Connect</strong>One look tells you if everyone can reach your websites.</figcaption></figure></li>
+          <li><figure><picture><source media="(prefers-color-scheme: dark)" srcset="img/log-dark.webp"><img src="img/log-light.webp" alt="The log of a website: each request with its answer, time and size." width="568" height="1252" loading="lazy"></picture><figcaption><strong>Logs</strong>What happened at night? Read it here. It never says who visited.</figcaption></figure></li>
+          <li><figure><picture><source media="(prefers-color-scheme: dark)" srcset="img/companion-list-dark.webp"><img src="img/companion-list-light.webp" alt="LDH Companion on another phone: how the phone at home is, and its websites." width="568" height="1252" loading="lazy"></picture><figcaption><strong>LDH Companion</strong>Look after all your phones from the one in your pocket.</figcaption></figure></li>
+        </ul>
+        <figure class="shot-wide">
+          <picture><source media="(prefers-color-scheme: dark)" srcset="img/admin-page-dark.webp"><img src="img/admin-page-light.webp" alt="The admin page in a browser: battery, processor, memory and storage of the phone, and its four websites." width="1408" height="752" loading="lazy"></picture>
+          <figcaption><strong>Admin page</strong>Manage the phone from your computer's browser. It's off until you <a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/ADMIN.md">switch it on</a>.</figcaption>
+        </figure>
+      </div>
+    </section>
+
+    <section id="features" class="section band">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">Features</p>
+          <h2>What it does</h2>
+          <p>Your websites and small web apps, looked after by the phone.</p>
         </div>
         <ul class="features">
           <li class="feature"><span class="tile">UPDATE</span><h3>Automatic, or when you say so</h3><p>Install each release right away, ask first, or stay on one version.</p></li>
@@ -101,20 +112,48 @@
           <li class="feature"><span class="tile">OUT</span><h3>Nothing listens for deploys</h3><p>The phone asks GitHub for new releases. There is no deploy token to leak.</p></li>
           <li class="feature"><span class="tile">24/7</span><h3>Made to be left alone</h3><p>Starts with the phone and reconnects when the network changes.</p></li>
           <li class="feature"><span class="tile">MOVE</span><h3>Ready for the next phone</h3><p>Save your websites and settings to a file, and restore them on another phone. The app updates itself, too.</p></li>
-          <li class="feature"><span class="tile">ADMIN</span><h3>Manage it from your computer</h3><p>In a browser or on the command line, at home or from anywhere. Off until you switch it on.</p></li>
+          <li class="feature"><span class="tile">ADMIN</span><h3>Manage it from your computer</h3><p>In a browser, on the command line, or with an app on another phone. At home or from anywhere. Off until you switch it on.</p></li>
           <li class="feature"><span class="tile">COUNT</span><h3>See who visits</h3><p>Visitors, pages, errors, and what the phone needs for each site. The numbers stay on the phone, without anyone's address.</p></li>
           <li class="feature"><span class="tile">APPS</span><h3>Web apps in Go or Rust</h3><p>With a database, signed with your key, and kept apart from everything else on the phone. If an update fails, the old version comes back with its data. New, and still a test. <a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/WEB-APPS.md">How it works</a>.</p></li>
+          <li class="feature"><span class="tile">HTTPS</span><h3>Encrypted at home, too</h3><p>For each website and the admin page on your own network, with a certificate that the phone makes, or your own. <a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/HTTPS.md">How it works</a>.</p></li>
           <li class="feature"><span class="tile">BSD-3</span><h3>Open source</h3><p>No account with us, and no server of ours in between.</p></li>
         </ul>
         <p class="notice">If the phone is off, so is the site. Use it for personal pages, demos, docs and homelab pages, not for a shop.</p>
       </div>
     </section>
 
+    <section id="start" class="section">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">Get started</p>
+          <h2>Online in about fifteen minutes</h2>
+          <p>You need a phone with Android 9 or newer, and a charger. You don't need a website yet: start with the demo.</p>
+        </div>
+        <div class="steps steps-2">
+          <article class="step-card"><div class="step-head"><h3>Install the app</h3></div><p>On the phone, open the <a href="https://github.com/LazyDroidHost/lazy-droid-host/releases">Releases page</a>, and download the <code>.apk</code> file of the highest version. Open it, and allow your browser to install apps.</p></article>
+          <article class="step-card"><div class="step-head"><h3>Tap Start</h3></div><p>Allow the notification. If a card says <strong>Battery saving is on</strong>, tap <strong>Allow</strong>, so the websites stay online with the screen off.</p></article>
+          <article class="step-card"><div class="step-head"><h3>Add a website</h3></div><p>On the card <strong>New website</strong>, tap <strong>Set up</strong>. Enter <code>LazyDroidHost/demo-static-generic</code>, and tap <strong>Install</strong>.</p></article>
+          <article class="step-card"><div class="step-head"><h3>Put it online</h3></div><p>In its <strong>Settings</strong>, turn on <strong>Temporary address</strong> to try it out. For good, use <a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/OWN-DOMAIN.md">your own domain</a>.</p></article>
+        </div>
+        <p class="after">The <a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/GETTING-STARTED.md">setup guide</a> has every step in detail, and helps when something is stuck.</p>
+        <div class="notice" id="unverified">
+          <p><strong>During 2027, Android starts to ask for one more step.</strong> Google is making Android check who has made an app, also if it doesn't come from Google Play. LazyDroidHost isn't registered with Google. Once the check reaches your phone, you allow apps from unverified developers <strong>once</strong>, and then install and update as before:</p>
+          <ol>
+            <li>Turn on the phone's <strong>Developer options</strong>, and allow apps from unverified developers there.</li>
+            <li>Confirm that nobody is telling you to do this, and restart the phone.</li>
+            <li>Come back after a day. Confirm with your fingerprint, face or PIN, and allow it indefinitely, so updates work too.</li>
+            <li>Install the app, and tap <strong>Install anyway</strong>.</li>
+          </ol>
+          <p>There is no date for each country yet. <a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/GETTING-STARTED.md#apps-from-unverified-developers">More about this</a></p>
+        </div>
+      </div>
+    </section>
+
     <section id="prepare" class="section band">
       <div class="wrap">
         <div class="section-head">
-          <p class="eyebrow">Prepare your site</p>
-          <h2>You can set up the release part today</h2>
+          <p class="eyebrow">Your own website</p>
+          <h2>One file in each release</h2>
           <p>Any static site generator works, as long as each release has a <code>site.zip</code> with <code>index.html</code> at the top.</p>
         </div>
         <div class="code"><button class="copy" type="button">Copy</button><pre><code># In your release workflow, after the build:
@@ -125,15 +164,35 @@ gh release create "$GITHUB_REF_NAME" site.zip SHA256SUMS.txt --generate-notes</c
       </div>
     </section>
 
-    <section id="roadmap" class="section">
+    <section id="guides" class="section">
+      <div class="wrap">
+        <div class="section-head">
+          <p class="eyebrow">Guides</p>
+          <h2>Step by step</h2>
+        </div>
+        <ul class="features">
+          <li class="feature"><h3><a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/GETTING-STARTED.md">Setup guide</a></h3><p>From an empty phone to your first website, moving to another phone, and what to do when something is stuck.</p></li>
+          <li class="feature"><h3><a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/OWN-DOMAIN.md">Your own domain</a></h3><p>The Cloudflare part, step by step.</p></li>
+          <li class="feature"><h3><a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/ADMIN.md">Manage it from elsewhere</a></h3><p>The admin page, LDH Companion, the <code>ldh</code> command, and how to protect them.</p></li>
+          <li class="feature"><h3><a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/HTTPS.md">HTTPS on your own network</a></h3><p>Certificates, and how to compare a fingerprint.</p></li>
+          <li class="feature"><h3><a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/STATISTICS.md">Statistics</a></h3><p>What the numbers mean, and what is stored.</p></li>
+          <li class="feature"><h3><a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/LOGS.md">Logs</a></h3><p>What is written down, and for how long.</p></li>
+          <li class="feature"><h3><a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/WEB-APPS.md">Web apps in Go or Rust</a></h3><p>How to run one, and how to make one.</p></li>
+          <li class="feature"><h3><a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/SITE-PACKAGE.md">Site package format</a></h3><p>What a release needs, so the phone can install it.</p></li>
+          <li class="feature"><h3><a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/API.md">API</a></h3><p>Manage the phone from your own programs.</p></li>
+        </ul>
+      </div>
+    </section>
+
+    <section id="roadmap" class="section band">
       <div class="wrap">
         <div class="section-head">
           <p class="eyebrow">Roadmap</p>
           <h2>What comes when</h2>
         </div>
         <ul class="versions">
-          <li><span class="v">v0.1</span><div><h3>Websites and web apps</h3><p>Everything above.</p></div></li>
-          <li><span class="v">v0.2</span><div><h3>Private sites</h3><p>Private repositories, and a ready-made GitHub Action.</p></div></li>
+          <li><span class="v">v1.0</span><div><h3>Websites and web apps</h3><p>Everything above. The release candidate is out, and long runs on real phones come next.</p></div></li>
+          <li><span class="v">v1.1</span><div><h3>Private sites</h3><p>Private repositories, and a ready-made GitHub Action.</p></div></li>
           <li><span class="v">Later</span><div><h3>Node.js and Python</h3><p>If people ask for them.</p></div></li>
         </ul>
         <p class="after"><a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/ROADMAP.md">Full roadmap</a> · <a href="https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/DESIGN.md">Design and reasons</a></p>
@@ -153,7 +212,8 @@ gh release create "$GITHUB_REF_NAME" site.zip SHA256SUMS.txt --generate-notes</c
       <nav class="footer-links" aria-label="Footer">
         <a href="https://github.com/LazyDroidHost/lazy-droid-host">Source on GitHub</a>
         <a href="https://github.com/LazyDroidHost/demo-static-generic">Demo site</a>
-        <a href="https://sms-gateway-android.lazyway.io/">SMS Gateway for Android</a>
+        <a href="https://github.com/LazyDroidHost/ldh-companion">LDH Companion</a>
+        <a href="https://lazydroidsms.lazyway.io/">LazyDroidSMS</a>
         <a href="https://lazyway.io/">lazyway.io</a>
       </nav>
     </div>
@@ -168,12 +228,21 @@ gh release create "$GITHUB_REF_NAME" site.zip SHA256SUMS.txt --generate-notes</c
         });
       });
     });
+    // The theme button overrides the system's setting, also for the pictures.
+    var darkScreens = document.querySelectorAll('picture source[media]');
+    function matchScreens() {
+      var theme = document.documentElement.getAttribute('data-theme');
+      var media = !theme ? '(prefers-color-scheme: dark)' : theme === 'dark' ? 'all' : 'not all';
+      darkScreens.forEach(function (source) { source.media = media; });
+    }
+    matchScreens();
     document.getElementById('theme-toggle').addEventListener('click', function () {
       var root = document.documentElement;
       var cur = root.getAttribute('data-theme');
       var light = cur ? cur === 'light' : window.matchMedia('(prefers-color-scheme: light)').matches;
       var next = light ? 'dark' : 'light';
       root.setAttribute('data-theme', next);
+      matchScreens();
       try { localStorage.setItem('ldh-theme', next); } catch (e) {}
     });
   </script>

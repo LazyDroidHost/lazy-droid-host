@@ -2,69 +2,83 @@
 
 <h1 align="center">LazyDroidHost</h1>
 
-**Publish a GitHub release, and the Android phone in your drawer updates your website.** LazyDroidHost
-serves websites and small web apps from a phone, puts them online through a built-in Cloudflare Tunnel, and installs each
-new release by itself.
+<p align="center"><strong>Your website, from the phone in your drawer.</strong></p>
 
-> **A release candidate for 1.0 is out.** It's still a [test build](https://github.com/LazyDroidHost/lazy-droid-host/releases), and
-> hasn't run for weeks on end yet. The [setup guide](docs/GETTING-STARTED.md) shows how to try it.
+Publish a GitHub release, and an old Android phone updates your website. LazyDroidHost serves websites and small web apps,
+puts them online through a built-in Cloudflare Tunnel, and installs each new release by itself.
+**No root, no open ports, no server to rent.**
 
-## How it works
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="site/img/websites-dark.webp"><img src="site/img/websites-light.webp" alt="The Websites screen of LazyDroidHost: awake, with four websites online and the visitors of each." width="230" height="507" loading="lazy"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="site/img/statistics-dark.webp"><img src="site/img/statistics-light.webp" alt="The Statistics screen: visitors, page views, requests and data sent in the last 24 hours, with a chart." width="230" height="507" loading="lazy"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="site/img/connect-dark.webp"><img src="site/img/connect-light.webp" alt="The Connect screen: this phone, Cloudflare and everyone are connected, with the address of each website below." width="230" height="507" loading="lazy"></picture>
+</p>
 
-1. **Your repository** builds the site and attaches it to a release as `site.zip`.
-2. **The phone** notices the new release, checks its SHA-256, unpacks it, and switches over. If anything
-   is wrong with it, the old version stays online.
-3. **Cloudflare Tunnel** gives it a public HTTPS address. The phone only connects out, so there are no
-   ports to open, and it works on mobile data.
+<p align="center">
+  <a href="docs/GETTING-STARTED.md"><strong>Setup guide</strong></a> ·
+  <a href="https://github.com/LazyDroidHost/lazy-droid-host/releases"><strong>Download</strong></a> ·
+  <a href="https://lazydroidhost.lazyway.io"><strong>Website</strong></a>
+</p>
 
-## What it does
+> **A release candidate for 1.0 is out.** It works, but hasn't run for weeks on end yet.
 
-- Several static sites, each from its own public GitHub repository
-- Updates that are automatic, ask first, or stay on one version
-- The last three versions kept on the phone, with one-tap rollback
-- Your own domain through one Cloudflare Tunnel for all sites, or a temporary address for each to try it out
-- Starts with the phone, and reconnects when the network changes
-- [HTTPS on your own network](docs/HTTPS.md) for each site and the admin page, with one certificate each or a shared one
-- An admin page in the browser and a program for the command line, to manage the phone from elsewhere
-- Statistics for each site: visitors, pages, errors, and what the phone needs for it. They stay on the phone
-- Logs of the app and of each site, which say what happened, but not who visited
-- Updates of the app itself, and a backup of the settings for the next phone
-- [Web apps in Go or Rust](docs/WEB-APPS.md), with a database. They run apart from everything else, and only with a signature, unless you allow others
-- Android 9 or newer, no root
+## The release is the deploy
 
-Node.js and Python may come later. See the [roadmap](docs/ROADMAP.md).
+1. **You publish a release.** GitHub builds your site and attaches it as `site.zip`.
+2. **The phone checks it.** It notices the release, compares the SHA-256, and unpacks it.
+3. **It switches over.** Visitors get the new version. If anything is wrong with it, the old one stays online.
+
+## Why you'll like it
+
+- 🏠 **Your old phone gets a job.** Android 9 or newer is enough. No SIM card needed
+- 🌍 **Online in minutes.** With a temporary address to try it out, or on your own domain. It works on mobile data too
+- ↩️ **Back in one tap.** The last three versions stay on the phone
+- 📚 **As many sites as you like.** Each has its own repository, versions and address
+- 🧩 **Web apps, not only pages.** [Go and Rust](docs/WEB-APPS.md) programs with a database, each kept apart from the rest
+- 📊 **See who visits.** [Statistics](docs/STATISTICS.md) and [logs](docs/LOGS.md) stay on the phone, and don't say who it was
+- 🔒 **[HTTPS](docs/HTTPS.md) at home as well**, not only through the tunnel
+- 🔋 **Made to be left alone.** It starts with the phone, reconnects by itself, and keeps itself up to date
+
+## Manage it from the sofa
+
+Switch on the [admin page](docs/ADMIN.md), and look after the phone from your computer's browser. For another Android phone,
+there is [LDH Companion](https://github.com/LazyDroidHost/ldh-companion), and for the command line
+[`ldh`](https://github.com/LazyDroidHost/ldh-cli).
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="site/img/admin-page-dark.webp"><img src="site/img/admin-page-light.webp" alt="The admin page in a browser: battery, processor, memory and storage of the phone, and its four websites." width="800" height="427" loading="lazy"></picture>
+</p>
 
 ## Is it for you?
 
-It's meant for small sites that can live with a phone's uptime: personal pages, demos, docs, homelab
-pages. If the phone is off, so is the site.
+**Yes**, for personal pages, demos, docs and homelab pages. **No**, for a shop: if the phone is off, so is the site.
 
-If it isn't, look at these:
+Then look at [Homedroid](https://github.com/sudiptacmd/homedroid), a full home server on a phone,
+[PocketHost](https://github.com/PrivyXe/PocketHost), which serves a ZIP from the phone, or
+[GitHub Pages](https://pages.github.com), with no phone involved.
 
-- [Homedroid](https://github.com/sudiptacmd/homedroid): a full home server on a phone, with many apps, and
-  deployments built on the phone from a Git branch
-- [PocketHost](https://github.com/PrivyXe/PocketHost): static sites from a ZIP on the phone, with
-  Cloudflare Tunnel
-- [GitHub Pages](https://pages.github.com): static sites with no phone involved
+## Try it
 
-## Documentation
+You need a spare Android phone and about fifteen minutes. The [setup guide](docs/GETTING-STARTED.md) starts with a demo, so you
+don't need a website yet.
 
-- [Setup guide](docs/GETTING-STARTED.md): from an empty phone to your first website
-- [Use your own domain](docs/OWN-DOMAIN.md): the Cloudflare part, step by step
-- [Manage the phone from elsewhere](docs/ADMIN.md): the admin page, the [companion app](https://github.com/LazyDroidHost/ldh-companion), the [`ldh`](https://github.com/LazyDroidHost/ldh-cli) command, and the [API](docs/API.md)
-- [HTTPS on your own network](docs/HTTPS.md): encrypted connections without the tunnel
-- [Statistics](docs/STATISTICS.md): what the numbers mean, and what is stored
-- [Logs](docs/LOGS.md): what is written down, and for how long
-- [Roadmap](docs/ROADMAP.md): what comes in which version, and when v1.0 is done
-- [Design](docs/DESIGN.md): how the app is put together, and why
-- [Site package format](docs/SITE-PACKAGE.md): what a release needs, so the app can install it
-- [Web apps with a program](docs/WEB-APPS.md): how to run one, and how to make one in Go or Rust
-- [Contributing](CONTRIBUTING.md): how to build the app, and how releases are signed
+**Good to know:** the app isn't registered with Google. During 2027, Android starts to ask for
+[one more step](docs/GETTING-STARTED.md#apps-from-unverified-developers) before it installs such apps.
 
-## Related
+## Guides
 
-LazyDroidHost grew out of [SMS Gateway for Android](https://github.com/jpbaking/sms-gateway-android), which
-already runs Cloudflare Tunnel inside an Android app.
+| To use it | To build for it |
+| --- | --- |
+| [Setup guide](docs/GETTING-STARTED.md) | [What goes into `site.zip`](docs/SITE-PACKAGE.md) |
+| [Your own domain](docs/OWN-DOMAIN.md) | [Web apps in Go or Rust](docs/WEB-APPS.md) |
+| [Manage it from elsewhere](docs/ADMIN.md) | [API](docs/API.md) |
+| [HTTPS on your own network](docs/HTTPS.md) | [Design, and why](docs/DESIGN.md) |
+| [Statistics](docs/STATISTICS.md) and [logs](docs/LOGS.md) | [Contributing](CONTRIBUTING.md) |
+
+What comes next is on the [roadmap](docs/ROADMAP.md).
+
+LazyDroidHost grew out of [LazyDroidSMS](https://github.com/LazyDroidSMS/lazy-droid-sms), which turns a spare phone into an SMS
+gateway.
 
 ## License
 

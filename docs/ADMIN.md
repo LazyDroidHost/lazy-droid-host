@@ -26,6 +26,10 @@ Open the address and enter the key. Capitals, spaces and dashes don't matter.
 The page looks and works like the app: tap a website for everything about it. While the websites are asleep, or the phone
 doesn't answer, everything about them is grey. Under **Settings** > **Look**, you can choose dark or light for this browser.
 
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="../site/img/admin-page-dark.webp"><img src="../site/img/admin-page-light.webp" alt="The admin page in a browser: battery, processor, memory and storage of the phone, and its four websites." width="800" height="427" loading="lazy"></picture>
+</p>
+
 > **On the local network, the key isn't encrypted on its way, unless you turn on [HTTPS](HTTPS.md).** The switch is in the
 > same card. Without it, use the local network only if you trust it, such as your own Wi-Fi at home. Through your own
 > domain, everything is encrypted.
@@ -59,8 +63,8 @@ Before it shows the page, Cloudflare now asks for your email address and sends y
 1. Under **Zero Trust** > **Access controls** > **Service credentials** > **Service Tokens**, select
    **Create Service Token**. Copy the client ID and the client secret, which is shown only once.
 2. In the application, add a second policy with the action **Service Auth**, and include that service token.
-3. Log in with `ldh login --access https://phone-admin.example.com`. It asks for both, and for the key.
-   In LDH Companion, turn on **Cloudflare Access** in the form for the phone.
+3. Log in with `ldh login https://phone-admin.example.com`. It notices Access by itself, and asks for both and for the key.
+   Up to `v1.0.0-rc.1` of `ldh`, write `ldh login --access` instead. In LDH Companion, turn on **Cloudflare Access** in the form for the phone.
 
 Service tokens run out, by default after a year.
 
@@ -70,8 +74,11 @@ Service tokens run out, by default after a year.
 and can change most things. How to install it is on its own page:
 **[github.com/LazyDroidHost/ldh-companion](https://github.com/LazyDroidHost/ldh-companion#install)**.
 
-Then connect, with the address of the admin page and the key. What it can't do yet, for example
-backups, is on the admin page and in `ldh`.
+Then connect, with the address of the admin page and the key. What it can't do is on the admin page and in `ldh`.
+
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="../site/img/companion-list-dark.webp"><img src="../site/img/companion-list-light.webp" alt="LDH Companion on another phone: how the phone at home is, and its websites." width="250" height="551" loading="lazy"></picture>
+</p>
 
 ## Asleep, but still there
 

@@ -9,6 +9,10 @@ app, and one for each website.
 | On the [admin page](ADMIN.md) | **Logs** | Tap the website, then **Log** |
 | With `ldh` | `ldh logs` | `ldh logs blog` |
 
+<p align="center">
+  <picture><source media="(prefers-color-scheme: dark)" srcset="../site/img/log-dark.webp"><img src="../site/img/log-light.webp" alt="The log of a website: each request with its answer, time and size." width="250" height="551" loading="lazy"></picture>
+</p>
+
 ## What's in them
 
 **The log of the app** says when:
