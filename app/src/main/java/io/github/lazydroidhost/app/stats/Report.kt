@@ -62,6 +62,8 @@ data class LoadJson(
     /** On average. */
     val memoryBytes: Long?,
     val mostMemoryBytes: Long?,
+    /** On average. Null as well for the time before the app kept it. */
+    val diskBytes: Long? = null,
 )
 
 /** What the app needs right now. */
@@ -116,7 +118,7 @@ internal fun Slice<Traffic>.point() = tally.run { PointJson(start, requests, vis
 
 internal fun Slice<Load>.json(cores: Int) = tally.run {
     if (seconds <= 0) LoadJson(start, null, null, null)
-    else LoadJson(start, percent(cpuMs + allTunnelsCpuMs, seconds, cores), (memory / seconds).toLong(), mostMemory)
+    else LoadJson(start, percent(cpuMs + allTunnelsCpuMs, seconds, cores), (memory / seconds).toLong(), mostMemory, if (diskSeconds > 0) (disk / diskSeconds).toLong() else null)
 }
 
 internal fun percent(cpuMs: Long, seconds: Double, cores: Int) = (cpuMs / (seconds * 10 * cores)).coerceIn(0.0, 100.0)

@@ -48,7 +48,7 @@ class Counted(val name: String, val count: Long)
 class SiteNumbers(val id: String, val name: String, val place: Int, val total: Numbers)
 
 /** What the app needed. Null while it was off. */
-class Load(val time: Long, val cpuPercent: Double?, val memoryBytes: Long?)
+class Load(val time: Long, val cpuPercent: Double?, val memoryBytes: Long?, val diskBytes: Long? = null)
 
 /** Of all websites, or of one. Then, [sites] and [load] are empty. */
 class Stats(
@@ -276,16 +276,26 @@ fun SharesCard(shares: List<Share>) {
     }
 }
 
+/** What [LoadCard] can show. */
+private enum class Curve(val title: String, val of: (Load) -> Double?, val format: (Double) -> String) {
+    PROCESSOR("Processor", { it.cpuPercent }, { percent(it) }),
+    MEMORY("Memory", { it.memoryBytes?.toDouble() }, { bytes(it.toLong()) }),
+    STORAGE("Storage", { it.diskBytes?.toDouble() }, { bytes(it.toLong()) }),
+}
+
 @Composable
 fun LoadCard(load: List<Load>, range: Range) {
     if (load.isEmpty()) return
-    var memory by rememberSaveable { mutableStateOf(false) }
+    var chosen by rememberSaveable { mutableStateOf(Curve.PROCESSOR) }
+    // An older LazyDroidHost doesn't keep the storage.
+    val curves = Curve.entries.filter { one -> one != Curve.STORAGE || load.any { it.diskBytes != null } }
+    val curve = chosen.takeIf { it in curves } ?: Curve.PROCESSOR
     Section("LazyDroidHost over time", Symbol.TIME) {
-        Segments(listOf(false to "Processor", true to "Memory"), memory, inset = true) { memory = it }
+        Segments(curves.map { it to it.title }, curve, inset = true) { chosen = it }
         TimeChart(
-            if (memory) "Memory" else "Processor",
-            load.map { Moment(range.nameOf(it.time, long = true), range.nameOf(it.time, long = false), if (memory) it.memoryBytes?.toDouble() else it.cpuPercent) },
-            whole = false, line = true,
-        ) { if (memory) bytes(it.toLong()) else percent(it) }
+            curve.title,
+            load.map { Moment(range.nameOf(it.time, long = true), range.nameOf(it.time, long = false), curve.of(it)) },
+            whole = false, line = true, format = curve.format,
+        )
     }
 }

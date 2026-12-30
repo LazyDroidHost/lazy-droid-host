@@ -8,6 +8,7 @@ import io.github.lazydroidhost.app.ProblemLog
 import io.github.lazydroidhost.app.ProblemSource
 import io.github.lazydroidhost.app.SettingsStore
 import io.github.lazydroidhost.app.SiteSettings
+import io.github.lazydroidhost.app.UpdateMode
 import io.github.lazydroidhost.app.deploy.DeployStatus
 import io.github.lazydroidhost.app.deploy.Deployer
 import io.github.lazydroidhost.app.deploy.ReleaseSource
@@ -27,6 +28,7 @@ import io.github.lazydroidhost.app.reportTunnel
 import io.github.lazydroidhost.app.service.HostService
 import io.github.lazydroidhost.app.service.HostState
 import io.github.lazydroidhost.app.service.ServerState
+import io.github.lazydroidhost.app.service.problem
 import io.github.lazydroidhost.app.stats.TunnelReading
 import io.github.lazydroidhost.app.tunnel.CloudflaredTunnel
 import io.github.lazydroidhost.app.tunnel.TunnelTarget
@@ -135,10 +137,26 @@ class HostedSites(
         return id
     }
 
-    /** Makes [repo] the source of a website. That's also a yes to its current release, even with "Ask first". */
-    fun install(id: String, repo: Repo) {
-        settings.update { all -> all.withSite(id) { it.copy(repo = repo, typedRepo = "") } }
+    /**
+     * Makes [repo] the source of a website. That's also a yes to its current release, even with "Ask first". But not to unsigned ones:
+     * who allowed them did that for another repository, unless [allowUnsigned] says so again.
+     */
+    fun install(id: String, repo: Repo, allowUnsigned: Boolean? = null) {
+        settings.update { all ->
+            all.withSite(id) { it.copy(repo = repo, typedRepo = "", allowUnsigned = allowUnsigned ?: (it.allowUnsigned && it.repo == repo)) }
+        }
         get(id)?.deployer?.check(repo, install = true, retry = true, trust = true)
+    }
+
+    /** Whether web apps of this website may come without a signature. If one is waiting for that, it's installed as usual. */
+    fun allowUnsigned(id: String, on: Boolean) {
+        settings.update { all -> all.withSite(id) { it.copy(allowUnsigned = on) } }
+        val site = settings.values.value.site(id) ?: return
+        val status = get(id)?.deployer?.status?.value ?: return
+        if (!on || site.repo == null || status.record.repo != "${site.repo}" || status.record.unsignedTag == null) return
+        // The first version was already asked for, when somebody entered the repository.
+        val first = status.versions.none { it.repo == "${site.repo}" }
+        get(id)?.deployer?.check(site.repo, install = first || site.updates == UpdateMode.AUTOMATIC, trust = first)
     }
 
     /**
@@ -229,7 +247,7 @@ class HostedSites(
         lateinit var site: HostedSite
         val deployer = Deployer(
             store, source, File(context.cacheDir, "deploy-$id"), scope, programPackage = programPackage, tell = { tell(id, it) },
-            lacks = { site.lacks(it) }, hold = { oldRunner(id) },
+            lacks = { site.lacks(it) }, hold = { oldRunner(id) }, allowsUnsigned = { settings.values.value.site(id)?.allowUnsigned == true },
         )
         site = HostedSite(
             id = id,
@@ -294,7 +312,7 @@ class HostedSites(
         site.scope.launch {
             HostService.state.map { (it as? HostState.Running)?.servers?.get(site.id) }.distinctUntilChanged().collect {
                 // Null also means "not started yet", which doesn't solve anything.
-                if (it != null) problems.report(ProblemSource.SERVER, (it as? ServerState.Failed)?.message, site = site.id)
+                if (it != null) problems.report(ProblemSource.SERVER, it.problem, site = site.id)
             }
         }
         site.scope.launch {

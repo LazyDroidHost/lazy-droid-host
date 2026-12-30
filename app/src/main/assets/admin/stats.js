@@ -235,11 +235,12 @@ function siteUsageCard(usage) {
   ].filter(Boolean).map((row) => el('li', {}, pair(...row)))));
 }
 
+const NEEDS = { cpuPercent: 'Processor', memoryBytes: 'Memory', diskBytes: 'Storage' };
+
 function loadCard(opened) {
-  const memory = load === 'memoryBytes';
   return card('LazyDroidHost over time', 'time',
-    choices('segments', 'Shown in the chart', { cpuPercent: 'Processor', memoryBytes: 'Memory' }, load, (name) => { load = name; drawStats(true); }),
-    chart(memory ? 'Memory' : 'Processor', stats.load.map((point) => ({ time: point.time, value: point[load] })), stats.range, memory ? size : percent, { line: true, opened }));
+    choices('segments', 'Shown in the chart', NEEDS, load, (name) => { load = name; drawStats(true); }),
+    chart(NEEDS[load], stats.load.map((point) => ({ time: point.time, value: point[load] })), stats.range, load === 'cpuPercent' ? percent : size, { line: true, opened }));
 }
 
 // Pictures of numbers. They only repeat what is also there as text, so for a screen reader they are silent or one sentence.

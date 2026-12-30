@@ -11,8 +11,8 @@ class BackupException(message: String) : Exception(message)
 
 /**
  * The settings as a file, for another phone or a fresh start. Without the tunnel token: it would be there for
- * anyone to read, and two phones on one tunnel take each other's visitors. Without the websites' files too,
- * because they come from GitHub.
+ * anyone to read, and two phones on one tunnel take each other's visitors. Without the certificates, because their
+ * keys are secret as well. Without the websites' files too, because they come from GitHub.
  */
 object Backup {
     private const val APP = "LazyDroidHost"
@@ -63,9 +63,10 @@ object Backup {
         }
         val sites = content.sites
         val valid = sites.all { site ->
-            ID.matches(site.id) && site.port in HostSettings.PORTS && site.runner in 0..99 && (site.repo == null || Repo.parse("${site.repo}") == site.repo)
+            ID.matches(site.id) && site.port in HostSettings.PORTS && site.runner in 0..99 &&
+                (site.certificate == null || ID.matches(site.certificate)) && (!site.https || site.httpsPort in HostSettings.PORTS) && (site.repo == null || Repo.parse("${site.repo}") == site.repo)
         }
-        if (!valid || sites.distinctBy { it.id }.size < sites.size || sites.distinctBy { it.port }.size < sites.size) {
+        if (!valid || sites.distinctBy { it.id }.size < sites.size || sites.flatMap { listOfNotNull(it.port, it.httpsPort.takeIf { _ -> it.https }) }.run { distinct().size < size }) {
             throw BackupException("This backup is damaged.")
         }
         return HostSettings(

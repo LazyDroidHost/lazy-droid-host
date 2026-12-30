@@ -2,7 +2,7 @@
 // The page "Settings". Uses the parts from app.js.
 
 function settingCards() {
-  return [browserCard(), phoneCard(), domainCard(), appCard(), logCard(), backupCard()];
+  return [browserCard(), phoneCard(), domainCard(), certificatesCard(), appCard(), logCard(), backupCard()];
 }
 
 /** The only card that isn't about the phone. */
@@ -37,6 +37,15 @@ function domainCard() {
     domain.routes.map((route) => line('link', siteOf(route.site)?.name || route.service, el('a', { href: route.address, target: '_blank', rel: 'noopener noreferrer' }, route.address))));
 }
 
+/** Only to look at. Their keys are secret, so they are added and replaced on the phone. */
+function certificatesCard() {
+  const { certificates } = status;
+  const users = (one) => [...one.sites.map((id) => siteOf(id)?.name || 'Website'), ...(one.admin ? ['this page'] : [])];
+  return card('Certificates', 'key',
+    muted('For HTTPS on the local network. Add and replace them on the phone, under Connect.'),
+    certificates.map((one) => [line('page', one.name, users(one).length ? `Used by ${users(one).join(', ')}` : 'Not in use'), certificateDetails(one)]));
+}
+
 function appCard() {
   const { app, settings } = status;
   return card(`LazyDroidHost ${app.version}`, 'update',
@@ -69,7 +78,7 @@ function logCard() {
 
 function backupCard() {
   return card('Backup', 'save',
-    el('p', { class: 'muted' }, "A file with your websites, their ports and all settings. The token for your own domain and the admin page aren't in it."),
+    el('p', { class: 'muted' }, "A file with your websites, their ports and all settings. The token for your own domain, certificates and the admin page aren't in it."),
     el('div', { class: 'row' }, button('Save to a file', null, saveBackup), button('Restore', null, restoreBackup)));
 }
 

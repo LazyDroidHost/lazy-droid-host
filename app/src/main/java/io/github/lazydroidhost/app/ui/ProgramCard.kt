@@ -60,6 +60,7 @@ internal fun ProgramCard(app: HostApp, site: HostedSite, settings: SiteSettings,
                 Muted("It starts again by itself. What it printed is under Log.")
             }
         }
+        if (deploy.live?.signer == null) Muted("This version isn't signed, so nobody can tell if it comes from its makers.")
         deploy.trial?.let { trial ->
             val old = deploy.versions.firstOrNull { it.folder == trial.from }?.tag
             if (!trial.back && old != null) Muted("${deploy.live?.tag} is new. If it fails in its first minute, $old comes back, with its data.")

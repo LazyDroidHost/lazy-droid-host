@@ -9,6 +9,7 @@ import io.github.lazydroidhost.app.logs.LogEntry
 import io.github.lazydroidhost.app.logs.LogPage
 import io.github.lazydroidhost.app.logs.LogQuery
 import io.github.lazydroidhost.app.program.ProgramState
+import io.github.lazydroidhost.app.service.Https
 import io.github.lazydroidhost.app.service.ServerState
 import io.github.lazydroidhost.app.site.Asked
 import io.github.lazydroidhost.app.stats.Hit
@@ -18,6 +19,7 @@ import io.github.lazydroidhost.app.stats.Traffic
 import io.github.lazydroidhost.app.stats.UsageJson
 import io.github.lazydroidhost.app.stats.numbers
 import io.github.lazydroidhost.app.stats.top
+import io.github.lazydroidhost.app.tls.Certificate
 import io.github.lazydroidhost.app.tunnel.TunnelState
 import io.github.lazydroidhost.app.update.AppUpdateStatus
 
@@ -46,12 +48,12 @@ class FakeAdminHost(override var settings: HostSettings) : AdminHost {
 
     override var awake = true
     override fun switch(on: Boolean) { awake = on; done += if (on) "start" else "stop" }
-    override fun change(edit: (HostSettings) -> HostSettings) { settings = edit(settings) }
+    override fun change(edit: (HostSettings) -> HostSettings) { settings = edit(settings).withHttpsPorts(settings) }
     override fun phone() = PhoneJson("Pixel", "16", 80, true, 30.5, 1_000_000)
     override fun localAddresses() = listOf("192.0.2.5")
 
     override fun site(id: String) = settings.site(id)?.let {
-        SiteStatus(deploys[id] ?: DeployStatus(), servers[id] ?: ServerState.Running(it.port, it.localNetwork), temporary[id] ?: TunnelState.Off, programs[id] ?: ProgramState.Off)
+        SiteStatus(deploys[id] ?: DeployStatus(), servers[id] ?: ServerState.Running(it.port, it.localNetwork, https = if (it.https) Https(it.httpsPort) else null), temporary[id] ?: TunnelState.Off, programs[id] ?: ProgramState.Off)
     }
 
     override fun addSite(): String {
@@ -60,10 +62,12 @@ class FakeAdminHost(override var settings: HostSettings) : AdminHost {
     }
 
     override fun removeSite(id: String) { settings = settings.copy(sites = settings.sites.filter { it.id != id }) }
-    override fun install(id: String, repo: Repo) {
-        done += "install $repo"
+    override fun install(id: String, repo: Repo, allowUnsigned: Boolean?) {
+        done += "install $repo" + if (allowUnsigned == null) "" else " unsigned $allowUnsigned"
         settings = settings.withSite(id) { it.copy(repo = repo) }
     }
+    override fun allowUnsigned(id: String, on: Boolean) { settings = settings.withSite(id) { it.copy(allowUnsigned = on) } }
+    override var certificates = listOf<Certificate>()
 
     override fun check(id: String, repo: Repo, install: Boolean) { done += "check $id $repo $install" }
     override fun activate(id: String, versionId: String) { done += "activate $id $versionId" }

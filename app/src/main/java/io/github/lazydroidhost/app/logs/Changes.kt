@@ -31,6 +31,11 @@ internal fun changes(before: HostSettings, after: HostSettings): List<Change> = 
     app(before.admin.enabled, after.admin.enabled) { "Admin page: ${onOff(it)}." }
     app(before.admin.port, after.admin.port) { "Admin page: port $it." }
     app(before.admin.localNetwork, after.admin.localNetwork) { "Admin page on the local network: ${onOff(it)}." }
+    app(before.admin.https, after.admin.https) { "Admin page with HTTPS: ${onOff(it)}." }
+    if (after.admin.https) {
+        app(before.admin.httpsPort, after.admin.httpsPort) { "Admin page: port $it for HTTPS." }
+        app(before.admin.certificate, after.admin.certificate) { "The admin page has another certificate." }
+    }
     app(before.admin.keyHash, after.admin.keyHash) { "The admin page has a new key." }
 }
 
@@ -40,6 +45,10 @@ private fun changes(before: SiteSettings, after: SiteSettings): List<String> = b
     if (after.updates != before.updates) add("New releases: ${words(after.updates)}.")
     if (after.singlePageApp != before.singlePageApp) add("Single-page app: ${onOff(after.singlePageApp)}.")
     if (after.localNetwork != before.localNetwork) add("Local network: ${onOff(after.localNetwork)}.")
+    if (after.https != before.https) add("HTTPS: ${onOff(after.https)}.")
+    if (after.https && after.httpsPort != before.httpsPort) add("Port for HTTPS: ${after.httpsPort}.")
+    if (after.https && after.certificate != before.certificate) add("Another certificate for HTTPS.")
+    if (after.allowUnsigned != before.allowUnsigned) add("Unsigned releases: ${if (after.allowUnsigned) "allowed" else "refused"}.")
     if (after.runner != before.runner && after.runner != 0) add("Runs in Runner ${after.runner}.")
     if (after.temporary != before.temporary) add("Temporary address: ${onOff(after.temporary)}.")
 }

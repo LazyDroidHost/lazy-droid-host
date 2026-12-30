@@ -26,8 +26,9 @@ Open the address and enter the key. Capitals, spaces and dashes don't matter.
 The page looks and works like the app: tap a website for everything about it. While the websites are asleep, or the phone
 doesn't answer, everything about them is grey. Under **Settings** > **Look**, you can choose dark or light for this browser.
 
-> **On the local network, the key isn't encrypted on its way.** Use that only on a network you trust, such as your own
-> Wi-Fi at home. Through your own domain, everything is encrypted.
+> **On the local network, the key isn't encrypted on its way, unless you turn on [HTTPS](HTTPS.md).** The switch is in the
+> same card. Without it, use the local network only if you trust it, such as your own Wi-Fi at home. Through your own
+> domain, everything is encrypted.
 
 ## From anywhere
 
@@ -69,8 +70,8 @@ Service tokens run out, by default after a year.
 and can change most things. How to install it is on its own page:
 **[github.com/LazyDroidHost/ldh-companion](https://github.com/LazyDroidHost/ldh-companion#install)**.
 
-Then connect, with the address of the admin page and the key. It's in development. What it can't do yet, for example
-statistics and backups, is on the admin page and in `ldh`.
+Then connect, with the address of the admin page and the key. What it can't do yet, for example
+backups, is on the admin page and in `ldh`.
 
 ## Asleep, but still there
 
@@ -94,13 +95,17 @@ ldh login http://192.168.1.50:8089
 ldh status
 ```
 
+If HTTPS is on, use the address with `https`. With a certificate that the phone made itself, `ldh` and LDH Companion show its
+fingerprint the first time, and you compare it with the one in the app.
+
 To write your own program, see the [API](API.md).
 
 ## What it can't do
 
 - **End the app.** Nobody could reach it to start it again. **Stop** only puts the websites to sleep.
-- **Change the admin page**: its key, port or local network. That's only in the app, so nobody who finds a key can open
+- **Change the admin page**: its key, port, local network or HTTPS. That's only in the app, so nobody who finds a key can open
   further doors with it.
+- **Add or replace a certificate** for [HTTPS](HTTPS.md). Its key would have to travel. You can only choose one for a website.
 - **Switch off your own domain, or change its token, while you're connected through it.** You would cut yourself off.
 - **Install a Runner** for a [web app](WEB-APPS.md#what-a-runner-is). Android asks whoever is at the phone.
 - **Update the app on Android 11 or older**, or before you allowed it to install apps. Somebody then has to tap
@@ -112,6 +117,8 @@ To write your own program, see the [API](API.md).
 | --- | --- |
 | The page doesn't open | Is **Admin page** on, and does the app show its notification? From another device, **Local network** has to be on, or a route set up |
 | It doesn't open on the same Wi-Fi | Guest networks often keep devices apart. Use another network, or your own domain |
+| The browser says the connection isn't private | That's normal with a certificate that the phone made itself. [Compare the fingerprint](HTTPS.md#the-warning-in-the-browser) first |
+| The address with `http` stopped working | HTTPS is on. Use the address with `https` that the app shows |
 | "The key is missing or wrong" | Somebody created a new key. Create another one in the app |
 | "Cloudflare Access is in front of the phone" | `ldh` and LDH Companion need a service token, see [above](#protect-it-with-cloudflare-access) |
 

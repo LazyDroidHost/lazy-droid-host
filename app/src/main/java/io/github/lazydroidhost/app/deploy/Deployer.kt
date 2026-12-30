@@ -45,8 +45,10 @@ data class DeployRecord(
     val refusedReason: String? = null,
     /** Why the last check didn't end well. */
     val problem: String? = null,
-    /** The fingerprint of the key that the web app of this repository is signed with. Null for a website without a program. */
+    /** The fingerprint of the key that the web app of this repository is signed with. Stays while unsigned versions are installed. */
     val signer: String? = null,
+    /** A release of a web app that isn't installed because nobody has signed it. */
+    val unsignedTag: String? = null,
     /** The folder of a version that is on the phone, but can't go live before the user has filled something in. */
     val waiting: String? = null,
     val waitingIdentity: String? = null,
@@ -87,6 +89,8 @@ class Deployer(
     private val lacks: (SiteVersion) -> List<String> = { emptyList() },
     /** Why a web app can't be updated right now, or null if it can. */
     private val hold: () -> String? = { null },
+    /** Whether the user allows web apps that nobody has signed. */
+    private val allowsUnsigned: () -> Boolean = { false },
 ) : Trials {
     private val lock = Mutex()
     private var deleted = false
@@ -115,6 +119,8 @@ class Deployer(
             show(Activity.Checking)
             val after = try {
                 checked(repo, before, install, retry, trust)
+            } catch (e: UnsignedException) {
+                before.copy(problem = e.message, unsignedTag = e.tag)
             } catch (e: NotNowException) {
                 before.copy(problem = e.message)
             } catch (_: UnknownHostException) {
@@ -198,7 +204,7 @@ class Deployer(
             done = true
             val text = "${new.tag} didn't work, so ${old.tag} is back, with its data. $reason"
             record.copy(
-                available = null, problem = text, installedTag = trial.installedBefore, signer = old.signer,
+                available = null, problem = text, installedTag = trial.installedBefore, signer = old.signer ?: record.signer,
                 refusedTag = new.tag, refusedSha256 = trial.identity, refusedReason = text,
             )
         }
@@ -252,12 +258,14 @@ class Deployer(
             if (it.isProgram && it.installedAt > (store.current()?.installedAt ?: Long.MAX_VALUE)) return@let store.delete(it)
             store.activate(it)
             tell("$tag is live now. It was still on the phone.")
-            return DeployRecord(repo = before.repo, installedTag = tag, signer = it.signer)
+            return DeployRecord(repo = before.repo, installedTag = tag, signer = it.signer ?: before.signer)
         }
 
         if (store.current()?.run { isProgram && this.repo == repo.toString() } == true) hold()?.let { throw NotNowException("$tag has to wait. $it") }
         val asset = source.siteAsset(repo, tag)
-        val signature = if (asset.isProgram) source.signature(repo, tag) ?: throw NotNowException("$tag has no signature yet.") else null
+        val signature = if (asset.isProgram) source.signature(repo, tag) else null
+        val unsigned = asset.isProgram && signature == null
+        if (unsigned && !allowsUnsigned()) throw UnsignedException(tag)
         // A new signature can be right for the same file.
         val identity = asset.sha256 + signature?.let { ":" + it.hashCode() }.orEmpty()
         if (!retry && tag == before.refusedTag && identity == before.refusedSha256) {
@@ -267,9 +275,9 @@ class Deployer(
             val signer = signature?.let { ProgramSignature.signer(it, repo, tag, asset.sha256) }
             // The record can be lost, but the versions say it too.
             val known = before.signer ?: here.firstNotNullOfOrNull { it.signer }
-            if (!trust && here.isNotEmpty()) refuseStranger(signer, known)
+            if (!trust && here.isNotEmpty()) refuseStranger(asset.isProgram, signer, wasProgram = known != null || here.any { it.isProgram }, known)
             val version = install(repo, tag, asset, signer)
-            val done = DeployRecord(repo = before.repo, installedTag = tag, signer = signer)
+            val done = DeployRecord(repo = before.repo, installedTag = tag, signer = signer ?: known.takeIf { unsigned && !trust })
             // Nobody should lose what works because the next version has a question.
             if (version.isProgram && store.current() != null && lacks(version).isNotEmpty()) {
                 tell("$tag was installed. ${waits(version)}")
@@ -289,12 +297,13 @@ class Deployer(
     }
 
     /** Whoever takes over the repository can publish anything there, but doesn't have the key. */
-    private fun refuseStranger(signer: String?, known: String?) {
-        if (signer == known) return
+    private fun refuseStranger(isProgram: Boolean, signer: String?, wasProgram: Boolean, known: String?) {
         throw RefusedException(
             when {
-                known == null -> "Until now this was a website without a program, and this release has one."
-                signer == null -> "Until now the releases were signed, and this one isn't."
+                isProgram && !wasProgram -> "Until now this was a website without a program, and this release has one."
+                !isProgram && wasProgram -> if (known != null) "Until now the releases were signed, and this one isn't." else "Until now this was a web app with a program, and this release has none."
+                // Without a signature, it only gets here if the user allows that. The first key after that is the one to remember.
+                signer == known || signer == null || known == null -> return
                 else -> "It's signed with another key than the releases before."
             } + " If that's what you want, enter the repository again under Settings.",
         )
@@ -320,7 +329,7 @@ class Deployer(
             } else {
                 sitePackage.unpack(zip, folder)
             }
-            return store.finishInstall(repo.toString(), tag, sha256, now(), signer)
+            return store.finishInstall(repo.toString(), tag, sha256, now(), signer, unsigned = asset.isProgram && signer == null)
         } finally {
             zip.delete()
             store.abandonInstall()

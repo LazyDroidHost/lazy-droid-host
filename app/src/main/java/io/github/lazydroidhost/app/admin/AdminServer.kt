@@ -1,6 +1,7 @@
 package io.github.lazydroidhost.app.admin
 
 import io.github.lazydroidhost.app.web.HttpServer
+import io.github.lazydroidhost.app.web.caller
 import io.github.lazydroidhost.app.web.contentTypeOf
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
@@ -67,16 +68,16 @@ class AdminServer(
         response.header(HttpHeaders.CacheControl, "no-store")
         val authorization = request.header(HttpHeaders.Authorization).orEmpty()
         val key = if (authorization.startsWith("Bearer ", ignoreCase = true)) authorization.drop(7) else ""
+        // Only hints for the page. Any program on this phone could send these headers, so nothing is allowed because of them.
+        val cloudflare = caller.isTunnel && request.header("Cf-Ray") != null
         val answer = if (!AdminKey.matches(key, keyHash())) {
             response.header(HttpHeaders.WWWAuthenticate, "Bearer")
-            if (key.isNotEmpty()) onWrongKey(request.header("Cf-Ray") != null)
+            if (key.isNotEmpty()) onWrongKey(cloudflare)
             api.failure(401, "The key is missing or wrong.")
         } else {
             val body = receiveChannel().readRemaining(MAX_BODY + 1L).readByteArray()
             if (body.size > MAX_BODY) api.failure(413, "The request is too big.")
             else withContext(Dispatchers.IO) {
-                // Only hints for the page. Anyone could send these headers, so nothing is allowed because of them.
-                val cloudflare = request.header("Cf-Ray") != null
                 val connection = ConnectionJson(cloudflare, cloudflare && request.header("Cf-Access-Jwt-Assertion") != null)
                 val query = request.queryParameters.entries().associate { (name, values) -> name to values.first() }
                 api.handle(AdminRequest(request.httpMethod.value, path, body.decodeToString(), connection, query))

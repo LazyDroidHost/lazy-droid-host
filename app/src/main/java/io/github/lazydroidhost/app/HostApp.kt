@@ -16,6 +16,7 @@ import io.github.lazydroidhost.app.stats.PhoneMeters
 import io.github.lazydroidhost.app.stats.Statistics
 import io.github.lazydroidhost.app.stats.UsageJson
 import io.github.lazydroidhost.app.stats.VisitorIds
+import io.github.lazydroidhost.app.tls.Certificates
 import io.github.lazydroidhost.app.tunnel.CloudflaredTunnel
 import io.github.lazydroidhost.app.tunnel.TunnelState
 import io.github.lazydroidhost.app.tunnel.TunnelTarget
@@ -67,6 +68,9 @@ class HostApp : Application() {
     lateinit var runners: Runners
         private set
 
+    /** For HTTPS on the local network. */
+    val certificates by lazy { Certificates(this) }
+
     lateinit var meters: PhoneMeters
         private set
     lateinit var statistics: Statistics
@@ -83,10 +87,14 @@ class HostApp : Application() {
             if (after.appLogDays < before.appLogDays || after.siteLogDays < before.siteLogDays) scope.launch(Dispatchers.IO) { logs.tidy() }
         }
         problems = ProblemLog(File(filesDir, "problems.json"), onChange = logs::problem)
-        meters = PhoneMeters(this) {
-            val all = settings.values.value
-            sites.all.value.mapNotNull { site -> all.site(site.id)?.let { site.programUse(it.port) } }
-        }
+        meters = PhoneMeters(
+            this,
+            programs = {
+                val all = settings.values.value
+                sites.all.value.mapNotNull { site -> all.site(site.id)?.let { site.programUse(it.port) } }
+            },
+            runners = { runnerDisk().values.sum() },
+        )
         runners = Runners(this, installer)
         statistics = Statistics(
             dir = File(filesDir, "stats"),
@@ -166,9 +174,13 @@ class HostApp : Application() {
     fun usage(): UsageJson = meters.json(
         statistics.usage(),
         siteDisk = sites.all.value.associate { site -> site.id to meters.versions(site.store).values.sum() },
-        runnerDisk = sites.all.value.mapNotNull { site -> site.programDisk()?.let { (data, files) -> site.id to data + files } }.toMap(),
+        runnerDisk = runnerDisk(),
         withAdmin = settings.values.value.admin.open,
     )
+
+    /** What the running web apps have in their Runners, by website. */
+    private fun runnerDisk(): Map<String, Long> =
+        sites.all.value.mapNotNull { site -> site.programDisk()?.let { (data, files) -> site.id to data + files } }.toMap()
 
     /** Looks for a new version of this app, if it's time to. With [alone], also installs it, if the user wants that. */
     fun checkForAppUpdate(alone: Boolean) {

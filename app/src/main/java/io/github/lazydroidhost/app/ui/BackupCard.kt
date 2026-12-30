@@ -77,7 +77,7 @@ internal fun BackupCard(app: HostApp, settings: HostSettings) {
     Section("Backup", Symbol.SAVE) {
         Muted(
             "A file with your websites, their ports and all settings, for example to move to another phone. " +
-                "The token for your own domain and the admin page aren't in it.",
+                "The token for your own domain, certificates and the admin page aren't in it.",
         )
         result?.let { if (it.good) StateMark(it.text, Symbol.GOOD) else Wrong(it.text) }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -107,6 +107,8 @@ internal fun BackupCard(app: HostApp, settings: HostSettings) {
                 if (backup.ownDomain && settings.tunnelToken == null) {
                     Text("Your own domain needs its token again. If the old phone still runs, stop it first.")
                 }
+                val bare = backup.sites.filter { it.https && app.certificates[it.certificate]?.material == null }
+                if (bare.isNotEmpty()) Text("Choose a certificate for HTTPS again: ${names(bare)}. Until then, the local network can't open them.")
             }
         },
         confirmButton = {

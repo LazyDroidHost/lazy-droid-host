@@ -2,7 +2,9 @@
 
 Only test builds are out so far. Versions are in order, without dates.
 
-## v0.1: websites and web apps
+## v1.0: websites and web apps
+
+Its test versions were called v0.1. The first release candidate is `v1.0.0-rc.1`.
 
 **Goal:** paste `owner/repo` and a tunnel token, and the site is online. Publish a release, and the phone
 updates itself.
@@ -26,6 +28,8 @@ updates itself.
 12. **Web apps, the rest** (in testing). [Settings](WEB-APPS.md#its-settings) that the user fills in, updates that
     [undo themselves](WEB-APPS.md#if-an-update-doesnt-work) if they don't work, and WebSockets.
 
+13. **HTTPS on your own network** (in testing). [Certificates](HTTPS.md) for each website and the admin page, their own or a shared one.
+
 **Done when** the [demo site](https://github.com/LazyDroidHost/demo-static-generic) runs on a spare phone, and:
 
 - [x] passes all of the demo's host checks through the tunnel
@@ -38,9 +42,9 @@ This was planned as a test over 7 days. Instead, the steps ran on the evening of
 morning, after 9½ hours, all checks passed again, and the log had no restart and no time offline since the last step. The
 Wi-Fi test followed that morning. A longer run is still to come: only that shows whether the app slowly needs more memory.
 
-**Not in v0.1:** private repositories, building on the phone, Google Play.
+**Not in v1.0:** private repositories, building on the phone, Google Play.
 
-## v0.2: private sites
+## v1.1: private sites
 
 - Private repositories, with a read-only GitHub token
 - A reusable GitHub Action that builds the site package

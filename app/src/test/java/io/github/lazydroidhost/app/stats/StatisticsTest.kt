@@ -77,7 +77,7 @@ class StatisticsTest {
         work(statistics.watch("main").meter, 2_000)
         work(statistics.adminMeter(), 400)
         phone.seconds += 10
-        phone.reading = Reading(14_000, 200, listOf(TunnelReading(7, null, 2_000, 40), TunnelReading(9, 8091, 200, 25)))
+        phone.reading = Reading(14_000, 200, listOf(TunnelReading(7, null, 2_000, 40), TunnelReading(9, 8091, 200, 25)), diskBytes = 5_000)
         val usage = statistics.usage()
         // 40 seconds of processor time in 10 seconds with 4 cores.
         assertEquals(5.2 / 0.4, usage.cpuPercent, 0.001)
@@ -156,5 +156,16 @@ class StatisticsTest {
         assertNull(PhoneMeters.portOf(listOf("/x/libcloudflared.so", "tunnel", "run")))
         assertNull(PhoneMeters.portOf(listOf("--url")))
         assertEquals(46, PhoneMeters.cpuTicks("123 (lib cloud) (x) S 1 2 3 4 5 6 7 8 9 10 12 34 0 0"))
+    }
+
+    @Test fun `keeps the storage over time, as far as the phone says it`() {
+        fun look(disk: Long?) { phone.seconds += 60; phone.reading = Reading(5_000, 100, emptyList(), disk); statistics.usage() }
+        statistics.usage()
+        look(null)
+        assertNull(statistics.report(null, StatsRange.DAY).load.last().diskBytes)
+        look(4_000)
+        look(6_000)
+        assertEquals("the average, without the time when nobody knew", 5_000L, statistics.report(null, StatsRange.DAY).load.last().diskBytes)
+        assertEquals(100L, statistics.report(null, StatsRange.DAY).load.last().memoryBytes)
     }
 }

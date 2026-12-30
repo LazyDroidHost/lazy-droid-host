@@ -17,7 +17,11 @@ data class SiteAsset(val sha256: String, val size: Long?, val name: String = SIT
 class RefusedException(message: String) : Exception(message)
 
 /** Can't go on for now, for a reason worth showing. The next check may succeed. */
-class NotNowException(message: String) : Exception(message)
+open class NotNowException(message: String) : Exception(message)
+
+/** The web app [tag] isn't signed. Its makers may still do that, or the user allows it. */
+class UnsignedException(val tag: String) :
+    NotNowException("$tag has no signature yet. To run it anyway, allow unsigned releases under Settings.")
 
 /** Where releases come from. All calls block, and throw IOException when the network fails. */
 interface ReleaseSource {

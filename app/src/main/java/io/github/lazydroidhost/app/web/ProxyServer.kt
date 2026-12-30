@@ -1,6 +1,5 @@
 package io.github.lazydroidhost.app.web
 
-import io.github.lazydroidhost.app.stats.Sender
 import io.ktor.http.ContentType
 import io.ktor.http.Headers
 import io.ktor.http.HttpHeaders
@@ -57,9 +56,9 @@ class ProxyServer(
         intercept(ApplicationCallPipeline.Call) { context.serve() }
     }
 
-    override fun start(port: Int, host: String) {
+    override fun start(port: Int, host: String, inner: Boolean) {
         selector = SelectorManager(Dispatchers.IO)
-        super.start(port, host)
+        super.start(port, host, inner)
     }
 
     override fun stop() {
@@ -179,9 +178,8 @@ class ProxyServer(
     }
 
     private fun ApplicationCall.head(chunked: Boolean) = buildString {
-        val remote = request.local.remoteAddress
-        // Everything from a tunnel comes from this phone. From anybody else, these headers could be made up.
-        val tunnel = Sender.isLoopback(remote)
+        // From anybody else, these headers could be made up.
+        val tunnel = caller.isTunnel
         val dropped = connectionHeaders(request.headers)
         append(request.httpMethod.value).append(' ').append(request.uri).append(" HTTP/1.1\r\n")
         request.headers.forEach { name, values ->
@@ -190,7 +188,7 @@ class ProxyServer(
             for (value in values) append(name).append(": ").append(value).append("\r\n")
         }
         if (!tunnel) {
-            append("X-Forwarded-For: $remote\r\nX-Forwarded-Proto: http\r\n")
+            append("X-Forwarded-For: ${caller.address}\r\nX-Forwarded-Proto: ${if (caller.https) "https" else "http"}\r\n")
             request.header(HttpHeaders.Host)?.let { append("X-Forwarded-Host: $it\r\n") }
         }
         if (chunked) append("Transfer-Encoding: chunked\r\n")

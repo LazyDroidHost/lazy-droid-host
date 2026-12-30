@@ -247,6 +247,7 @@ function programCard(site) {
   }[program.state] || ['program', program.state];
   return card('Program', 'program',
     line(icon, text, program.runner && program.state !== 'needs-runner' && `In Runner ${program.runner}`, null, tint),
+    !program.signer && muted("This version isn't signed, so nobody can tell if it comes from its makers."),
     program.trial && muted('This version is new. If it fails in its first minute, the one before it comes back, with its data.'));
 }
 
@@ -273,12 +274,15 @@ function siteSettingCards(site) {
       field('site-repo', 'Repository', site.repo || '', { placeholder: 'owner/repo', yes: 'Install', hint: 'A public GitHub repository whose releases have a site.zip, or for web apps with a program, an ldh-app.zip.' }, (repo) => change({ repo: repo.trim() })),
       el('hr'),
       el('h3', {}, 'New releases'),
-      radios('New releases', MODES, site.updates, (updates) => change({ updates }))),
+      radios('New releases', MODES, site.updates, (updates) => change({ updates })),
+      // Only web apps with a program are signed.
+      (site.allowUnsigned || site.unsigned || site.program) && [el('hr'), unsignedToggle(site, change)]),
     card('Addresses', 'link',
       line('website', 'Your own domain', domain ? el('a', { href: domain.url, target: '_blank', rel: 'noopener noreferrer' }, domain.url)
         : status.settings.ownDomain ? ['No address yet. In Cloudflare, add one that leads to ', el('strong', {}, `http://localhost:${site.port}`)] : 'Off. All websites share the tunnel for your domain, under Settings.'),
       toggle('cloud', 'Temporary address', 'For trying it out. Anyone with the address can open the website. It changes with every start.', site.temporaryAddress, (temporaryAddress) => change({ temporaryAddress })),
-      toggle('network', 'Local network', 'Other devices on the same network can open this website.', site.localNetwork, (localNetwork) => change({ localNetwork }))),
+      toggle('network', 'Local network', 'Other devices on the same network can open this website.', site.localNetwork, (localNetwork) => change({ localNetwork })),
+      site.localNetwork && httpsRows(site, change)),
     card('Web server', 'network',
       // A program decides by itself what it answers.
       !site.program && toggle('page', 'Single-page app', 'Unknown addresses show the start page instead of "not found".', site.singlePageApp, (singlePageApp) => change({ singlePageApp })),
@@ -287,6 +291,43 @@ function siteSettingCards(site) {
       el('div', { class: 'row' }, button('Change them', null, () => editAppSettings(site.id)))),
     el('div', { class: 'row' }, button('Remove this website', null, remove, { kind: 'danger' })),
   ];
+}
+
+/** Lets a web app come without a signature. */
+function unsignedToggle(site, change) {
+  const detail = site.unsigned && !site.allowUnsigned ? `${site.unsigned} has no signature, so it isn't installed.`
+    : "For web apps whose makers don't sign them, such as your own while you try things out.";
+  return toggle('key', 'Allow unsigned releases', detail, site.allowUnsigned, (on) => {
+    if (!on) return change({ allowUnsigned: false });
+    ask('Allow unsigned releases?', 'A signature proves that a new version comes from the same people as the one before. Without it, anybody who gets into the repository can run their program on the phone, and in its network. Only do this if it\u2019s yours, or if you trust it.',
+      'Allow', () => change({ allowUnsigned: true }));
+    // The switch jumps back until there is a yes.
+    return false;
+  });
+}
+
+/** HTTPS for the local network. Certificates are only added on the phone: here, their keys would travel. */
+function httpsRows(site, change) {
+  const { certificates } = status;
+  if (!certificates.length) return line('key', 'HTTPS', 'Off. It needs a certificate first: on the phone, under Connect.');
+  const chosen = certificates.find((one) => one.id === site.certificate);
+  const pick = select('site-certificate', chosen?.id || '', { ...(!chosen && { '': 'Choose one' }), ...Object.fromEntries(certificates.map((one) => [one.id, one.name])) },
+    async (event) => { if (!event.target.value || !await change({ certificate: event.target.value, https: true })) { shown = ''; render(); } });
+  return [
+    toggle('key', 'HTTPS', 'Encrypts the connections on the local network. Other devices then need the address with https. The tunnels go on as before.', site.https,
+      (https) => change(https ? { https, certificate: (chosen || certificates[0]).id } : { https })),
+    site.https && [
+      el('label', { for: 'site-certificate' }, 'Certificate'), pick,
+      chosen && certificateDetails(chosen),
+      field('site-https-port', 'Port for HTTPS', String(site.httpsPort), { type: 'number', min: 1024, max: 65535, hint: 'Only for the local network.' }, (port) => change({ httpsPort: Number(port) })),
+    ],
+  ];
+}
+
+function certificateDetails(one) {
+  if (!one.fingerprint) return wrong("The phone can't read this certificate anymore. Replace it there.");
+  const until = new Date(one.expiresAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+  return muted(`Valid for ${one.names.join(', ') || 'no address'}, ${one.expiresAt < status.time ? 'expired' : 'until'} ${until}. SHA-256 fingerprint: `, el('span', { class: 'code' }, one.fingerprint));
 }
 
 /** The phone always asks before it installs something, so here one can only share a Runner that is already there. */

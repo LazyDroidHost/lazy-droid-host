@@ -143,7 +143,7 @@ internal fun StatsJson.shown(settings: HostSettings) = Stats(
     total.shown(), series.map { io.github.lazydroidhost.design.Point(it.time, it.requests, it.visitors, it.views, it.bytes) },
     pages.shown(), missing.shown(), referrers.shown(), countries.shown(), statuses.shown(),
     sites.map { SiteNumbers(it.id, it.name, settings.placeOf(it.id), it.total.shown()) },
-    load.map { io.github.lazydroidhost.design.Load(it.time, it.cpuPercent, it.memoryBytes) },
+    load.map { io.github.lazydroidhost.design.Load(it.time, it.cpuPercent, it.memoryBytes, it.diskBytes) },
 )
 
 /** The place of a website in the list decides about its color. One that isn't in the list has none. */

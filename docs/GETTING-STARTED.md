@@ -12,7 +12,7 @@ You don't need your own website yet. This guide starts with a demo.
 ## 1. Install the app
 
 1. On the phone, open the [Releases page](https://github.com/LazyDroidHost/lazy-droid-host/releases).
-2. Find the release with the highest number. It isn't always at the top: GitHub may list `beta.10` below `beta.9`.
+2. Find the release with the highest number. It isn't always at the top: GitHub may list `rc.10` below `rc.9`.
    Under **Assets**, tap its file that ends in **`.apk`**. An APK is the installer of an Android app.
 3. Open the downloaded file. Android asks whether your browser may install apps: allow it, go back, and tap
    **Install**.
@@ -52,7 +52,7 @@ website. The address changes with every start.
 **For good**, use an address on your own domain: [Use your own domain](OWN-DOMAIN.md).
 
 **Only at home?** Turn on **Local network** instead. Devices on the same Wi-Fi can then open the address that appears
-below it.
+below it. To encrypt these connections too, see [HTTPS on your own network](HTTPS.md).
 
 ## 5. Use your own website
 
@@ -104,6 +104,7 @@ update, the websites are offline for a few seconds, and temporary addresses chan
 3. On the new phone, do steps 1 and 2 of this guide. Then tap **Restore** and choose the file. The websites that were on
    the new phone are replaced, and the ones from the backup are downloaded again.
 4. If you use your own domain, enter the [token](OWN-DOMAIN.md#step-1-get-a-token) again. Your addresses stay the same.
+5. If you use [HTTPS](HTTPS.md), add the certificates again, and choose them for your websites.
 
 It's worth saving a backup even if you don't plan to move. Phones break.
 

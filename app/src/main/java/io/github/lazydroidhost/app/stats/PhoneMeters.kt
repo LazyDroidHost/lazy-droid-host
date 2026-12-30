@@ -20,6 +20,8 @@ class PhoneMeters(
     private val context: Context,
     /** The programs of the web apps. They run in other apps, which have to be asked. */
     private val programs: () -> List<TunnelReading> = { emptyList() },
+    /** What the web apps have in their Runners, which Android doesn't count as part of the app either. */
+    private val runners: () -> Long = { 0 },
 ) : Meters {
     override val cores = Runtime.getRuntime().availableProcessors()
     private val program = File(context.applicationInfo.nativeLibraryDir, "libcloudflared.so").path
@@ -28,7 +30,7 @@ class PhoneMeters(
 
     override fun seconds() = SystemClock.elapsedRealtime() / 1000.0
 
-    override fun read() = Reading(Process.getElapsedCpuTime(), Debug.getPss() * 1024, tunnels() + programs())
+    override fun read() = Reading(Process.getElapsedCpuTime(), Debug.getPss() * 1024, tunnels() + programs(), disk().takeIf { it > 0 }?.let { it + runners() })
 
     private fun tunnels(): List<TunnelReading> = File("/proc").list().orEmpty().mapNotNull { name ->
         val pid = name.toIntOrNull()?.takeIf { it != Process.myPid() } ?: return@mapNotNull null

@@ -25,6 +25,7 @@ import io.github.lazydroidhost.app.admin.AdminServer
 import io.github.lazydroidhost.app.admin.AppAdminHost
 import io.github.lazydroidhost.app.program.ProgramState
 import io.github.lazydroidhost.app.site.SiteStore
+import io.github.lazydroidhost.app.tls.Certificate
 import io.github.lazydroidhost.app.tunnel.NetworkWatcher
 import io.github.lazydroidhost.app.ui.MainActivity
 import io.github.lazydroidhost.app.update.AppUpdateStep
@@ -71,8 +72,28 @@ internal val HostState.adminServer: ServerState? get() = when (this) {
 
 sealed interface ServerState {
     /** With [program], the program of a web app answers, not the files of a website. */
-    data class Running(val port: Int, val localNetwork: Boolean, val program: Boolean = false) : ServerState
+    data class Running(val port: Int, val localNetwork: Boolean, val program: Boolean = false, val https: Https? = null) : ServerState {
+        /** Where the [local] address of this phone can be opened on the network. Null if it can't. */
+        fun url(local: String): String? = when {
+            !localNetwork -> null
+            https == null -> "http://$local:$port"
+            https.problem == null -> "https://$local:${https.port}"
+            else -> null
+        }
+    }
     data class Failed(val message: String) : ServerState
+}
+
+/**
+ * HTTPS for the local network, which then has no other way in. With a [problem], the network can't connect. It never goes back to
+ * a connection without encryption by itself.
+ */
+data class Https(val port: Int, val problem: String? = null)
+
+/** What needs a look, also if the server runs for everybody else. */
+val ServerState.problem: String? get() = when (this) {
+    is ServerState.Failed -> message
+    is ServerState.Running -> https?.problem
 }
 
 /**
@@ -142,7 +163,10 @@ class HostService : Service() {
         if (shouldRun && !app.settings.awake && !app.settings.values.value.admin.open) end()
     }
 
-    private class OpenServer(val server: HttpServer, val state: ServerState.Running)
+    /** What a server should be like. [certificate] is null if there is none, or if it can't be read. */
+    private data class Wanted(val port: Int, val localNetwork: Boolean, val program: Boolean, val httpsPort: Int?, val certificate: Certificate?)
+
+    private class OpenServer(val server: HttpServer, val wanted: Wanted, val state: ServerState.Running)
 
     /** Wakes the websites up, or puts them to sleep. The first time, also starts everything else. */
     private fun run(wake: Boolean, why: String) {
@@ -184,16 +208,23 @@ class HostService : Service() {
         val settings = app.settings.values.value
         val wanted = settings.wantedServers()
         // First all that closes: another website may be waiting for the port.
-        servers.entries.removeAll { (id, open) -> (wanted[id] != open.state).also { if (it) open.server.stop() } }
-        val states = wanted.mapValues { (id, state) -> if (id in servers) state else open(id, state) }
+        servers.entries.removeAll { (id, open) -> (wanted[id] != open.wanted).also { if (it) open.server.stop() } }
+        val states = wanted.mapValues { (id, one) -> servers[id]?.let { reopenHttps(id, it) } ?: open(id, one) }
         val admin = states[HostSettings.ADMIN]
         _state.value = if (awake.value) HostState.Running(states - HostSettings.ADMIN, admin) else HostState.Asleep(admin)
         if (wanted.isEmpty() && !awake.value) ContextCompat.getMainExecutor(this).execute { endIfIdle() }
     }
 
-    private fun HostSettings.wantedServers(): Map<String, ServerState.Running> {
-        val all = if (!awake.value) emptyMap() else sites.associate { it.id to ServerState.Running(it.port, it.localNetwork, app.sites[it.id]?.deployer?.status?.value?.live?.isProgram == true) }
-        return if (admin.open) all + (HostSettings.ADMIN to ServerState.Running(admin.port, admin.localNetwork)) else all
+    private fun HostSettings.wantedServers(): Map<String, Wanted> {
+        // Only the local network needs HTTPS.
+        fun wanted(port: Int, localNetwork: Boolean, https: Boolean, httpsPort: Int, certificate: String?, program: Boolean = false) =
+            if (localNetwork && https) Wanted(port, true, program, httpsPort, app.certificates[certificate]?.takeIf { it.material != null })
+            else Wanted(port, localNetwork, program, null, null)
+
+        val all = if (!awake.value) emptyMap() else sites.associate {
+            it.id to wanted(it.port, it.localNetwork, it.https, it.httpsPort, it.certificate, app.sites[it.id]?.deployer?.status?.value?.live?.isProgram == true)
+        }
+        return if (admin.open) all + (HostSettings.ADMIN to admin.run { wanted(port, localNetwork, https, httpsPort, certificate) }) else all
     }
 
     /** Null while the website is being removed. */
@@ -213,22 +244,44 @@ class HostService : Service() {
         return WebServer(watch) { SiteFiles(site.store.currentRoot(), app.settings.values.value.site(id)?.singlePageApp == true) }
     }
 
-    private fun open(id: String, state: ServerState.Running): ServerState {
-        val server = server(id, state.program) ?: return ServerState.Failed("This website is being removed.")
+    private fun open(id: String, wanted: Wanted): ServerState {
+        val server = server(id, wanted.program) ?: return ServerState.Failed("This website is being removed.")
         return try {
-            server.start(state.port, if (state.localNetwork) "0.0.0.0" else "127.0.0.1")
-            servers[id] = OpenServer(server, state)
-            state
+            // With HTTPS, everything without encryption stays on this phone.
+            server.start(wanted.port, if (wanted.localNetwork && wanted.httpsPort == null) "0.0.0.0" else "127.0.0.1", inner = wanted.httpsPort != null)
+            keep(id, server, wanted)
         } catch (e: Exception) {
-            Log.e(TAG, "Could not open port ${state.port}", e)
-            ServerState.Failed("Port ${state.port} can't be opened. Another app may be using it.")
+            Log.e(TAG, "Could not open port ${wanted.port}", e)
+            ServerState.Failed("Port ${wanted.port} can't be opened. Another app may be using it.")
+        }
+    }
+
+    /** HTTPS can fail for itself: this phone and the tunnels still get their answers. */
+    private fun keep(id: String, server: HttpServer, wanted: Wanted): ServerState.Running {
+        val https = wanted.httpsPort?.let { port -> Https(port, if (server.servesHttps) null else openHttps(server, port, wanted.certificate)) }
+        return ServerState.Running(wanted.port, wanted.localNetwork, wanted.program, https).also { servers[id] = OpenServer(server, wanted, it) }
+    }
+
+    /** Tries again if HTTPS has failed before. */
+    private fun reopenHttps(id: String, open: OpenServer): ServerState =
+        if (open.state.https?.problem == null) open.state else keep(id, open.server, open.wanted)
+
+    /** Returns what went wrong, or null. */
+    private fun openHttps(server: HttpServer, port: Int, certificate: Certificate?): String? {
+        val material = certificate?.material ?: return "The local network can't connect: HTTPS has no certificate. Choose one."
+        return try {
+            server.startHttps(port, material)
+            null
+        } catch (e: Exception) {
+            Log.e(TAG, "Could not open port $port for HTTPS", e)
+            "The local network can't connect: port $port for HTTPS can't be opened. Another app may be using it."
         }
     }
 
     private suspend fun followSettings() {
         // A new release can turn a website into a web app with a program.
         val live = app.sites.all.flatMapLatest { sites -> combine(sites.map { it.deployer.status }) { all -> all.map { it.live?.isProgram } }.onStart { emit(emptyList()) } }
-        combine(app.settings.values, live.distinctUntilChanged()) { settings, _ -> settings.wantedServers() }.distinctUntilChanged()
+        combine(app.settings.values, live.distinctUntilChanged(), app.certificates.all) { settings, _, _ -> settings.wantedServers() }.distinctUntilChanged()
             .collect { work.launch { openAndClose() } }
     }
 
@@ -238,7 +291,7 @@ class HostService : Service() {
             delay(RETRY_EVERY_MS)
             val state = _state.value
             val websites = (state as? HostState.Running)?.servers?.values.orEmpty()
-            if ((websites + state.adminServer).any { it is ServerState.Failed }) work.launch { openAndClose() }
+            if ((websites + state.adminServer).any { it?.problem != null }) work.launch { openAndClose() }
         }
     }
 
