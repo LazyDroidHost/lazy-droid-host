@@ -62,7 +62,7 @@ class GitHubReleases(
         return FEED_TAG.findAll(feed).map { URI(it.groupValues[1]).path.substringAfter(TAG_PATH) }.toList()
     }
 
-    override fun siteAsset(repo: Repo, tag: String): SiteAsset {
+    override fun siteAsset(repo: Repo, tag: String, work: File): SiteAsset {
         val release = releaseFromApi(repo, tag)
         val names = release?.assets?.map { it.name } ?: checksums(repo, tag).keys
         return asset(repo, tag, if (SiteAsset.PROGRAM_ZIP in names) SiteAsset.PROGRAM_ZIP else SiteAsset.SITE_ZIP, release)

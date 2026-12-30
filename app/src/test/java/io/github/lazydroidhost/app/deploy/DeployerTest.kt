@@ -76,7 +76,7 @@ class DeployerTest {
         private val signatures = mutableMapOf<Any, String>()
         override fun signature(repo: Repo, tag: String) = signers[tag]?.let { key -> signatures.getOrPut(listOf(key, tag, sha(tag))) { sign(key, repo, tag, sha(tag)) } }
 
-        override fun siteAsset(repo: Repo, tag: String) = SiteAsset(
+        override fun siteAsset(repo: Repo, tag: String, work: File) = SiteAsset(
             if (tag in wrongChecksum) "0".repeat(64) else sha(tag), zips.getValue(tag).length(),
             if (tag in signers) SiteAsset.PROGRAM_ZIP else SiteAsset.SITE_ZIP,
         )
@@ -311,6 +311,76 @@ class DeployerTest {
         check()
         assertNull(live)
         assertTrue(record.problem!!, "isn't built for Android" in record.problem!!)
+    }
+
+    // From a branch
+
+    private inner class FakeGit : ReleaseSource {
+        var commit = ""
+        var fetched = 0
+        var asset: (File) -> SiteAsset = { throw RefusedException("There is no index.html.") }
+
+        fun push(commit: String, version: String?, signer: KeyPair? = null, program: Boolean = false, content: String = commit) {
+            this.commit = commit
+            val zip = zipOf(File(temp.newFolder(), "x.zip"), *if (program) arrayOf("ldh.json" to """{"program":"server"}""", "server" to PROGRAM + content) else arrayOf("index.html" to content))
+            val sha = MessageDigest.getInstance("SHA-256").digest(zip.readBytes()).joinToString("") { "%02x".format(it) }
+            asset = { work ->
+                val file = zip.copyTo(File(work.apply { mkdirs() }, "branch.zip"), overwrite = true)
+                SiteAsset(sha, zip.length(), if (program) SiteAsset.PROGRAM_ZIP else SiteAsset.SITE_ZIP, Fetched(file, version, signer?.let { sign(it, Repo("me", "site"), version!!, sha) }))
+            }
+        }
+
+        override fun latestTag(repo: Repo) = commit
+        override fun siteAsset(repo: Repo, tag: String, work: File) = asset(work).also { fetched++ }
+        override fun signature(repo: Repo, tag: String) = null
+        override fun download(repo: Repo, tag: String, name: String, target: File, onProgress: (Long, Long?) -> Unit) = throw AssertionError("It's here already.")
+    }
+
+    private val git = FakeGit()
+    private val branch = Repo("me", "site", GitPlace("a1", "git.example.com"))
+    private fun fromBranch() { deployer = Deployer(store, BothSources(github, git), temp.newFolder(), CoroutineScope(Dispatchers.Default), programPackage = ProgramPackage(listOf("armeabi-v7a")), now = { clock++ }, allowsUnsigned = { allowsUnsigned }) }
+
+    @Test fun `takes each commit of a branch for a version`() {
+        fromBranch()
+        git.push("c1", "v1.0"); check(from = branch)
+        assertEquals(listOf("v1.0", "c1", "git.example.com/me/site"), store.current()!!.run { listOf(tag, commit, repo) })
+        check(from = branch)
+        assertEquals(1, git.fetched)
+        // Without a version in its message, the commit is the name. The same version again is another one.
+        git.push("c2", null); check(from = branch)
+        assertEquals("c2", live)
+        git.push("c3", "v1.0"); check(from = branch)
+        assertEquals("v1.0" to "c3", store.current()!!.run { tag to commit })
+        // Somebody took the last commit back.
+        git.push("c2", null); check(from = branch)
+        assertEquals("c2" to 3, live to git.fetched)
+        // The same files in a new commit.
+        git.push("c4", "v2", content = "c2"); check(from = branch)
+        assertEquals("v2" to "c4", store.current()!!.run { tag to commit })
+        assertNull(record.problem)
+    }
+
+    @Test fun `doesn't fetch a commit again that was no good`() {
+        fromBranch()
+        git.commit = "c1"
+        repeat(2) { check(from = branch) }
+        assertEquals("c1 was refused. There is no index.html.", record.problem)
+        git.push("c2", "v2", program = true)
+        repeat(2) { check(from = branch) }
+        assertEquals("c2" to 1, record.unsignedTag to git.fetched)
+        allowsUnsigned = true
+        check(from = branch)
+        assertEquals("v2", live)
+    }
+
+    @Test fun `a signature in a branch is for the version in the commit message`() {
+        fromBranch()
+        git.push("c1", "v1", mine, program = true); check(from = branch)
+        assertNull(record.problem)
+        assertEquals("v1" to true, live to (store.current()!!.signer != null))
+        git.push("c2", "v2", stranger, program = true); check(from = branch)
+        assertTrue(record.problem!!, "another key" in record.problem!!)
+        assertEquals("v1", live)
     }
 
     // A new version of a web app has to prove itself

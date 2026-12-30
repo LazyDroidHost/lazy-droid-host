@@ -6,7 +6,11 @@ import io.github.lazydroidhost.app.HostSettings
 import io.github.lazydroidhost.app.SiteSettings
 import io.github.lazydroidhost.app.UpdateMode
 import io.github.lazydroidhost.app.deploy.Activity
+import io.github.lazydroidhost.app.deploy.GitPlace
 import io.github.lazydroidhost.app.deploy.Repo
+import io.github.lazydroidhost.app.git.GitAddress
+import io.github.lazydroidhost.app.git.GitLogin
+import io.github.lazydroidhost.app.git.GitServer
 import io.github.lazydroidhost.app.logs.LogQuery
 import io.github.lazydroidhost.app.program.ProgramState
 import io.github.lazydroidhost.app.program.Runners
@@ -187,6 +191,12 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
                 sites = host.settings.sites.filter { it.certificate == one.id }.map { it.id }, admin = host.settings.admin.certificate == one.id,
             )
         },
+        gitServers = host.settings.gitServers.map { one ->
+            GitServerJson(
+                one.id, one.name, one.address, one.host, one.login.id, one.publicKey, ready = one.login == GitLogin.NONE || one.id in host.gitLogins,
+                sites = host.settings.sitesFrom(one.id).map { it.id },
+            )
+        },
         usage = host.usage(),
     )
 
@@ -264,6 +274,8 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
             name = settings.name,
             position = host.settings.sites.indexOfFirst { it.id == settings.id } + 1,
             repo = settings.repo?.toString(),
+            gitServer = settings.repo?.git?.server,
+            branch = settings.repo?.git?.branch,
             port = settings.port,
             updates = nameOf(settings.updates),
             singlePageApp = settings.singlePageApp,
@@ -364,7 +376,7 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
         fields["runner"]?.let { host.chooseRunner(id, runner(it, id)) }
         // Last, because this uses the settings.
         val allowUnsigned = fields["allowUnsigned"]?.let { yesNo("allowUnsigned", it) }
-        val repo = fields["repo"]?.let(::repo)
+        val repo = repo(id, fields)
         if (repo != null) host.install(id, repo, allowUnsigned) else if (allowUnsigned != null) host.allowUnsigned(id, allowUnsigned)
     }
 
@@ -385,7 +397,7 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
     /** Checks all fields first, so a request with a mistake changes nothing. */
     private fun edits(id: String?, fields: JsonObject): List<(SiteSettings) -> SiteSettings> = fields.map { (name, value) ->
         when (name) {
-            "repo" -> { repo(value); { site -> site } }
+            "repo", "gitServer", "branch" -> { repo(id, fields); { site -> site } }
             "position" -> { position(value, id); { site -> site } }
             "runner" -> { runner(value, id); { site -> site } }
             "allowUnsigned" -> { yesNo(name, value); { site -> site } }
@@ -475,8 +487,41 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
         null
     } ?: throw AdminException(400, "The request needs a JSON object.")
 
-    private fun repo(value: JsonElement) =
-        Repo.parse(text("repo", value)) ?: throw AdminException(400, "\"repo\" has to look like owner/repo.")
+    /**
+     * The repository that a website gets, or null if the [fields] say nothing about it. Without "gitServer", an address leads to the one
+     * with that host, and "owner/repo" to GitHub's releases.
+     */
+    private fun repo(id: String?, fields: JsonObject): Repo? {
+        if (listOf("repo", "gitServer", "branch").none { it in fields }) return null
+        val now = id?.let(host.settings::site)?.repo
+        val typed = fields["repo"]?.let { text("repo", it) }?.trim() ?: now?.toString() ?: throw AdminException(400, "\"repo\" is missing.")
+        val given = fields["gitServer"]
+        val branch = fields["branch"]?.let { text("branch", it) }?.trim()
+        val same = typed == now?.toString()
+        val address = GitAddress.parse(typed)?.takeIf { it.path.isNotEmpty() }
+        val server = when {
+            given is JsonNull -> null
+            given != null -> gitServer(text("gitServer", given))
+            same -> now?.git?.server?.let(::gitServer)
+            address == null || Repo.parse(typed) != null -> null
+            else -> host.settings.gitServers.firstOrNull { it.id == now?.git?.server && it.host == address.host } ?: host.settings.gitServers.firstOrNull { it.host == address.host }
+                ?: throw AdminException(400, "There is no git server ${address.host} on the phone. Add it there first, under Settings.")
+        }
+        if (server == null) {
+            if (branch != null) throw AdminException(400, "\"branch\" is only for a git server. GitHub's releases have none.")
+            return Repo.parse(if (same && now?.git != null) now.path else typed) ?: throw AdminException(400, "\"repo\" has to look like owner/repo.")
+        }
+        if (address != null && address.host != server.host) throw AdminException(400, "$typed isn't on ${server.host}.")
+        val place = GitPlace(server.id, server.host, branch ?: now?.takeIf { it.git != null && same }?.git?.branch ?: GitPlace.BRANCH)
+        if (!GitPlace.isBranch(place.branch)) throw AdminException(400, "\"branch\" has to be the name of a branch.")
+        return Repo.parse(address?.path ?: typed, place) ?: throw AdminException(400, "\"repo\" has to look like owner/repo.")
+    }
+
+    /** By its ID, or by its name, which people know better. */
+    private fun gitServer(wanted: String): GitServer = host.settings.gitServers.run {
+        firstOrNull { it.id == wanted } ?: firstOrNull { it.name.equals(wanted, ignoreCase = true) }
+            ?: throw AdminException(400, "There is no git server \"$wanted\" on the phone. " + if (isEmpty()) "Add it there first, under Settings." else "There is ${joinToString(" and ") { it.name }}.")
+    }
 
     private fun days(name: String, value: JsonElement, range: IntRange) =
         (value as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull?.takeIf { it in range }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.provider.Settings
 import androidx.core.content.edit
 import io.github.lazydroidhost.app.deploy.Repo
+import io.github.lazydroidhost.app.git.GitServer
 import io.github.lazydroidhost.app.stats.VisitorIds
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -82,6 +83,8 @@ data class HostSettings(
     /** The same for the logs of the websites. With 0, there are none. */
     val siteLogDays: Int = 7,
     val admin: AdminSettings = AdminSettings(),
+    /** Where websites can come from, next to GitHub's releases. Without the passwords and keys. */
+    val gitServers: List<GitServer> = emptyList(),
 ) {
     fun site(id: String) = sites.firstOrNull { it.id == id }
 
@@ -136,6 +139,9 @@ data class HostSettings(
     fun usersOf(id: String): List<String> =
         sites.filter { it.certificate == id }.map { it.name } + if (admin.certificate == id) listOf("the admin page") else emptyList()
 
+    /** The websites that come from the git server with this [id]. */
+    fun sitesFrom(id: String): List<SiteSettings> = sites.filter { it.repo?.git?.server == id }
+
     /** The names of the web apps in the Runner with this [number]. */
     fun inRunner(number: Int): List<String> = sites.filter { it.runner == number }.map { it.name }
 
@@ -174,6 +180,10 @@ internal object SitesCodec {
     fun encode(sites: List<SiteSettings>): String = json.encodeToString(sites)
 
     fun decode(text: String): List<SiteSettings>? = runCatching { json.decodeFromString<List<SiteSettings>>(text) }.getOrNull()
+
+    fun encodeServers(servers: List<GitServer>): String = json.encodeToString(servers)
+
+    fun decodeServers(text: String): List<GitServer>? = runCatching { json.decodeFromString<List<GitServer>>(text) }.getOrNull()
 
     /** Hands the old switch for all websites on to each of them. */
     fun withLocalNetwork(sites: List<SiteSettings>, all: Boolean) = if (all) sites.map { it.copy(localNetwork = true) } else sites
@@ -227,6 +237,7 @@ class SettingsStore(private val context: Context) {
             statistics = prefs.getBoolean(STATISTICS, true),
             appLogDays = prefs.getInt(APP_LOG_DAYS, HostSettings().appLogDays),
             siteLogDays = prefs.getInt(SITE_LOG_DAYS, HostSettings().siteLogDays),
+            gitServers = prefs.getString(GIT_SERVERS, null)?.let(SitesCodec::decodeServers).orEmpty(),
         ),
     )
     val values: StateFlow<HostSettings> = _values.asStateFlow()
@@ -276,6 +287,7 @@ class SettingsStore(private val context: Context) {
         val settings = change(before).withHttpsPorts(before)
         prefs.edit {
             putString(SITES, SitesCodec.encode(settings.sites))
+            putString(GIT_SERVERS, SitesCodec.encodeServers(settings.gitServers))
             putBoolean(OWN_DOMAIN, settings.ownDomain)
             if (settings.tunnelToken != before.tunnelToken) {
                 putString(TUNNEL_TOKEN, settings.tunnelToken?.let(SecretBox::encrypt))
@@ -300,6 +312,7 @@ class SettingsStore(private val context: Context) {
 
     private companion object {
         const val SITES = "sites"
+        const val GIT_SERVERS = "git_servers"
         const val OWN_DOMAIN = "own_domain"
         const val TUNNEL_TOKEN = "tunnel_token"
 

@@ -1,8 +1,14 @@
 package io.github.lazydroidhost.app
 
 import android.app.Application
+import android.os.Build
 import android.util.Log
+import io.github.lazydroidhost.app.deploy.BothSources
 import io.github.lazydroidhost.app.deploy.GitHubReleases
+import io.github.lazydroidhost.app.git.BundledGit
+import io.github.lazydroidhost.app.git.GitSecrets
+import io.github.lazydroidhost.app.git.GitServers
+import io.github.lazydroidhost.app.git.GitSource
 import io.github.lazydroidhost.app.logs.Logs
 import io.github.lazydroidhost.app.logs.endings
 import io.github.lazydroidhost.app.program.ProgramValues
@@ -71,6 +77,10 @@ class HostApp : Application() {
     /** For HTTPS on the local network. */
     val certificates by lazy { Certificates(this) }
 
+    /** Where websites can come from, next to GitHub's releases. */
+    lateinit var gitServers: GitServers
+        private set
+
     lateinit var meters: PhoneMeters
         private set
     lateinit var statistics: Statistics
@@ -104,13 +114,16 @@ class HostApp : Application() {
             sites = { settings.values.value.sites.map { Statistics.Site(it.id, it.name, it.port) } },
         )
         val github = GitHubReleases(userAgent = "LazyDroidHost/${BuildConfig.VERSION_NAME}")
+        val git = BundledGit(File(applicationInfo.nativeLibraryDir, "libldhgit.so"), File(cacheDir, "git"))
+        val gitSecrets = GitSecrets(EncryptedStorage(this, "git"))
+        gitServers = GitServers(settings::update, gitSecrets, git, phone = "LazyDroidHost on ${Build.MODEL}")
         sites = HostedSites(
             context = this,
             settings = settings,
             problems = problems,
-            source = github,
+            source = BothSources(github, GitSource(git, { id -> settings.values.value.gitServers.firstOrNull { it.id == id } }, gitSecrets::get)),
             runners = runners,
-            values = ProgramValues(EncryptedStorage(this)),
+            values = ProgramValues(EncryptedStorage(this, "web-apps")),
             scope = scope,
             tell = { id, text -> logs.tellSite(id, text) },
             said = logs::printed,

@@ -41,6 +41,7 @@ const SYMBOLS = {
   overview: 'M4 11l8-7 8 7v9H4z',
   key: 'M8 11a4 4 0 1 1 0 8 4 4 0 0 1 0-8M11 12.2L20 4M16 7.5l3 3',
   program: 'M4 5h16v14H4zM8 10l2.5 2.5L8 15M13 15h3',
+  branch: 'M6 3v12M18 3a3 3 0 1 1 0 6 3 3 0 0 1 0-6M6 15a3 3 0 1 1 0 6 3 3 0 0 1 0-6M18 9c0 5-4 9-9 9',
 };
 
 function svg(tag, attributes, ...children) {

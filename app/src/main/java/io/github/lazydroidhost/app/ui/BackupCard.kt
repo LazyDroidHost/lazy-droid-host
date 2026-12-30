@@ -28,6 +28,7 @@ import io.github.lazydroidhost.app.BackupException
 import io.github.lazydroidhost.app.HostApp
 import io.github.lazydroidhost.app.HostSettings
 import io.github.lazydroidhost.app.SiteSettings
+import io.github.lazydroidhost.app.git.GitLogin
 import io.github.lazydroidhost.design.Muted
 import io.github.lazydroidhost.design.Section
 import io.github.lazydroidhost.design.StateMark
@@ -77,7 +78,7 @@ internal fun BackupCard(app: HostApp, settings: HostSettings) {
     Section("Backup", Symbol.SAVE) {
         Muted(
             "A file with your websites, their ports and all settings, for example to move to another phone. " +
-                "The token for your own domain, certificates and the admin page aren't in it.",
+                "The token for your own domain, the logins for git servers, certificates and the admin page aren't in it.",
         )
         result?.let { if (it.good) StateMark(it.text, Symbol.GOOD) else Wrong(it.text) }
         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -100,13 +101,16 @@ internal fun BackupCard(app: HostApp, settings: HostSettings) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 val lost = settings.sites.filter { site -> site.repo != null && backup.site(site.id)?.repo != site.repo }
-                Text("From the backup: ${names(backup.sites)}. The phone downloads their newest releases from GitHub.")
+                Text("From the backup: ${names(backup.sites)}. The phone downloads their newest versions.")
                 if (lost.isNotEmpty()) {
                     Text("Removed from this phone: ${names(lost)}.", color = MaterialTheme.colorScheme.error)
                 }
                 if (backup.ownDomain && settings.tunnelToken == null) {
                     Text("Your own domain needs its token again. If the old phone still runs, stop it first.")
                 }
+                val here = settings.gitServers.map { it.id }
+                val logins = backup.gitServers.filter { it.login != GitLogin.NONE && it.id !in here && backup.sitesFrom(it.id).isNotEmpty() }
+                if (logins.isNotEmpty()) Text("Then enter the login again for ${logins.joinToString { it.name }}, under Settings > Git servers. Until then, their websites can't be downloaded.")
                 val bare = backup.sites.filter { it.https && app.certificates[it.certificate]?.material == null }
                 if (bare.isNotEmpty()) Text("Choose a certificate for HTTPS again: ${names(bare)}. Until then, the local network can't open them.")
             }

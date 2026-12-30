@@ -36,6 +36,10 @@ jobs:
       - name: Build cloudflared for Android
         if: steps.cloudflared-cache.outputs.cache-hit != 'true'
         run: scripts/build-cloudflared.sh
+      - name: Test the git program, and build it for Android
+        run: |
+          (cd git && test -z "$(gofmt -l .)" && go vet ./... && go test ./...)
+          scripts/build-git.sh
       # The release variant is built too (with the debug key), so that a tagged release is never the
       # first time it is built.
       - name: Build, test and lint

@@ -11,38 +11,14 @@ You don't need your own website yet. This guide starts with a demo.
 
 ## 1. Install the app
 
-1. On the phone, open the [Releases page](https://github.com/LazyDroidHost/lazy-droid-host/releases).
-2. Find the release with the highest number. It isn't always at the top: GitHub may list `rc.10` below `rc.9`.
-   Under **Assets**, tap its file that ends in **`.apk`**. An APK is the installer of an Android app.
+1. On the phone, open the [newest release](https://github.com/LazyDroidHost/lazy-droid-host/releases/latest).
+2. Under **Assets**, tap the file that ends in **`.apk`**. An APK is the installer of an Android app.
 3. Open the downloaded file. Android asks whether your browser may install apps: allow it, go back, and tap
    **Install**.
 
 The app isn't on Google Play, so Google Play Protect may show a warning about an unknown app. If you want to go on, tap
-**More details**, then **Install anyway**.
-
-### Apps from unverified developers
-
-**During 2027, Android starts to ask for one more step.** Google is making Android check who has made an app, also if it
-doesn't come from Google Play. LazyDroidHost isn't registered with Google. Once the check reaches your phone, Android only
-installs and **updates** the app after you have allowed apps from unverified developers. You do that **once for each phone**, for
-all such apps:
-
-1. Turn on the phone's **Developer options**, and allow apps from unverified developers there.
-2. Confirm that nobody is telling you to do this, and restart the phone.
-3. **Come back after a day.** Confirm with your fingerprint, face or PIN, and allow it for 7 days or indefinitely. For updates,
-   choose indefinitely.
-4. Install the app. Android still warns you that the developer is unverified: tap **Install anyway**.
-
-You can turn **Developer options** off again afterwards. Installing over USB with `adb` works without any of this.
-
-The same goes for the [Runners](WEB-APPS.md#what-a-runner-is), which web apps need, and for
-[LDH Companion](https://github.com/LazyDroidHost/ldh-companion). Whether **Install automatically** still works without a tap then,
-we don't know yet.
-
-Google starts with a few app stores in January 2027, and adds other ways to install over several months, without a date for
-each country. If you want to be ready, do it before you need it, above all on a phone that is hard to get to. This is what
-Google said in December 2026: see its
-[questions and answers](https://developer.android.com/developer-verification/guides/faq#advanced-flow).
+**More details**, then **Install anyway**. During 2027, Android starts to ask for
+[one more step, once for each phone](#apps-from-unverified-developers).
 
 ## 2. Start it
 
@@ -86,20 +62,27 @@ below it. To encrypt these connections too, see [HTTPS on your own network](HTTP
 ## 5. Use your own website
 
 The phone doesn't build websites. It installs finished ones from GitHub **releases**, which are versions that you publish.
-Your repository has to be public, and each release needs a file named `site.zip` with the website in it.
+Each release needs a file named `site.zip` with the website in it.
 
 - **Starting from zero?** With a GitHub account, open the
   [demo](https://github.com/LazyDroidHost/demo-static-generic) and select **Fork** to get your own copy. On its
   **Actions** tab, allow the workflows, which are the steps that build the website. Its
   [README](https://github.com/LazyDroidHost/demo-static-generic#readme) says how to publish a release and what to
   change for your own pages.
-- **You have a website already?** The [site package format](SITE-PACKAGE.md) says what goes into the zip.
+- **You have a website or web app already?** [Bring your own](BRING-YOUR-OWN.md) says if it fits and what to change. An AI
+  agent can do it for you: there is a text to copy.
 
-Then enter your repository in the app: on the website's **Settings**, tap **Change**. From now on, publish a new release, and the phone installs it within
-about 15 minutes.
+- **Your repository is private, or not on GitHub?** That works too, with a key or a password: see
+  [Private repositories and other git servers](GIT.md).
+
+Then enter your repository in the app: on the website's **Settings**, tap **Change**. From now on, publish a new release, and
+the phone installs it within about 15 minutes.
 
 **More than one website?** Tap **Add a website**. Each one gets its own port, which is its door number on the phone.
 **Change order** lets you drag them into the order you like.
+
+**A web app instead of a website?** You add it the same way. [Web apps with a program](WEB-APPS.md#on-the-phone) says what else
+the phone asks you.
 
 ## 6. Leave the phone alone
 
@@ -124,6 +107,33 @@ time, Android asks you to allow the app to install apps. It only installs its ow
 With Android 12 or newer, the phone can do this alone: under **Settings** > **This app**, select **Install automatically**. During an
 update, the websites are offline for a few seconds, and temporary addresses change.
 
+**Had you installed a test version**, such as `v1.0.0-rc.3`? It moves on to the next full version by itself. From then on, you only
+get full versions.
+
+## Apps from unverified developers
+
+**During 2027, Android starts to ask for one more step.** Google is making Android check who has made an app, also if it
+doesn't come from Google Play. LazyDroidHost isn't registered with Google. Once the check reaches your phone, Android only
+installs and **updates** the app after you have allowed apps from unverified developers. You do that **once for each phone**, for
+all such apps:
+
+1. Turn on the phone's **Developer options**, and allow apps from unverified developers there.
+2. Confirm that nobody is telling you to do this, and restart the phone.
+3. **Come back after a day.** Confirm with your fingerprint, face or PIN, and allow it for 7 days or indefinitely. For updates,
+   choose indefinitely.
+4. Install the app. Android still warns you that the developer is unverified: tap **Install anyway**.
+
+You can turn **Developer options** off again afterwards. Installing over USB with `adb` works without any of this.
+
+The same goes for the [Runners](WEB-APPS.md#what-a-runner-is), which web apps need, and for
+[LDH Companion](https://github.com/LazyDroidHost/ldh-companion). Whether **Install automatically** still works without a tap then,
+we don't know yet.
+
+Google starts with a few app stores in January 2027, and adds other ways to install over several months, without a date for
+each country. If you want to be ready, do it before you need it, above all on a phone that is hard to get to. This is what
+Google said in December 2026: see its
+[questions and answers](https://developer.android.com/developer-verification/guides/faq#advanced-flow).
+
 ## Move to another phone
 
 1. On the old phone, under **Settings** > **Backup**, tap **Save to a file**. Send the file to the new phone, for example by email. There
@@ -134,6 +144,7 @@ update, the websites are offline for a few seconds, and temporary addresses chan
    the new phone are replaced, and the ones from the backup are downloaded again.
 4. If you use your own domain, enter the [token](OWN-DOMAIN.md#step-1-get-a-token) again. Your addresses stay the same.
 5. If you use [HTTPS](HTTPS.md), add the certificates again, and choose them for your websites.
+6. If you use [git servers](GIT.md), enter their logins again: the app marks them under **Settings** > **Git servers**.
 
 It's worth saving a backup even if you don't plan to move. Phones break.
 
@@ -145,12 +156,13 @@ It's worth saving a backup even if you don't plan to move. Phones break.
 | Android says that the developer isn't verified, also during an update | Allow such apps once on this phone: [Apps from unverified developers](#apps-from-unverified-developers) |
 | "... has no full release yet" | On GitHub, publish a release that isn't a draft or a pre-release |
 | "... has no site.zip yet" | The release needs a file with exactly that name. If GitHub is still building it, wait a few minutes |
+| Something about a git server, a branch or an SSH key | See [the guide for git servers](GIT.md#if-it-doesnt-work) |
 | The temporary address doesn't open | Some networks and ad blockers block `trycloudflare.com`. Try it on mobile data |
 | The temporary address is gone | It changes with every start. For one that stays, use [your own domain](OWN-DOMAIN.md) |
 | The website goes offline at night | Look at the battery settings in step 2. The [log of the app](LOGS.md) says since when, and often why |
 | The websites stay offline after an update or a restart | Open the app, and they come back. Then allow **Autostart** and turn battery saving off for the app, as in step 2 |
 | "Port ... can't be opened" | Another app uses it. Change the port in the website's **Settings** |
-| "Android didn't install it" during an update | Download the APK from the [Releases page](https://github.com/LazyDroidHost/lazy-droid-host/releases) and open it. Your settings stay |
+| "Android didn't install it" during an update | Download the APK from the [newest release](https://github.com/LazyDroidHost/lazy-droid-host/releases/latest) and open it. Your settings stay |
 
 Still stuck? Open an [issue](https://github.com/LazyDroidHost/lazy-droid-host/issues), with the version from **This
 app** and what the app says.

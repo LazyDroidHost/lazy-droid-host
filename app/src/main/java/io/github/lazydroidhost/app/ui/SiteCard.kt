@@ -4,22 +4,14 @@ import android.text.format.DateUtils
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.WindowInsets
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.ime
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.relocation.BringIntoViewRequester
-import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.foundation.selection.selectableGroup
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -32,12 +24,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.focus.onFocusChanged
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalFocusManager
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import io.github.lazydroidhost.app.HostApp
+import io.github.lazydroidhost.app.HostSettings
 import io.github.lazydroidhost.app.SiteSettings
 import io.github.lazydroidhost.app.UpdateMode
 import io.github.lazydroidhost.app.deploy.Activity
@@ -66,6 +55,7 @@ internal fun SiteCard(deployer: Deployer, status: DeployStatus, settings: SiteSe
             Button(onClick = setUp) { Text("Set up") }
         } else {
             SelectionContainer { Text("$repo") }
+            repo.git?.let { Muted("Branch ${it.branch}") }
             val checked = status.record.takeIf { it.repo == repo.toString() }?.checkedAt?.let { "Last checked ${ago(it)}" }
             status.live?.let { SymbolRow(Symbol.GOOD, "${it.tag} is live", checked, tint = if (asleep) MaterialTheme.colorScheme.onSurfaceVariant else palette.good) }
             // A record of another repository is history until the first check of this one is done.
@@ -78,6 +68,8 @@ internal fun SiteCard(deployer: Deployer, status: DeployStatus, settings: SiteSe
 /** Which repository the website comes from, and what happens with its new releases. */
 @Composable
 internal fun SourceCard(
+    app: HostApp,
+    all: HostSettings,
     deployer: Deployer,
     status: DeployStatus,
     settings: SiteSettings,
@@ -89,8 +81,8 @@ internal fun SourceCard(
     val repo = settings.repo
     Section("Website", Symbol.WEBSITE) {
         if (repo == null || editing) {
-            RepoField(
-                initial = repo?.toString() ?: settings.typedRepo,
+            RepoForm(
+                app, all, repo, settings.typedRepo,
                 // Kept for a new website, so going back, for example to add its route, doesn't lose it.
                 onType = { text -> if (repo == null) change { it.copy(typedRepo = text) } },
                 onCancel = { editing = false }.takeIf { repo != null },
@@ -100,11 +92,14 @@ internal fun SourceCard(
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("$repo", Modifier.weight(1f), style = MaterialTheme.typography.bodyLarge)
+                Column(Modifier.weight(1f)) {
+                    Text("$repo", style = MaterialTheme.typography.bodyLarge)
+                    repo.git?.let { place -> Muted("Branch ${place.branch}" + all.gitServers.firstOrNull { it.id == place.server }?.let { ", with the login ${it.name}" }.orEmpty()) }
+                }
                 TextButton(onClick = { editing = true }) { Text("Change") }
             }
             HorizontalDivider()
-            Text("New releases", style = MaterialTheme.typography.titleMedium)
+            Text(if (repo.git == null) "New releases" else "New versions", style = MaterialTheme.typography.titleMedium)
             Modes(settings.updates) { mode ->
                 change { it.copy(updates = mode) }
                 if (mode != UpdateMode.OFF) deployer.check(repo, install = mode == UpdateMode.AUTOMATIC)
@@ -142,48 +137,6 @@ private fun Unsigned(allowed: Boolean, waits: String?, change: (Boolean) -> Unit
         confirmButton = { TextButton(onClick = { asking = false; change(true) }) { Text("Allow") } },
         dismissButton = { TextButton(onClick = { asking = false }) { Text("Cancel") } },
     )
-}
-
-@Composable
-private fun RepoField(initial: String, onType: (String) -> Unit, onCancel: (() -> Unit)?, onSave: (Repo) -> Unit) {
-    val focus = LocalFocusManager.current
-    var text by rememberSaveable { mutableStateOf(initial) }
-    val repo = Repo.parse(text)
-
-    // The keyboard would otherwise cover the button that belongs to the field.
-    val buttons = remember { BringIntoViewRequester() }
-    var focused by remember { mutableStateOf(false) }
-    val keyboardHeight = WindowInsets.ime.getBottom(LocalDensity.current)
-    LaunchedEffect(focused, keyboardHeight) {
-        if (focused && keyboardHeight > 0) buttons.bringIntoView()
-    }
-
-    fun save() {
-        if (repo == null) return
-        focus.clearFocus()
-        onSave(repo)
-    }
-    Muted("A public GitHub repository whose releases have a site.zip, or for web apps with a program, an ldh-app.zip.")
-    OutlinedTextField(
-        value = text,
-        onValueChange = {
-            text = it
-            onType(it)
-        },
-        label = { Text("Repository") },
-        placeholder = { Text("owner/repo") },
-        isError = text.isNotBlank() && repo == null,
-        singleLine = true,
-        keyboardOptions = KeyboardOptions(
-            autoCorrectEnabled = false, keyboardType = KeyboardType.Uri, imeAction = ImeAction.Done,
-        ),
-        keyboardActions = KeyboardActions(onDone = { save() }),
-        modifier = Modifier.fillMaxWidth().onFocusChanged { focused = it.isFocused },
-    )
-    Row(Modifier.bringIntoViewRequester(buttons), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        Button(enabled = repo != null, onClick = ::save) { Text("Install") }
-        if (onCancel != null) TextButton(onClick = onCancel) { Text("Cancel") }
-    }
 }
 
 @Composable

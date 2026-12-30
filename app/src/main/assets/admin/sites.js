@@ -132,13 +132,35 @@ function problem(entry) {
   return el('li', {}, entry.message, muted(`${what}${site ? ` of ${site}` : ''}, ${ago(entry.since)}. `, entry.until ? 'Solved.' : 'Not solved yet.'));
 }
 
+const FROM_RELEASES = 'A public GitHub repository whose releases have a site.zip, or for web apps with a program, an ldh-app.zip.';
+const FROM_BRANCH = 'The branch needs the finished files: those of a website, or an ldh-app.zip for a web app with a program. Each new commit there is a new version.';
+
+/** Where a website comes from. Git servers are only added on the phone: here, their logins would travel. */
+function sourceFields(site) {
+  const { gitServers } = status;
+  const text = (id, value, placeholder) => el('input', { id, value, placeholder, autocapitalize: 'none', autocomplete: 'off', spellcheck: 'false', required: true });
+  const repo = text('repo', site?.gitServer ? site.repo.slice(site.repo.indexOf('/') + 1) : site?.repo || '', 'owner/repo');
+  const hint = el('p', { class: 'small muted' });
+  const branch = el('div', { class: 'stack' }, el('label', { for: 'branch' }, 'Branch'), text('branch', site?.branch || 'ldh'));
+  const from = select('from', site?.gitServer || '', [['', 'GitHub releases'], ...gitServers.map((one) => [one.id, one.name])], () => show());
+  const show = () => {
+    branch.hidden = !from.value;
+    hint.textContent = from.value ? FROM_BRANCH : FROM_RELEASES;
+  };
+  show();
+  return [gitServers.length > 0 && [el('label', { for: 'from' }, 'From'), from], el('label', { for: 'repo' }, 'Repository'), repo, branch, hint];
+}
+
+/** What the fields above say. A whole address of a repository finds its git server by itself. */
+function typedSource() {
+  const gitServer = $('from')?.value;
+  const repo = $('repo').value.trim();
+  return gitServer ? { repo, gitServer, branch: $('branch').value.trim() } : { repo };
+}
+
 function addSite() {
-  form('Add a website', [
-    el('label', { for: 'repo' }, 'Repository'),
-    el('input', { id: 'repo', placeholder: 'owner/repo', autocapitalize: 'none', autocomplete: 'off', spellcheck: 'false', required: true }),
-    muted('A public GitHub repository whose releases have a site.zip, or for web apps with a program, an ldh-app.zip.'),
-  ], 'Install', async () => {
-    const added = await send('POST', 'sites', { repo: $('repo').value });
+  form('Add a website', sourceFields(), 'Install', async () => {
+    const added = await send('POST', 'sites', typedSource());
     // There one can watch it arrive.
     if (added.id) goTo('websites', added.id);
     return added;
@@ -216,7 +238,7 @@ function overviewCards(site) {
   const numbers = visitors(site);
   return [
     card('Website', 'website',
-      site.repo ? el('p', {}, el('a', { href: `https://github.com/${site.repo}`, target: '_blank', rel: 'noopener noreferrer' }, site.repo)) : el('p', { class: 'muted' }, 'Nothing is installed yet. Visitors see a welcome page.'),
+      site.gitServer ? el('p', {}, site.repo, muted(`Branch ${site.branch}`)) : site.repo ? el('p', {}, el('a', { href: `https://github.com/${site.repo}`, target: '_blank', rel: 'noopener noreferrer' }, site.repo)) : el('p', { class: 'muted' }, 'Nothing is installed yet. Visitors see a welcome page.'),
       site.live ? line('good', `${site.live} is live`, checked, null, asleep() ? 'quiet' : 'good') : site.repo && line('time', 'Not live yet', checked),
       site.diskBytes > 0 && line('storage', `${size(site.diskBytes)} of storage`, 'All versions on the phone'),
       activity(site),
@@ -267,11 +289,13 @@ function siteSettingCards(site) {
   const path = `sites/${site.id}`;
   const change = (changes) => send('PATCH', path, changes);
   const domain = site.addresses.find((address) => address.kind === 'domain');
-  const remove = () => ask(`Remove ${site.name}?`, `It goes offline, and its versions are deleted from the phone${site.program ? ', with all the data it has stored' : ''}. The repository on GitHub stays as it is.`, 'Remove',
+  const remove = () => ask(`Remove ${site.name}?`, `It goes offline, and its versions are deleted from the phone${site.program ? ', with all the data it has stored' : ''}. The repository stays as it is.`, 'Remove',
     async () => { if (await send('DELETE', path, undefined, 'Removed.')) goTo('websites'); }, 'danger');
   return [
     card('Website', 'website',
-      field('site-repo', 'Repository', site.repo || '', { placeholder: 'owner/repo', yes: 'Install', hint: 'A public GitHub repository whose releases have a site.zip, or for web apps with a program, an ldh-app.zip.' }, (repo) => change({ repo: repo.trim() })),
+      status.gitServers.length ? line(site.gitServer ? 'branch' : 'website', site.repo || 'No repository yet', site.gitServer && `Branch ${site.branch}, with the login ${status.gitServers.find((one) => one.id === site.gitServer)?.name || 'that is gone'}`,
+        button('Change', null, () => form('Where it comes from', sourceFields(site), 'Install', () => change(typedSource())), { focus: 'site-repo' }))
+        : field('site-repo', 'Repository', site.repo || '', { placeholder: 'owner/repo', yes: 'Install', hint: FROM_RELEASES }, (repo) => change({ repo: repo.trim() })),
       el('hr'),
       el('h3', {}, 'New releases'),
       radios('New releases', MODES, site.updates, (updates) => change({ updates })),
@@ -311,7 +335,7 @@ function httpsRows(site, change) {
   const { certificates } = status;
   if (!certificates.length) return line('key', 'HTTPS', 'Off. It needs a certificate first: on the phone, under Connect.');
   const chosen = certificates.find((one) => one.id === site.certificate);
-  const pick = select('site-certificate', chosen?.id || '', { ...(!chosen && { '': 'Choose one' }), ...Object.fromEntries(certificates.map((one) => [one.id, one.name])) },
+  const pick = select('site-certificate', chosen?.id || '', [...(chosen ? [] : [['', 'Choose one']]), ...certificates.map((one) => [one.id, one.name])],
     async (event) => { if (!event.target.value || !await change({ certificate: event.target.value, https: true })) { shown = ''; render(); } });
   return [
     toggle('key', 'HTTPS', 'Encrypts the connections on the local network. Other devices then need the address with https. The tunnels go on as before.', site.https,
@@ -364,7 +388,7 @@ function editAppSettings(id) {
     const note = !one.secret || !one.filled ? '' : one.generated ? 'Saved. The phone made it up, unless somebody typed one. ' : 'Saved. ';
     return [
       el('label', { for: id }, one.label + (needed ? ' (needed)' : '')),
-      one.type === 'choice' ? select(id, one.value ?? '', { ...(one.value == null && { '': 'Choose one' }), ...Object.fromEntries(one.choices.map((text) => [text, text])) })
+      one.type === 'choice' ? select(id, one.value ?? '', [...(one.value == null ? [['', 'Choose one']] : []), ...one.choices.map((text) => [text, text])])
         : el('input', {
           id, type: one.secret ? 'password' : 'text', inputmode: one.type === 'number' ? 'decimal' : null, value: one.secret ? '' : one.value ?? '',
           placeholder: one.secret && one.filled ? 'Type to replace it' : null, autocomplete: one.secret ? 'new-password' : 'off', required: needed, spellcheck: 'false',

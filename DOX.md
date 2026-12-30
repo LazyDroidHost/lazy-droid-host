@@ -231,6 +231,7 @@ When the owning doc lies inside a nested root, make the update there — but say
 - **Admin guide and API** — how to reach the admin page, protect it and connect `ldh`, and the reference for programs. The app and the admin page link to `docs/ADMIN.md` and its Access section on `main`, so don't move or rename them. Start: `docs/ADMIN.md`. Files: `docs/API.md`, `app/src/main/java/io/github/lazydroidhost/app/admin/`. `ldh` and its commands are in `LazyDroidHost/ldh-cli`, and the companion app is in `LazyDroidHost/ldh-companion`.
 - **HTTPS guide** — encrypted connections without the tunnel, certificates and fingerprints. `ldh` and LDH Companion ask people to compare what the app shows, so all three use the same words. The app links to this file on `main`, so don't move it. Start: `docs/HTTPS.md`. Files: `app/src/main/java/io/github/lazydroidhost/app/tls/`, `app/src/main/java/io/github/lazydroidhost/app/ui/HttpsCard.kt`.
 - **Own-domain guide** — the Cloudflare steps, in detail here and in short in the app. Keep both the same; the app links to this file on `main`, so don't move it. Start: `docs/OWN-DOMAIN.md`. Files: `app/src/main/java/io/github/lazydroidhost/app/ui/DomainGuide.kt`.
+- **Private repositories and other git servers** — logins, and a branch with finished files as the source of a website. The app and `ldh` link to the guide on `main`, so don't move it. Its words for buttons must match the app. Start: `docs/GIT.md`. Files: `git/`, `scripts/build-git.sh`, `app/src/main/java/io/github/lazydroidhost/app/git/`. Detail in ./git and ./app.
 - **Bundled cloudflared** — builds Cloudflare's tunnel program from source into `app/src/main/jniLibs/`, which Git ignores. Start: `scripts/build-cloudflared.sh`. Files: `scripts/cloudflared-version.txt`.
 - **Checks and signed releases** — tests, lint and a debug APK for each pull request; a signed APK for each tag. Start: `.github/workflows/release.yml`. Files: `.github/workflows/ci.yml`, `CONTRIBUTING.md`.
 
@@ -238,5 +239,6 @@ When the owning doc lies inside a nested root, make the update there — but say
 
 - app/ — the Android app: web server, release installer, tunnel, service and screens.
 - design/ — the look that this app shares with LDH Companion, which has a copy of it.
+- git/ — the small Go program that gets a branch from any git server.
 - runner/ — the small apps in which web apps run, apart from the main app and from each other.
 - site/ — the project's website, published with GitHub Pages.

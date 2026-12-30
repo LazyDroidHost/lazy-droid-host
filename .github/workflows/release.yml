@@ -39,6 +39,10 @@ jobs:
       - name: Build cloudflared for Android
         if: steps.cloudflared-cache.outputs.cache-hit != 'true'
         run: scripts/build-cloudflared.sh
+      - name: Test the git program, and build it for Android
+        run: |
+          (cd git && test -z "$(gofmt -l .)" && go vet ./... && go test ./...)
+          scripts/build-git.sh
 
       - name: Read the signing key
         env:
@@ -67,7 +71,9 @@ jobs:
           fi
           ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleRelease
           for abi in arm64-v8a armeabi-v7a; do
-            unzip -l app/build/outputs/apk/release/app-release.apk | grep -q "lib/$abi/libcloudflared.so"
+            for program in cloudflared ldhgit; do
+              unzip -l app/build/outputs/apk/release/app-release.apk | grep -q "lib/$abi/lib$program.so"
+            done
           done
           mkdir dist
           cp app/build/outputs/apk/release/app-release.apk "dist/$name"

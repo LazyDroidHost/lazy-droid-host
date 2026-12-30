@@ -92,24 +92,24 @@ class GitHubReleasesTest {
 
     @Test fun `takes the checksum from the API`() {
         api("v1", """{"tag_name":"v1","assets":[{"name":"other.zip"},{"name":"site.zip","size":7561,"digest":"sha256:$hash","state":"uploaded"}]}""")
-        assertEquals(SiteAsset(hash, 7561), github.siteAsset(repo, "v1"))
+        assertEquals(SiteAsset(hash, 7561), github.siteAsset(repo, "v1", File("unused")))
     }
 
     @Test fun `falls back to SHA256SUMS when the API refuses or has no digest`() {
         val sums = "${"cd".repeat(32)}  other.zip\n$hash *site.zip\n"
         answers["/me/site/releases/download/v1/SHA256SUMS.txt"] = MockResponse().setBody(sums)
         answers["/api/repos/me/site/releases/tags/v1"] = MockResponse().setResponseCode(403)
-        assertEquals(SiteAsset(hash, null), github.siteAsset(repo, "v1"))
+        assertEquals(SiteAsset(hash, null), github.siteAsset(repo, "v1", File("unused")))
         api("v1", """{"assets":[{"name":"site.zip","size":5,"digest":null}]}""")
-        assertEquals(SiteAsset(hash, 5), github.siteAsset(repo, "v1"))
+        assertEquals(SiteAsset(hash, 5), github.siteAsset(repo, "v1", File("unused")))
     }
 
     @Test fun `waits for a file that isn't there yet`() {
         api("v1", """{"assets":[]}""")
-        assertThrows(NotNowException::class.java) { github.siteAsset(repo, "v1") }
+        assertThrows(NotNowException::class.java) { github.siteAsset(repo, "v1", File("unused")) }
         api("v1", """{"assets":[{"name":"site.zip","state":"starter","digest":"sha256:$hash"}]}""")
-        assertThrows(NotNowException::class.java) { github.siteAsset(repo, "v1") }
-        assertThrows(NotNowException::class.java) { github.siteAsset(repo, "v2") }
+        assertThrows(NotNowException::class.java) { github.siteAsset(repo, "v1", File("unused")) }
+        assertThrows(NotNowException::class.java) { github.siteAsset(repo, "v2", File("unused")) }
         assertThrows(NotNowException::class.java) { github.download(repo, "v2", "site.zip", File(temp.root, "x")) { _, _ -> } }
     }
 
@@ -144,10 +144,10 @@ class GitHubReleasesTest {
 
     @Test fun `prefers a web app over plain files`() {
         api("v1", """{"assets":[{"name":"site.zip","digest":"sha256:${"cd".repeat(32)}"},{"name":"ldh-app.zip","size":3,"digest":"sha256:$hash"}]}""")
-        assertEquals(SiteAsset(hash, 3, "ldh-app.zip"), github.siteAsset(repo, "v1"))
+        assertEquals(SiteAsset(hash, 3, "ldh-app.zip"), github.siteAsset(repo, "v1", File("unused")))
         // Without the API.
         answers["/me/site/releases/download/v2/SHA256SUMS.txt"] = MockResponse().setBody("$hash  ldh-app.zip\n")
-        assertEquals(SiteAsset(hash, null, "ldh-app.zip"), github.siteAsset(repo, "v2"))
+        assertEquals(SiteAsset(hash, null, "ldh-app.zip"), github.siteAsset(repo, "v2", File("unused")))
         assertNull(github.signature(repo, "v1"))
         answers["/me/site/releases/download/v1/ldh-app.zip.sig"] = MockResponse().setBody("signed")
         assertEquals("signed", github.signature(repo, "v1"))

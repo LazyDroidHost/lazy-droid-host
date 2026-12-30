@@ -1,7 +1,7 @@
 # Design
 
-The decisions behind LazyDroidHost, and the reasons. Most of it isn't built yet; the
-[roadmap](ROADMAP.md) shows how far it is.
+The decisions behind LazyDroidHost, and the reasons. It's for people who want to change the app, or who want to know why
+it works the way it does. What comes next is on the [roadmap](ROADMAP.md).
 
 ## The idea
 
@@ -10,7 +10,7 @@ finished result. That gives us:
 
 - **No build tools on the phone.** It downloads a zip and serves it.
 - **No inbound deploy requests.** The phone asks GitHub; nothing asks the phone. There is no deploy token
-  to leak and no admin page to protect.
+  to leak. The [admin page](#admin-page) is a convenience, and off at first.
 - **Rollback for free.** Each version is a complete folder that never changes, so going back is a switch.
 
 ## Parts
@@ -31,6 +31,7 @@ flowchart LR
 | Part | Notes |
 | --- | --- |
 | Web server | Ktor with the CIO engine, inside the app. One for each website. The first listens on `127.0.0.1:8090`. Each can be opened to the local network by itself |
+| Git program | Gets a branch from any git server, built from `git/` and shipped in the APK. Runs only for a moment |
 | Tunnel | cloudflared, built from source and shipped in the APK. One child process for your own domain, and one for each temporary address |
 | Deployer | Finds, downloads, checks and unpacks releases, and switches versions |
 | Service | Foreground service with wake and Wi-Fi locks; starts at boot |
@@ -39,10 +40,9 @@ flowchart LR
 | Runners | Small apps next to this one, in which the programs of web apps run |
 | Backup | Saves the settings to a file, and restores them |
 
-The tunnel, service, updater and backup code starts as a copy from
-[SMS Gateway for Android](https://github.com/jpbaking/sms-gateway-android), where it already runs. It becomes
-a shared library only once both apps have shipped with it, because until then we don't know which parts
-are really common.
+The tunnel, service, updater and backup code started as a copy from
+[LazyDroidSMS](https://github.com/LazyDroidSMS/lazy-droid-sms), where it already ran. A shared library would only pay off once
+it's clear which parts are really common.
 
 Until the first site is installed, the web server shows a welcome page that ships with the app.
 
@@ -56,6 +56,24 @@ redirect. The redirect's address ends in the newest tag. Only when the tag is ne
 for the file's SHA-256. If the API refuses, `SHA256SUMS.txt` has the same information.
 
 The default is one check every 15 minutes, plus a **Check now** button.
+
+## Private repositories and other git servers
+
+- **A branch, not releases.** Every git server has branches, and they need nothing but git. Releases work differently on each of them, need
+  another API and another kind of login, and a deploy key can't read them.
+- **The newest commit is the version.** The app remembers the commit's number, and shows the commit message if it looks like a version. A
+  commit never changes, so one that was refused is never fetched again.
+- **A small program of its own speaks git.** It's in [`git/`](../git/), written in Go with go-git, and built like cloudflared. The app starts it
+  for each check, and hands it the order and the login on its input. So neither git nor a big Java library has to be in the app, and what a
+  server sends is read outside of it. It only gets the newest commit, not the history.
+- **What comes out is a package,** a `site.zip` or an `ldh-app.zip`. From there on, everything is the same as for a release: the limits, the
+  signatures, the way back.
+- **Servers in the settings, secrets apart.** The passwords and keys are encrypted with a key from the Android Keystore. The API, the logs and the
+  backups only have the rest, and only the app's own screens take a login. A website keeps the ID of its git server, so a new login works for all
+  of them.
+- **Trusted once, then pinned.** Nobody vouches for an SSH server or a certificate that was made at home. So the user compares its fingerprint, and
+  from then on only that one is accepted. Those of GitHub and GitLab are built in. A password never follows a redirect to another server.
+- **The branch isn't part of the name.** A web app keeps its data when somebody moves it from a test branch to the real one.
 
 ## Installing a version
 
@@ -97,7 +115,7 @@ website also works without one. A path prefix would break links that start with 
   its port. The app learns the hostnames from Cloudflare, so nobody has to type them, and warns if one points to a
   port that no website uses. The token is stored encrypted with a key from the Android Keystore.
 - **Try it out:** a temporary `trycloudflare.com` address with no account, switched on for each website by itself.
-  Each needs a tunnel of its own, because Cloudflare gives out one address per tunnel. SMS Gateway dropped these because
+  Each needs a tunnel of its own, because Cloudflare gives out one address per tunnel. LazyDroidSMS dropped these because
   exposing an SMS API by accident is dangerous. For a public website, being public is the purpose.
   Some ad and malware blocklists block these addresses, because they are also abused.
 
@@ -282,7 +300,7 @@ data too:
 
 ## Android versions
 
-- **Minimum: Android 9** (API 28), like SMS Gateway.
+- **Minimum: Android 9** (API 28), like LazyDroidSMS.
 - **Target: Android 16** (API 36). From target 37, apps need an extra permission for the local network.
 - **Not on Google Play.** A foreground service like this is hard to get approved there, and the runner breaks
   its rule against downloaded code.

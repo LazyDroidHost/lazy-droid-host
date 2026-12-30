@@ -44,7 +44,6 @@ everything back. Temporary addresses are new ones then.
 - Both answer once it's done. Asking for what is already the case does no harm.
 - It stays like that after a restart of the phone or an update of the app.
 - While the websites are asleep, the phone doesn't look for new releases by itself. `check` and `install` still work.
-- `awake` is missing in versions up to beta 19. There, a stop on the phone also ended the API.
 
 ## A website
 
@@ -54,6 +53,8 @@ everything back. Temporary addresses are new ones then.
   "name": "blog",
   "position": 1,
   "repo": "me/blog",
+  "gitServer": null,
+  "branch": null,
   "port": 8090,
   "updates": "automatic",
   "singlePageApp": false,
@@ -80,15 +81,18 @@ everything back. Temporary addresses are new ones then.
 }
 ```
 
-- `PATCH` takes `repo`, `port`, `updates` (`automatic`, `ask` or `off`), `singlePageApp`, `localNetwork`,
+- `PATCH` takes `repo`, `gitServer`, `branch`, `port`, `updates` (`automatic`, `ask` or `off`), `singlePageApp`, `localNetwork`,
   `temporaryAddress`, `position`, `runner`, `https`, `httpsPort`, `certificate` and `allowUnsigned`. A request with a mistake
   changes nothing.
+- `repo` is `owner/repo` for GitHub's releases. For a website from a [git server](GIT.md), the name of that comes first, as in
+  `git.example.com/me/blog`. `gitServer` is then the ID of one of the `gitServers` in `status`, and `branch` the one with the files.
+- To change that, send `repo` as the address for `git clone`: the phone finds its git server. Or send `owner/repo` with `gitServer`, which can also be
+  its name. `null` goes back to GitHub's releases. Without `branch`, it's `ldh`. The same works for `POST sites`.
 - With `https`, the [local network needs HTTPS](HTTPS.md), at `httpsPort`. `certificate` is the ID of one of the `certificates` in
   `status`. In a `PATCH`, its name works too.
 - With `allowUnsigned`, the phone also installs [web apps without a signature](WEB-APPS.md#without-a-signature) from this repository. A
   new `repo` switches it off again, unless the same request switches it on. `unsigned` is the tag of a release that waits because of
   that, or null.
-- These fields for HTTPS and signatures are missing in versions up to 0.1.0-beta.23.
 - `position` is the website's place in the list, from 1. The ones between its old and its new place move by one.
 - `kind` is `domain`, `temporary` or `local`.
 - `activity` is `idle`, `checking`, `downloading` or `unpacking`.
@@ -143,6 +147,21 @@ them**, so that a key never travels.
 - `kind` is `self-signed`, `pem` or `pkcs12`. `names` are the names and addresses that it's valid for.
 - `sites` and `admin` say who has chosen it.
 - `fingerprint` is SHA-256, as browsers show it. It's null if the phone can't read the certificate anymore.
+
+## Git servers
+
+`gitServers` in `status` lists those that [websites can come from](GIT.md). **Only the app itself can add, change or remove them**, so that
+a login never travels.
+
+```json
+{
+  "id": "96831672", "name": "git.example.com", "address": "ssh://git@git.example.com", "host": "git.example.com",
+  "login": "ssh-key", "publicKey": "ssh-ed25519 AAAA... LazyDroidHost on Pixel 4a", "ready": true, "sites": ["main"]
+}
+```
+
+- `login` is `ssh-key`, `password` or `none`. `publicKey` is what the git server has to know, and null for the others.
+- `ready` is false if the password or key isn't on the phone, as after restoring a backup.
 
 ## Statistics
 

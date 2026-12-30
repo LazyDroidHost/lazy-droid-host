@@ -101,7 +101,7 @@ unsigned releases**. That's handy for trying out a web app of your own.
 ## Making one
 
 **In short:** a Go or Rust program that listens on `HOST` and `PORT`, keeps its data in `LDH_DATA`, and is built for Android. `ldh`
-packs it with an `ldh.json` and signs it, and both files go into a GitHub release.
+packs it with an `ldh.json` and signs it, and both files go into a GitHub release, or into [a branch](GIT.md) of a private repository.
 
 ### 1. What the program has to do
 
@@ -302,7 +302,8 @@ Then sign each package for its release:
 ldh sign ldh-app.zip me/guestbook v1.0.0        # makes ldh-app.zip.sig
 ```
 
-A signature is only good for this file, this repository and this version.
+A signature is only good for this file, this repository and this version. On a [git server](GIT.md#a-web-app-with-a-program), the version is
+the commit message.
 
 **Don't rename the repository once people use the web app.** Phones with the old name refuse packages that are signed for the
 new one. And if somebody enters the new name, that's another web app for the phone, which starts without the old data.

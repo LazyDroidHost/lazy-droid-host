@@ -55,6 +55,7 @@ enum class Symbol(private val path: String) {
     KEY("M8 11a4 4 0 1 1 0 8 4 4 0 0 1 0-8M11 12.2L20 4M16 7.5l3 3"),
     PROGRAM("M4 5h16v14H4zM8 10l2.5 2.5L8 15M13 15h3"),
     GUIDE("M12 6c-2-1.5-5-2-8-1.5v13c3-0.5 6 0 8 1.5 2-1.5 5-2 8-1.5v-13c-3-0.5-6 0-8 1.5M12 6v13"),
+    BRANCH("M6 3v12M18 3a3 3 0 1 1 0 6 3 3 0 0 1 0-6M6 15a3 3 0 1 1 0 6 3 3 0 0 1 0-6M18 9c0 5-4 9-9 9"),
     ;
 
     val image: ImageVector by lazy {

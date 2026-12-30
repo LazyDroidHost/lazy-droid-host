@@ -13,11 +13,12 @@ You need **JDK 25** and the **Android SDK**. Android Studio installs both.
 ./gradlew testDebugUnitTest lintDebug        # unit tests and Android's own checks
 ```
 
-The public address needs cloudflared, which CI builds from source. Without it, the app still builds, and says that
-the phone isn't supported. To include it, install **Go** and the **Android NDK**, then:
+The public address needs cloudflared, and private repositories need the small program in `git/`. CI builds both from source. Without them, the app
+still builds, and says that the phone isn't supported. To include them, install **Go** and the **Android NDK**, then:
 
 ```sh
 ANDROID_NDK_HOME=/path/to/ndk scripts/build-cloudflared.sh    # version: scripts/cloudflared-version.txt
+ANDROID_NDK_HOME=/path/to/ndk scripts/build-git.sh            # for private repositories, from git/
 ```
 
 No Android SDK? Push a branch and open a pull request. CI builds it and attaches the APK to the run, as
@@ -43,6 +44,9 @@ adb forward tcp:8090 tcp:8090
 npm run check-host -- http://127.0.0.1:8090    # in the demo's folder, with the demo installed
 ```
 
+**Docs and website:** plain words and short sentences, for people without a technical background. The words for buttons are those of
+the app. The website is `site/index.html`, without a build step. A push to `main` that changes `site/` publishes it.
+
 ## Guidelines
 
 - **Android 9 (API 28) is the minimum.** Guard newer APIs with `Build.VERSION.SDK_INT` checks.
@@ -58,8 +62,8 @@ with its checksum.
 
 | Tag | Published as |
 | --- | --- |
-| `v0.1.0-dev.1`, `v0.1.0-beta.1` | Pre-release |
-| `v0.1.0` | Full release |
+| `v1.1.0-beta.1`, `v1.1.0-rc.1` | Pre-release |
+| `v1.1.0` | Full release |
 
 **Installed apps find the release by themselves**, by its tag and by the name of its APK. Don't change
 `lazydroidhost-<tag>.apk`, and don't publish a tag that isn't meant for everybody on that channel: test versions get
