@@ -9,9 +9,9 @@ puts them online through a built-in Cloudflare Tunnel, and installs each new rel
 **No root, no open ports, no server to rent.**
 
 <p align="center">
-  <picture><source media="(prefers-color-scheme: dark)" srcset="site/img/websites-dark.webp"><img src="site/img/websites-light.webp" alt="The Websites screen of LazyDroidHost: awake, with four websites online and the visitors of each." width="230" height="507" loading="lazy"></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="site/img/statistics-dark.webp"><img src="site/img/statistics-light.webp" alt="The Statistics screen: visitors, page views, requests and data sent in the last 24 hours, with a chart." width="230" height="507" loading="lazy"></picture>
-  <picture><source media="(prefers-color-scheme: dark)" srcset="site/img/connect-dark.webp"><img src="site/img/connect-light.webp" alt="The Connect screen: this phone, Cloudflare and everyone are connected, with the address of each website below." width="230" height="507" loading="lazy"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="site/img/websites-dark.webp"><img src="site/img/websites-light.webp" alt="The Websites screen of LazyDroidHost: awake, with four websites online and the visitors of each." width="210" height="463" loading="lazy"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="site/img/statistics-dark.webp"><img src="site/img/statistics-light.webp" alt="The Statistics screen: visitors, page views, requests and data sent in the last 24 hours, with a chart." width="210" height="463" loading="lazy"></picture>
+  <picture><source media="(prefers-color-scheme: dark)" srcset="site/img/connect-dark.webp"><img src="site/img/connect-light.webp" alt="The Connect screen: this phone, Cloudflare and everyone are connected, with the address of each website below." width="210" height="463" loading="lazy"></picture>
 </p>
 
 <p align="center">
