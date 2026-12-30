@@ -142,7 +142,7 @@ function sourceFields(site) {
   const repo = text('repo', site?.gitServer ? site.repo.slice(site.repo.indexOf('/') + 1) : site?.repo || '', 'owner/repo');
   const hint = el('p', { class: 'small muted' });
   const branch = el('div', { class: 'stack' }, el('label', { for: 'branch' }, 'Branch'), text('branch', site?.branch || 'ldh'));
-  const from = select('from', site?.gitServer || '', { '': 'GitHub releases', ...Object.fromEntries(gitServers.map((one) => [one.id, one.name])) }, () => show());
+  const from = select('from', site?.gitServer || '', [['', 'GitHub releases'], ...gitServers.map((one) => [one.id, one.name])], () => show());
   const show = () => {
     branch.hidden = !from.value;
     hint.textContent = from.value ? FROM_BRANCH : FROM_RELEASES;
@@ -336,7 +336,7 @@ function httpsRows(site, change) {
   const { certificates } = status;
   if (!certificates.length) return line('key', 'HTTPS', 'Off. It needs a certificate first: on the phone, under Connect.');
   const chosen = certificates.find((one) => one.id === site.certificate);
-  const pick = select('site-certificate', chosen?.id || '', { ...(!chosen && { '': 'Choose one' }), ...Object.fromEntries(certificates.map((one) => [one.id, one.name])) },
+  const pick = select('site-certificate', chosen?.id || '', [...(chosen ? [] : [['', 'Choose one']]), ...certificates.map((one) => [one.id, one.name])],
     async (event) => { if (!event.target.value || !await change({ certificate: event.target.value, https: true })) { shown = ''; render(); } });
   return [
     toggle('key', 'HTTPS', 'Encrypts the connections on the local network. Other devices then need the address with https. The tunnels go on as before.', site.https,
@@ -389,7 +389,7 @@ function editAppSettings(id) {
     const note = !one.secret || !one.filled ? '' : one.generated ? 'Saved. The phone made it up, unless somebody typed one. ' : 'Saved. ';
     return [
       el('label', { for: id }, one.label + (needed ? ' (needed)' : '')),
-      one.type === 'choice' ? select(id, one.value ?? '', { ...(one.value == null && { '': 'Choose one' }), ...Object.fromEntries(one.choices.map((text) => [text, text])) })
+      one.type === 'choice' ? select(id, one.value ?? '', [...(one.value == null ? [['', 'Choose one']] : []), ...one.choices.map((text) => [text, text])])
         : el('input', {
           id, type: one.secret ? 'password' : 'text', inputmode: one.type === 'number' ? 'decimal' : null, value: one.secret ? '' : one.value ?? '',
           placeholder: one.secret && one.filled ? 'Type to replace it' : null, autocomplete: one.secret ? 'new-password' : 'off', required: needed, spellcheck: 'false',

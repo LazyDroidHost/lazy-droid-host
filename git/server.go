@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-git/go-git/v5/plumbing/format/pktline"
 	"github.com/go-git/go-git/v5/plumbing/transport"
 	"github.com/go-git/go-git/v5/plumbing/transport/client"
 	githttp "github.com/go-git/go-git/v5/plumbing/transport/http"
@@ -203,7 +204,8 @@ func explain(err error) error {
 		return ours
 	case errors.Is(err, transport.ErrAuthenticationRequired), errors.Is(err, transport.ErrAuthorizationFailed), strings.Contains(text, "unable to authenticate"):
 		return &failure{wrongLogin, text, ""}
-	case errors.Is(err, transport.ErrRepositoryNotFound), errors.Is(err, transport.ErrEmptyRemoteRepository):
+	// Over SSH, some servers answer in words that git doesn't expect there, as Gitea does for a deploy key of another repository.
+	case errors.Is(err, transport.ErrRepositoryNotFound), errors.Is(err, transport.ErrEmptyRemoteRepository), errors.Is(err, pktline.ErrInvalidPktLen):
 		return &failure{noRepository, text, ""}
 	case errors.As(err, &dns):
 		return &failure{unreachable, "no-address", ""}

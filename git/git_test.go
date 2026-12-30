@@ -148,6 +148,10 @@ func serveSSH(connection net.Conn, config *ssh.ServerConfig, folder string) {
 				}
 				request.Reply(true, nil)
 				path := strings.Trim(strings.TrimPrefix(string(request.Payload[4:]), "git-upload-pack "), "'")
+				if strings.Contains(path, "forbidden") {
+					io.WriteString(channel, "Deploy Key: 1:phone is not authorized to read home/forbidden.\n")
+					return
+				}
 				command := exec.Command("git-upload-pack", filepath.Join(folder, path))
 				command.Stdout, command.Stderr = channel, channel.Stderr()
 				in, _ := command.StdinPipe()
@@ -276,6 +280,10 @@ func TestSSH(t *testing.T) {
 	if a, err := do(t, server.with(func(o *order) { o.Path = "home/plain" }), "look"); err != nil || a.Commit != commit {
 		t.Fatalf("%+v %v", a, err)
 	}
+
+	// Some servers say it in words.
+	_, err = do(t, server.with(func(o *order) { o.Path = "home/forbidden" }), "look")
+	wantFailure(t, err, noRepository)
 
 	stranger, _ := newKey("")
 	server.Key = stranger.Private

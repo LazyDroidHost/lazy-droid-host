@@ -415,8 +415,9 @@ function radios(label, options, chosen, choose) {
   }));
 }
 
+/** [options] are pairs of a value and its text. Not an object: that would put an ID that is a number first. */
 function select(id, value, options, onchange) {
-  return el('select', { id, onchange, 'data-focus': id }, Object.entries(options).map(([name, text]) => el('option', { value: name, selected: name === value }, text)));
+  return el('select', { id, onchange, 'data-focus': id }, options.map(([name, text]) => el('option', { value: name, selected: name === value }, text)));
 }
 
 const wrong = (text) => el('p', { class: 'wrong' }, symbol('warning'), el('span', { class: 'grow' }, text));
