@@ -73,8 +73,15 @@ class SiteFilesTest {
         assertEquals(page(".well-known/security.txt"), resolve("/.well-known/security.txt"))
     }
 
+    @Test fun `keeps the file with the headers to itself`() {
+        File(root, "_headers").writeText("/*")
+        File(root, "guide/_headers").writeText("a page about it")
+        for (spa in listOf(false, true)) listOf("/_headers", "/_headers/", "/%5fheaders").forEach { assertEquals(it, missing, resolve(it, spa)) }
+        assertEquals(page("guide/_headers"), resolve("/guide/_headers"))
+    }
+
     @Test fun `single-page app mode shows the start page for unknown addresses only`() {
-        assertEquals(page("index.html"), resolve("/user/42", spa = true))
+        assertEquals(page("index.html").copy(standsIn = true), resolve("/user/42", spa = true))
         assertEquals(page("guide/index.html"), resolve("/guide/", spa = true))
         listOf("/.env", "/../outside.txt").forEach { assertEquals(it, missing, resolve(it, spa = true)) }
     }

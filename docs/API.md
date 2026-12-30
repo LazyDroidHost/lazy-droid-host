@@ -68,7 +68,7 @@ everything back. Temporary addresses are new ones then.
   "live": "v1.2.0",
   "available": null,
   "versions": [
-    { "id": "v1.2.0-3b493402", "tag": "v1.2.0", "repo": "me/blog", "installedAt": 1798434609278, "live": true, "bytes": 812345 }
+    { "id": "v1.2.0-3b493402", "tag": "v1.2.0", "repo": "me/blog", "installedAt": 1798434609278, "live": true, "bytes": 812345, "warning": null }
   ],
   "addresses": [{ "kind": "domain", "url": "https://blog.example.com" }],
   "activity": "idle",
@@ -96,6 +96,7 @@ everything back. Temporary addresses are new ones then.
 - `position` is the website's place in the list, from 1. The ones between its old and its new place move by one.
 - `kind` is `domain`, `temporary` or `local`.
 - `activity` is `idle`, `checking`, `downloading` or `unpacking`.
+- `warning` says what in a version can't be used although it works, such as a line in its [`_headers`](SITE-PACKAGE.md#headers-of-your-own), or null.
 
 **For a [web app with a program](WEB-APPS.md)**, `program` says how that is doing:
 

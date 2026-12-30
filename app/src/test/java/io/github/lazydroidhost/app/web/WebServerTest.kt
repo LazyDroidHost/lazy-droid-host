@@ -96,6 +96,59 @@ class WebServerTest {
         assertEquals("GET, HEAD", post.getHeaderField("Allow"))
     }
 
+    @Test fun `protects every website a little`() {
+        listOf("/", "/nope", "/guide").forEach {
+            assertEquals(it, "SAMEORIGIN", request(it).getHeaderField("X-Frame-Options"))
+            assertEquals(it, "strict-origin-when-cross-origin", request(it).getHeaderField("Referrer-Policy"))
+        }
+    }
+
+    @Test fun `sends the headers that the website asks for, with every answer`() {
+        site = newSite("two").also {
+            File(it, "_headers").writeText("/*\n  X-Frame-Options: DENY\n  Content-Security-Policy: default-src 'self'\n  Cache-Control: max-age=60\n")
+        }
+        val etag = request("/").getHeaderField("ETag")
+        val answers = listOf(
+            200 to request("/"), 304 to request("/", headers = arrayOf("If-None-Match" to etag)), 206 to request("/digits.txt", headers = arrayOf("Range" to "bytes=2-5")),
+            200 to request("/", "HEAD"), 404 to request("/nope"), 307 to request("/guide"), 405 to request("/", "POST"),
+        )
+        for ((status, answer) in answers) {
+            assertEquals(status, answer.responseCode)
+            // One of each: with two different ones, browsers do something else than either of them says.
+            assertEquals("$status", listOf("DENY"), answer.headerFields["X-Frame-Options"])
+            assertEquals("$status", listOf("default-src 'self'"), answer.headerFields["Content-Security-Policy"])
+            assertEquals("$status", listOf(if (status < 300 || status == 304) "max-age=60" else "no-cache"), answer.headerFields["Cache-Control"])
+        }
+        assertEquals("lost two", request("/_headers").also { assertEquals(404, it.responseCode) }.body)
+    }
+
+    @Test fun `asks for HTTPS only if the visitor came that way`() {
+        fun policy(vararg headers: Pair<String, String>) = request("/", headers = headers).headerFields["Content-Security-Policy"]
+        assertNull("in the browser of the phone", policy())
+        assertEquals(listOf("upgrade-insecure-requests"), policy("X-Forwarded-Proto" to "https"))
+        assertNull(policy("X-Forwarded-Proto" to "http"))
+    }
+
+    @Test fun `nobody remembers for long what a single-page app says about an unknown address`() {
+        File(site, "_headers").writeText("/*\n  Cache-Control: max-age=60")
+        val app = WebServer { SiteFiles(site, singlePageApp = true) }
+        app.start(0, "127.0.0.1")
+        try {
+            port = runBlocking { app.port() }
+            assertEquals("max-age=60", request("/").getHeaderField("Cache-Control"))
+            assertEquals("no-cache", request("/user/42").getHeaderField("Cache-Control"))
+        } finally {
+            app.stop()
+        }
+    }
+
+    @Test fun `a new version brings its own headers`() {
+        File(site, "_headers").writeText("/*\n  X-One: 1")
+        assertEquals("1", request("/").getHeaderField("X-One"))
+        site = newSite("two")
+        assertNull(request("/").getHeaderField("X-One"))
+    }
+
     @Test fun `switches to another folder without a restart`() {
         val old = request("/").getHeaderField("ETag")
         site = newSite("two").also { File(it, "index.html").setLastModified(1_000) }

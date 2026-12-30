@@ -1,6 +1,5 @@
 package io.github.lazydroidhost.app.web
 
-import io.ktor.http.CacheControl
 import io.ktor.http.ContentType
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpMethod
@@ -36,6 +35,12 @@ class WebServer(
 ) : HttpServer(watch?.meter ?: EmptyCoroutineContext) {
     private val reading: CoroutineContext = watch?.let { Dispatchers.IO + it.meter } ?: Dispatchers.IO
 
+    /** Those of the folder that was served last. The files of a version never change, so they're read once. */
+    @Volatile private var headers: Pair<File, HeaderRules>? = null
+
+    private fun headersOf(root: File): HeaderRules =
+        headers?.takeIf { it.first == root }?.second ?: HeaderRules.read(root).also { headers = root to it }
+
     override fun Application.module() {
         if (watch != null) count(watch)
         install(AutoHeadResponse)
@@ -45,14 +50,15 @@ class WebServer(
     }
 
     private suspend fun ApplicationCall.serve() {
-        response.header("X-Content-Type-Options", "nosniff")
+        val files = site()
+        val found = files.resolve(request.path())
+        val isFile = request.httpMethod == HttpMethod.Get && found is Resolved.Page && !found.standsIn
+        headersOf(files.root).of(request.path(), isHttps, isFile).forEach { (name, value) -> response.header(name, value) }
         if (request.httpMethod != HttpMethod.Get) {
             response.header(HttpHeaders.Allow, "GET, HEAD")
             return respondText("Method not allowed", status = HttpStatusCode.MethodNotAllowed)
         }
-        // Browsers may keep a copy, but ask every time whether it's still current.
-        response.header(HttpHeaders.CacheControl, CacheControl.NoCache(null).toString())
-        when (val found = site().resolve(request.path())) {
+        when (found) {
             is Resolved.Page -> {
                 if (found.file.extension == "html") attributes.put(PAGE, Unit)
                 respond(FileContent(found.file, reading))

@@ -220,6 +220,16 @@ class AdminApiTest {
         assertEquals("This website has no repository yet.", call("POST", "sites/main/check").error(409))
     }
 
+    @Test fun `says what can't be used in a version, but not as a problem of the website`() {
+        val old = SiteVersion("v1-ab", "me/blog", "v1", "ab", 1000, warning = "Line 3")
+        val new = SiteVersion("v2-cd", "me/blog", "v2", "cd", 2000)
+        host.deploys["main"] = DeployStatus(versions = listOf(new, old), live = old)
+        val site = call("GET", "sites/main").read<SiteJson>()
+        assertEquals(listOf(null, "Line 3"), site.versions.map { it.warning })
+        // Otherwise "ldh install" would say that it failed.
+        assertEquals(emptyList<String>(), site.problems)
+    }
+
     @Test fun `changes settings`() {
         val token = Base64.getEncoder().encodeToString("""{"a":"1","t":"2","s":"3"}""".toByteArray())
         val after = call("PATCH", "settings", """{"startWithPhone":false,"appUpdates":"off","ownDomain":false,"tunnelToken":"run --token $token"}""").read<SettingsJson>()

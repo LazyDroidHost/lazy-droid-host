@@ -222,8 +222,9 @@ data class RunnerJson(val number: Int, val version: Long, val sites: List<String
 @Serializable
 data class RecentJson(val requests: Long, val visitors: Long, val views: Long, val bytes: Long)
 
+/** [warning] isn't among the problems of the website: whoever waits for an install would take it for a failure. */
 @Serializable
-data class VersionJson(val id: String, val tag: String, val repo: String, val installedAt: Long, val live: Boolean, val bytes: Long?)
+data class VersionJson(val id: String, val tag: String, val repo: String, val installedAt: Long, val live: Boolean, val bytes: Long?, val warning: String? = null)
 
 /** [kind] is domain, temporary or local. */
 @Serializable

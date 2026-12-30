@@ -30,6 +30,7 @@ class DeployerTest {
     private lateinit var deployer: Deployer
     private var clock = 1_000L
     private var allowsUnsigned = false
+    private val told = mutableListOf<String>()
 
     @Before fun start() {
         store = SiteStore(temp.newFolder("files"), "main")
@@ -37,7 +38,7 @@ class DeployerTest {
     }
 
     private fun newDeployer() =
-        Deployer(store, github, temp.newFolder(), CoroutineScope(Dispatchers.Default), programPackage = ProgramPackage(listOf("armeabi-v7a")), now = { clock++ }, allowsUnsigned = { allowsUnsigned })
+        Deployer(store, github, temp.newFolder(), CoroutineScope(Dispatchers.Default), programPackage = ProgramPackage(listOf("armeabi-v7a")), now = { clock++ }, tell = { told += it }, allowsUnsigned = { allowsUnsigned })
 
     private fun check(install: Boolean = true, retry: Boolean = false, from: Repo = repo, trust: Boolean = false) =
         runBlocking { deployer.check(from, install, retry, trust).join() }
@@ -130,6 +131,20 @@ class DeployerTest {
         github.publish("v2"); github.wrongChecksum += "v2"; check()
         assertEquals("v1", page)
         assertTrue(record.problem!!.contains("checksum"))
+    }
+
+    @Test fun `says which headers can't be used, and goes live all the same`() {
+        github.publish("v1", "index.html" to "v1", "_headers" to "/*\n  X-Frame-Options: DENY\n  Set-Cookie: a=b"); check()
+        assertEquals("v1", page)
+        assertNull(record.problem)
+        val warning = "Not everything in the file _headers can be used. Line 3: Set-Cookie can't be changed."
+        assertEquals(warning, deployer.status.value.live!!.warning)
+        assertEquals(listOf("v1 was installed, and is live now.", "v1: $warning"), told)
+        // Still there after a restart of the app and a check that finds nothing new.
+        deployer = newDeployer(); check()
+        assertEquals(warning, deployer.status.value.live!!.warning)
+        github.publish("v2", "index.html" to "v2", "_headers" to "/*\n  X-Frame-Options: DENY"); check()
+        assertNull(deployer.status.value.live!!.warning)
     }
 
     @Test fun `the next check doesn't undo a rollback, but a newer release installs`() {

@@ -130,6 +130,13 @@ class HttpsTest {
         assertEquals("PH", hits[1].country)
     }
 
+    @Test fun `a page over HTTPS asks for the rest over HTTPS, whatever somebody makes up`() {
+        val server = website()
+        val asks = "Content-Security-Policy: upgrade-insecure-requests\r\n"
+        assertTrue(encrypted(server).ask(more = "X-Forwarded-Proto: http\r\n").decodeToString().contains(asks))
+        assertFalse(plain(server).ask().decodeToString().contains("upgrade-insecure-requests"))
+    }
+
     @Test fun `a web app hears who it was and that it was encrypted, but nothing made up`() {
         val server = open(ProxyServer(watch) { program.localPort })
         val made = "Cf-Access-Authenticated-User-Email: boss@example.com\r\nX-Forwarded-For: 203.0.113.9\r\nX-Forwarded-Proto: http\r\n"

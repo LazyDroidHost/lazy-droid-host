@@ -213,6 +213,7 @@ private fun SiteSummary(
         }
         val record = deploy.record.takeIf { it.repo == settings.repo?.toString() }
         record?.problem?.let { Wrong(it) }
+        deploy.live?.warning?.let { Wrong(it) }
         record?.available?.let { Text("$it is ready to install.") }
         if (typed != null) {
             Text("$typed isn't installed yet.")

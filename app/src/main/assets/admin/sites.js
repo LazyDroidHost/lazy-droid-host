@@ -241,6 +241,7 @@ function overviewCards(site) {
       site.gitServer ? el('p', {}, site.repo, muted(`Branch ${site.branch}`)) : site.repo ? el('p', {}, el('a', { href: `https://github.com/${site.repo}`, target: '_blank', rel: 'noopener noreferrer' }, site.repo)) : el('p', { class: 'muted' }, 'Nothing is installed yet. Visitors see a welcome page.'),
       site.live ? line('good', `${site.live} is live`, checked, null, asleep() ? 'quiet' : 'good') : site.repo && line('time', 'Not live yet', checked),
       site.diskBytes > 0 && line('storage', `${size(site.diskBytes)} of storage`, 'All versions on the phone'),
+      site.versions.filter((version) => version.live && version.warning).map((version) => wrong(version.warning)),
       activity(site),
       el('div', { class: 'row' }, site.repo
         // As on the phone itself: with automatic updates, what it finds is installed.
