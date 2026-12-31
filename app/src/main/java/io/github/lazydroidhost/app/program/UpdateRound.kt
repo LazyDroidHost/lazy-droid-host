@@ -8,6 +8,8 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 /** What Android said to a Runner that it should install. */
@@ -44,10 +46,18 @@ class UpdateRound(
     /** Hands one to Android. The answer comes later, through [answered]. */
     private val install: (number: Int, asked: Boolean) -> Unit,
     private val patienceMs: Long = 3 * 60_000,
+    /** A round starts that somebody asked for. */
+    private val wanted: () -> Unit = {},
 ) {
+    private class Round(val kind: RoundKind) {
+        var job: Job? = null
+        var over = false
+    }
+
     private class Waiting(val number: Int, val answer: CompletableDeferred<RunnerAnswer>)
 
-    private var job: Job? = null
+    private val turn = Mutex()
+    private val rounds = mutableListOf<Round>()
     @Volatile private var kind = RoundKind.ALONE
 
     /** Whether somebody far away waits for the Runner with this [number]. */
@@ -60,23 +70,35 @@ class UpdateRound(
     /** The number of the one that is being updated right now. */
     val updating: StateFlow<Int?> = _updating.asStateFlow()
 
-    /** A tap starts over: Android's question may be gone without an answer. All others let the round before go on. */
+    /**
+     * A tap starts over: Android's question may be gone without an answer. Somebody far away waits until the app is done by itself,
+     * because that leaves out those it has tried before. Otherwise the round before goes on.
+     */
     @Synchronized
     fun start(kind: RoundKind) {
-        val before = job?.takeIf { it.isActive }
-        if (before != null && (kind != RoundKind.WATCHED)) return
-        before?.cancel()
-        this.kind = kind
-        job = scope.launch(Dispatchers.IO) {
-            before?.join()
-            try {
-                for (number in outdated()) if (!one(number, kind)) break
-            } finally {
-                waiting = null
-                _updating.value = null
-            }
+        val before = rounds.filter { !it.over }
+        if (kind == RoundKind.ALONE && before.isNotEmpty() || kind == RoundKind.REMOTE && before.any { it.kind != RoundKind.ALONE }) return
+        if (kind == RoundKind.WATCHED) before.forEach { it.job?.cancel() }
+        val round = Round(kind)
+        rounds += round
+        round.job = scope.launch(Dispatchers.IO) { turn.withLock { go(round) } }.also { job -> job.invokeOnCompletion { forget(round) } }
+    }
+
+    private suspend fun go(round: Round) {
+        try {
+            kind = round.kind
+            if (round.kind != RoundKind.ALONE) wanted()
+            for (number in outdated()) if (!one(number, round.kind)) break
+        } finally {
+            waiting = null
+            // First this, so that whoever sees that nothing is going on can start the next one.
+            synchronized(this) { round.over = true }
+            _updating.value = null
         }
     }
+
+    @Synchronized
+    private fun forget(round: Round) { rounds -= round }
 
     /** Whether to go on with the next one. */
     private suspend fun one(number: Int, kind: RoundKind): Boolean {
