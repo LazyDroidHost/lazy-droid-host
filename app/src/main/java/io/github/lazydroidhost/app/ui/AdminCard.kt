@@ -126,6 +126,7 @@ internal fun AdminCard(
 /** Right after a key was made. Later, nobody can see it again. */
 @Composable
 private fun FreshKey(title: String, key: String, about: String, done: () -> Unit) {
+    KeepScreenPrivate()
     val context = LocalContext.current
     Text(title, style = MaterialTheme.typography.titleMedium)
     SelectionContainer {

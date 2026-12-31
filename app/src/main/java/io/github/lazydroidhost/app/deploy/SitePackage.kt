@@ -11,6 +11,7 @@ import java.util.zip.ZipFile
 class SitePackage(
     private val maxFiles: Int = 20_000,
     private val maxBytes: Long = 1024L * 1024 * 1024,
+    private val maxDepth: Int = 50,
 ) {
     /** Unpacks [zip] into the empty folder [target]. Throws [RefusedException] if it breaks a rule, or has no file [first] at the top. */
     fun unpack(zip: File, target: File, first: String = "index.html") {
@@ -33,7 +34,7 @@ class SitePackage(
     }
 
     private fun unpack(zip: ZipFile, target: File) {
-        if (zip.size() > maxFiles) throw RefusedException("It has more than $maxFiles files.")
+        if (zip.size() > maxFiles) throw tooMany()
         val entries = zip.entries().toList()
         // Only an early hint, because a zip can lie about sizes. The real limit is below.
         val claimed = entries.sumOf { it.size.coerceAtLeast(0) }
@@ -41,19 +42,29 @@ class SitePackage(
         if (claimed + SPARE_BYTES > target.usableSpace) throw NotNowException("There isn't enough free space on this phone.")
 
         var written = 0L
+        // Folders count too: a zip can have a long path for each file, and so make many more of them than it has entries.
+        var created = 0
+        fun count() { if (++created > maxFiles) throw tooMany() }
         val buffer = ByteArray(64 * 1024)
         for (entry in entries) {
             val parts = entry.name.removeSuffix("/").split('/').filter { it != "." }
             if (parts.any { it.isEmpty() || it == ".." || it.any { c -> c == '\\' || c.isISOControl() } }) {
                 throw RefusedException("It has a file with an unsafe path: ${entry.name.take(100)}")
             }
-            val file = parts.fold(target) { dir, name -> File(dir, name) }
-            if (entry.isDirectory) {
-                if (!file.isDirectory && !file.mkdirs()) throw clash(entry.name)
-                continue
+            if (parts.size > maxDepth) throw RefusedException("It has folders nested more than $maxDepth levels deep.")
+            val folders = if (entry.isDirectory) parts else parts.dropLast(1)
+            val folder = folders.fold(target) { parent, name ->
+                File(parent, name).also {
+                    if (!it.isDirectory) {
+                        count()
+                        if (!it.mkdir()) throw clash(entry.name)
+                    }
+                }
             }
-            val parent = file.parentFile!!
-            if (!parent.isDirectory && !parent.mkdirs()) throw clash(entry.name)
+            if (entry.isDirectory) continue
+            // Without a name, such as ".", it would be the folder itself.
+            val file = File(folder, parts.lastOrNull() ?: throw clash(entry.name))
+            count()
             if (!file.createNewFile()) throw clash(entry.name)
             zip.getInputStream(entry).use { input ->
                 file.outputStream().use { output ->
@@ -70,6 +81,7 @@ class SitePackage(
     }
 
     private fun clash(name: String) = RefusedException("It has the same path twice: ${name.take(100)}")
+    private fun tooMany() = RefusedException("It has more than $maxFiles files.")
     private fun tooBig() = RefusedException("It unpacks to more than ${maxBytes / (1024 * 1024)} MB.")
 
     /**

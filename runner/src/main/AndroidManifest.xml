@@ -18,10 +18,13 @@
         android:label="LDH Runner ${number}"
         tools:targetApi="31">
 
-        <!-- Open to other apps, because the main app is one. RunnerService lets nobody else in. -->
+        <!--
+            Open to other apps, because the main app is one. Android only lets in who has the permission, which the main app
+            declares for apps with the same signature. onlyForHost() in RunnerService then lets in nobody but the main app.
+        -->
         <service
             android:name="io.github.lazydroidhost.runner.RunnerService"
             android:exported="true"
-            tools:ignore="ExportedService" />
+            android:permission="${host}.permission.RUNNER" />
     </application>
 </manifest>

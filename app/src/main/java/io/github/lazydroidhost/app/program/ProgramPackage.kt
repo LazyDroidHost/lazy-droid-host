@@ -41,8 +41,11 @@ class ProgramPackage(
 
     /** What a web app says about itself. Throws [RefusedException] if this version can't work with it. */
     fun manifest(folder: File): ProgramManifest {
+        val file = File(folder, MANIFEST)
+        // Before reading it: a huge one would take all the memory of the app.
+        if (file.length() > MAX_MANIFEST_BYTES) throw RefusedException("$MANIFEST is bigger than ${MAX_MANIFEST_BYTES / 1024} KB.")
         val manifest = try {
-            json.decodeFromString<ProgramManifest>(File(folder, MANIFEST).readText())
+            json.decodeFromString<ProgramManifest>(file.readText())
         } catch (e: IllegalArgumentException) {
             throw RefusedException("$MANIFEST can't be read: ${e.message?.lineSequence()?.first()?.take(200)}")
         }
@@ -67,6 +70,7 @@ class ProgramPackage(
 
     companion object {
         const val MANIFEST = "ldh.json"
+        private const val MAX_MANIFEST_BYTES = 256 * 1024L
         private const val ABI = "{abi}"
         private val HEALTH = Regex("/[!-~]{0,200}")
         private const val HEAD = 20

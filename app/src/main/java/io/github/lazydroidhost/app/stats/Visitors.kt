@@ -29,7 +29,7 @@ class VisitorIds(salt: ByteArray) {
     /** Null if [address] isn't an IP address. */
     fun of(address: String): Long? {
         // Only what can be an address, or Java would ask the DNS for it.
-        if (address.length > 45 || !NUMERIC.matches(address)) return null
+        if (address.length > 45 || !(isIpv4(address) || isIpv6(address))) return null
         val ip = runCatching { InetAddress.getByName(address.substringBefore('%')) }.getOrNull() ?: return null
         // With IPv6, one device changes the second half of its address all the time.
         val bytes = if (ip is Inet6Address) ip.address.copyOf(8) else ip.address
@@ -39,7 +39,31 @@ class VisitorIds(salt: ByteArray) {
     companion object {
         const val SALT_BYTES = 32
         private const val ALGORITHM = "HmacSHA256"
-        private val NUMERIC = Regex("[0-9.]+|[0-9A-Fa-f.]*:[0-9A-Fa-f:.]*(%.+)?")
+        private val GROUP = Regex("[0-9A-Fa-f]{1,4}")
+
+        private fun isIpv4(text: String): Boolean {
+            val parts = text.split('.')
+            return parts.size == 4 && parts.all { part -> part.length in 1..3 && part.all { it in '0'..'9' } && part.toInt() <= 255 }
+        }
+
+        /** Also with the name of a network interface after it, such as fe80::1%wlan0. */
+        private fun isIpv6(text: String): Boolean {
+            if (text.endsWith('%')) return false
+            // "::" stands for as many zeros as are missing, so it can only be there once.
+            val sides = text.substringBefore('%').split("::")
+            if (sides.size > 2) return false
+            val groups = sides.withIndex().sumOf { (i, side) -> groups(side, isEnd = i == sides.lastIndex) ?: return false }
+            return if (sides.size == 2) groups < 8 else groups == 8
+        }
+
+        /** How many of the eight groups are in [text], or null if something else is. An IPv4 address at the end takes up two. */
+        private fun groups(text: String, isEnd: Boolean): Int? {
+            if (text.isEmpty()) return 0
+            val parts = text.split(':')
+            val endsWithIpv4 = isEnd && isIpv4(parts.last())
+            if (!(if (endsWithIpv4) parts.dropLast(1) else parts).all(GROUP::matches)) return null
+            return parts.size + if (endsWithIpv4) 1 else 0
+        }
     }
 }
 

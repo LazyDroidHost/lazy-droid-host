@@ -9,7 +9,12 @@
 # Usage: scripts/build-cloudflared.sh [abi ...]   (default: arm64-v8a armeabi-v7a)
 set -euo pipefail
 
-CLOUDFLARED_VERSION="${CLOUDFLARED_VERSION:-$(cat "$(dirname "$0")/cloudflared-version.txt")}"
+PINNED_VERSION="$(cat "$(dirname "$0")/cloudflared-version.txt")"
+CLOUDFLARED_VERSION="${CLOUDFLARED_VERSION:-$PINNED_VERSION}"
+# The commit of the version in cloudflared-version.txt: change both together. A tag can be moved to
+# other code, a commit can't. Also check TunnelLogTest against real log lines from the new version:
+# the app reads cloudflared's log, and its words can change.
+CLOUDFLARED_COMMIT="${CLOUDFLARED_COMMIT:-73fc76dfd2d2af8e9714d0b31fbb81b95e4f40df}"
 API_LEVEL=28 # matches minSdk
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/app/src/main/jniLibs"
@@ -25,6 +30,14 @@ TOOLCHAIN="$(echo "$NDK"/toolchains/llvm/prebuilt/*/bin)"
 if [ ! -d "$WORK/.git" ] || [ "$(git -C "$WORK" describe --tags 2>/dev/null)" != "$CLOUDFLARED_VERSION" ]; then
   rm -rf "$WORK"
   git clone --quiet --depth 1 --branch "$CLOUDFLARED_VERSION" https://github.com/cloudflare/cloudflared "$WORK"
+fi
+
+if [ "$CLOUDFLARED_VERSION" = "$PINNED_VERSION" ]; then
+  commit="$(git -C "$WORK" rev-parse HEAD)"
+  if [ "$commit" != "$CLOUDFLARED_COMMIT" ]; then
+    echo "error: cloudflared $CLOUDFLARED_VERSION is commit $commit, expected $CLOUDFLARED_COMMIT" >&2
+    exit 1
+  fi
 fi
 
 abis=("$@")

@@ -32,6 +32,9 @@ data class Route(val hostname: String = "", val path: String = "", val service: 
 /**
  * Reads cloudflared's log, for example
  * `2026-11-10T03:00:00Z INF Registered tunnel connection connIndex=0 location=sin01 protocol=quic`.
+ *
+ * Another version may say it differently. When scripts/cloudflared-version.txt changes, check TunnelLogTest against real lines
+ * from the new version.
  */
 object TunnelLog {
     @Serializable

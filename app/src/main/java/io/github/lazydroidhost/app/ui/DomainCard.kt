@@ -157,6 +157,7 @@ private fun Token(settings: HostSettings, save: (String?) -> Unit) {
         }
         return
     }
+    KeepScreenPrivate()
     val focus = LocalFocusManager.current
     // Not rememberSaveable: Android would write the token to disk with the state of the screen.
     var text by remember { mutableStateOf("") }

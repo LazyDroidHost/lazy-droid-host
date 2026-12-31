@@ -20,24 +20,18 @@ jobs:
       # not update the installed app, so such a build must fail.
       SIGNING_CERT_SHA256: ce7104843a3296d991b63d2574b61293d324c90c3a574918a55412a9903eeb36
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6
         with:
           distribution: temurin
           java-version: 25
-      - uses: gradle/actions/setup-gradle@v6
-      - uses: actions/setup-go@v7
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb # v6
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: stable
           cache: false
-      - name: Cache cloudflared build
-        id: cloudflared-cache
-        uses: actions/cache@v6
-        with:
-          path: app/src/main/jniLibs
-          key: cloudflared-${{ hashFiles('scripts/cloudflared-version.txt', 'scripts/build-cloudflared.sh') }}
+      # Always built from source here: a release never takes programs from a cache.
       - name: Build cloudflared for Android
-        if: steps.cloudflared-cache.outputs.cache-hit != 'true'
         run: scripts/build-cloudflared.sh
       - name: Test the git program, and build it for Android
         run: |

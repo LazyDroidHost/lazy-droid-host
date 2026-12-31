@@ -27,6 +27,23 @@ class VisitorsTest {
         for (text in listOf("", "example.com", "localhost", "abc", "1.2.3.4.example.com", "x:y", "1".repeat(60))) assertNull(text, ids.of(text))
     }
 
+    @Test fun `only takes what is an address`() {
+        val wrong = listOf(
+            "999.999.999.999", "256.0.0.1", "1.2.3", "1.2.3.4.5", "1", "1.2.3.", ".1.2.3", "1..2.3", "0001.2.3.4", "1.2.3.4%wlan0", "\u0661.2.3.4",
+            "1:2:3:4:5:6:7:8:9", "1:2:3:4:5:6:7", "1::2::3", ":::", "::::", ":", ":1", "1:", "1:::2", "12345::", "g::1", "1:2:3:4:5:6:7:8::", "1:2:3:4::5:6:7:8",
+            "::256.0.0.1", "::1.2.3", "1.2.3.4::", "::1.2.3.4:5", "1:2:3:4:5:6:7:1.2.3.4", "fe80::1%", "%wlan0", "::%", "1.2.3.4:80",
+        )
+        for (text in wrong) assertNull(text, ids.of(text))
+        val right = listOf(
+            "0.0.0.0", "255.255.255.255", "::", "::1", "1::", "1:2:3:4:5:6:7:8", "1:2:3:4:5:6:7::", "::2:3:4:5:6:7:8", "1:2:3::5:6:7:8", "2001:DB8::a",
+            "1:2:3:4:5:6:1.2.3.4", "64:ff9b::192.0.2.1", "fe80::1%wlan0",
+        )
+        for (text in right) assertNotNull(text, ids.of(text))
+        // The same visitor, written another way.
+        assertEquals(ids.of("192.0.2.1"), ids.of("::ffff:192.0.2.1"))
+        assertEquals(ids.of("fe80::1"), ids.of("fe80::1%wlan0"))
+    }
+
     @Test fun `counts different visitors`() {
         for (count in listOf(0, 1, 2, 10, 100, 1_000, 10_000, 200_000)) {
             val sketch = Sketch()

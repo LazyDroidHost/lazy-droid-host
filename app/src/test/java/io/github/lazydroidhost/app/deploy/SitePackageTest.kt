@@ -82,6 +82,32 @@ class SitePackageTest {
         assertTrue(target.walk().sumOf { if (it.isFile) it.length() else 0 } <= 2_100_000)
     }
 
+    @Test fun `counts folders like files, also those that only a path names`() {
+        // 3 files and 4 folders.
+        zipOf(zip, "index.html" to "x", "a/b/c/one.txt" to "1", "a/b/c/two.txt" to "2", "a/" to "", "d/" to "")
+        assertEquals("It has more than 6 files.", refusal(SitePackage(maxFiles = 6)))
+        assertTrue(target.walk().drop(1).count() <= 6)
+        target.deleteRecursively(); target.mkdirs()
+        SitePackage(maxFiles = 7).unpack(zip, target)
+        assertEquals("2", File(target, "a/b/c/two.txt").readText())
+    }
+
+    @Test fun `refuses folders that are nested too deep`() {
+        fun path(folders: Int) = "f/".repeat(folders)
+        zipOf(zip, "index.html" to "x", "${path(49)}a.txt" to "a", path(50) to "")
+        SitePackage().unpack(zip, target)
+        assertEquals("a", File(target, "${path(49)}a.txt").readText())
+        for (name in listOf("${path(50)}a.txt", path(51))) {
+            target.deleteRecursively(); target.mkdirs()
+            zipOf(zip, "index.html" to "x", name to "")
+            assertEquals(name, "It has folders nested more than 50 levels deep.", refusal())
+            assertFalse(name, File(target, "f").exists())
+        }
+        zipOf(zip, "index.html" to "x", "a/b/c.txt" to "c")
+        target.deleteRecursively(); target.mkdirs()
+        assertEquals("It has folders nested more than 2 levels deep.", refusal(SitePackage(maxDepth = 2)))
+    }
+
     @Test fun `refuses what isn't a zip`() {
         listOf("", "PK", "<html>Not a zip</html>", "x".repeat(100_000)).forEach {
             zip.writeText(it)

@@ -174,9 +174,14 @@ func main() {
 **It can't start other programs from the package**, such as `ffmpeg`. Android forbids that since version 10.
 
 **Who is visiting:** requests come from LazyDroidHost, with these headers from Cloudflare or from LazyDroidHost itself:
-`X-Forwarded-For` has the visitor's address, and `X-Forwarded-Proto` says `https` or `http`. `Host` is the address that the visitor
-opened. What the web app does with that is
+`X-Forwarded-For` has the visitor's address, and `X-Forwarded-Proto` says `https` or `http`. `Host` and `X-Forwarded-Host` are the
+address that the visitor opened. What the web app does with that is
 up to it. LazyDroidHost's own logs and statistics [don't store who visited](LOGS.md#privacy).
+
+Through Cloudflare, there is also `CF-Connecting-IP`, with only the visitor's address. Use that one if it's there: a visitor can send an
+`X-Forwarded-For` too, and Cloudflare only adds the real address at its end. On the local network, LazyDroidHost removes what visitors send
+under these names, and writes `X-Forwarded-For` itself. `Forwarded`, `X-Real-IP` and `True-Client-IP` never reach the program, because
+visitors could make them up. Other apps on the phone can still [open the program's port directly](#what-a-runner-is), and send any header.
 
 **Live connections:** WebSockets work, and so do streams from the web app to the browser ("server-sent events"). Both end when the
 web app starts again, so the page has to connect again by itself.
@@ -377,8 +382,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download --repo LazyDroidHost/ldh-cli --pattern ldh-linux-amd64 --pattern SHA256SUMS.txt --dir tools
-          (cd tools && grep ' ldh-linux-amd64$' SHA256SUMS.txt | sha256sum --check)
+          # This program gets your signing key, so take exactly this one. For a newer ldh, change the version and the checksum together.
+          gh release download v1.1.0 --repo LazyDroidHost/ldh-cli --pattern ldh-linux-amd64 --dir tools
+          echo "508c5fe1db5a4de34cd106e7ae43a8305f0cb3be0a4ae637bbc3f006393f5e97  tools/ldh-linux-amd64" | sha256sum --check
           chmod +x tools/ldh-linux-amd64
       - name: Pack and sign it
         env:
@@ -395,6 +401,11 @@ jobs:
           case "$GITHUB_REF_NAME" in *-*) flags+=(--prerelease) ;; esac
           gh release create "$GITHUB_REF_NAME" ldh-app.zip ldh-app.zip.sig "${flags[@]}"
 ```
+
+**A newer `ldh`?** The checksum is a fingerprint of the file: with any other file, the workflow stops. The one for each version is in
+`SHA256SUMS.txt` of [its release](https://github.com/LazyDroidHost/ldh-cli/releases). If a newer release has an attestation, which is
+GitHub's proof of where a file was built, check that too before you change the checksum:
+`gh attestation verify ldh-linux-amd64 --repo LazyDroidHost/ldh-cli`. Version 1.1.0 has none.
 
 **Without a signature?** Leave out the line with `sign` and the `env` above it, and `ldh-app.zip.sig` at the end. To
 [sign on your computer](#5-publish-it), do the same and add the signature afterwards. With the line but without the secret, the workflow stops

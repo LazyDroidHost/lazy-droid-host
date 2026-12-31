@@ -217,13 +217,13 @@ class ProxyServer(
         append(request.httpMethod.value).append(' ').append(request.uri).append(" HTTP/1.1\r\n")
         request.headers.forEach { name, values ->
             val lower = name.lowercase()
-            if (lower in dropped || (chunked && lower == "content-length") || (!tunnel && (lower.startsWith("cf-") || lower.startsWith("x-forwarded-")))) return@forEach
+            if (lower in dropped || lower in FORGEABLE || (chunked && lower == "content-length") || (!tunnel && (lower.startsWith("cf-") || lower.startsWith("x-forwarded-")))) return@forEach
             for (value in values) append(name).append(": ").append(value).append("\r\n")
         }
         if (!tunnel) {
             append("X-Forwarded-For: ${caller.address}\r\nX-Forwarded-Proto: ${if (caller.https) "https" else "http"}\r\n")
-            request.header(HttpHeaders.Host)?.let { append("X-Forwarded-Host: $it\r\n") }
         }
+        request.header(HttpHeaders.Host)?.let { append("X-Forwarded-Host: $it\r\n") }
         if (chunked) append("Transfer-Encoding: chunked\r\n")
         val upgrade = upgrade()
         append(if (upgrade == null) "Connection: close\r\n\r\n" else "Upgrade: $upgrade\r\nConnection: Upgrade\r\n\r\n")
@@ -317,6 +317,9 @@ class ProxyServer(
 
         /** They're only about one connection, and there are two of them here. */
         val CONNECTION = setOf("connection", "keep-alive", "proxy-connection", "te", "trailer", "transfer-encoding", "upgrade", "expect")
+
+        /** Programs may believe them, but Cloudflare hands them on as the visitor sent them. So not even the tunnel makes them true. */
+        val FORGEABLE = setOf("forwarded", "x-real-ip", "true-client-ip", "x-forwarded-host")
 
         fun connectionHeaders(headers: Headers): Set<String> =
             CONNECTION + headers.getAll(HttpHeaders.Connection).orEmpty().flatMap { it.split(',') }.map { it.trim().lowercase() }

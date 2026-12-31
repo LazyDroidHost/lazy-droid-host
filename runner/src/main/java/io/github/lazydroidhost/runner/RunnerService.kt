@@ -20,6 +20,7 @@ import java.nio.file.Path
 import java.nio.file.SimpleFileVisitor
 import java.nio.file.StandardCopyOption
 import java.nio.file.attribute.BasicFileAttributes
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.zip.ZipInputStream
 import kotlin.concurrent.thread
 
@@ -30,7 +31,10 @@ import kotlin.concurrent.thread
  * It lives as long as the main app holds on to it. When that ends, so do the programs.
  */
 class RunnerService : Service() {
-    private class Program(val process: java.lang.Process, val file: String)
+    /** The [pid] is from its start, because a program can change its own command line. [active] until it's no longer counted, see [release]. */
+    private class Program(val process: java.lang.Process, val file: String, val pid: Int?) {
+        val active = AtomicBoolean(true)
+    }
 
     private val programs = mutableMapOf<String, Program>()
 
@@ -39,7 +43,7 @@ class RunnerService : Service() {
     override fun onDestroy() {
         // Not on the main thread: a program may take a moment to put its data in order.
         val left = synchronized(programs) { programs.toMap().also { programs.clear() } }
-        thread { left.values.map { thread { end(it) } }.forEach { it.join() } }
+        thread { left.values.map { thread { endAndRelease(it) } }.forEach { it.join() } }
         super.onDestroy()
     }
 
@@ -74,14 +78,23 @@ class RunnerService : Service() {
             val temp = inside(File(cacheDir, "programs"), name(site))
             temp.deleteAll()
             if ((!dataDir.isDirectory && !dataDir.mkdirs()) || !temp.mkdirs()) throw IOException("Can't write to the storage of the Runner")
-            val process = ProcessBuilder(command(file)).directory(dataDir).redirectErrorStream(true).apply {
+            val builder = ProcessBuilder(command(file)).directory(dataDir).redirectErrorStream(true).apply {
                 environment().putAll(environment.toList().chunked(2).associate { (name, value) -> name to value })
                 environment().putAll(
                     mapOf("LDH_DATA" to dataDir.path, "LDH_APP" to dir.path, "HOME" to dataDir.path, "TMPDIR" to temp.path),
                 )
-            }.start()
-            process.outputStream.close()
-            val running = Program(process, file.path)
+            }
+            // Counted before it exists: otherwise the end of another web app could take it for a stray.
+            synchronized(activeLock) { activeCount++ }
+            val running = try {
+                val process = builder.start()
+                process.outputStream.close()
+                Program(process, file.path, pidOf(process, file.path))
+            } catch (e: Throwable) {
+                countDown()
+                throw e
+            }
+            val process = running.process
             synchronized(programs) { programs[site] = running }
             val copy = thread(name = "output of $site") {
                 // Goes on reading if nobody listens: a program with a full pipe would hang.
@@ -102,9 +115,12 @@ class RunnerService : Service() {
                 // What it said last is often the reason. But something it has started may still hold on to the pipe.
                 copy.join(1_000)
                 val byItself = synchronized(programs) { programs.remove(site, running) }
-                if (byItself) runCatching { ending.ended(code) }
+                if (byItself) {
+                    release(running)
+                    runCatching { ending.ended(code) }
+                }
             }
-            pid(running) ?: 0
+            running.pid ?: 0
         }
 
         override fun stop(site: String) = asked { stopNow(site) }
@@ -273,8 +289,25 @@ class RunnerService : Service() {
 
     private fun stopNow(site: String) {
         val program = synchronized(programs) { programs.remove(site) } ?: return
-        end(program)
+        endAndRelease(program)
     }
+
+    private fun endAndRelease(program: Program) = try { end(program) } finally { release(program) }
+
+    /** Once it's gone, whoever sees that first. */
+    private fun release(program: Program) {
+        if (program.active.getAndSet(false)) countDown()
+    }
+
+    /** The lock keeps a new program from starting while the strays are killed. */
+    private fun countDown() = synchronized(activeLock) {
+        activeCount--
+        if (activeCount == 0) killStrays()
+    }
+
+    /** What programs have started and left behind so that nothing leads to it anymore. Only when no program is there: it could belong to that one. */
+    private fun killStrays() = File("/proc").list().orEmpty().mapNotNull(String::toIntOrNull)
+        .filter { it != Process.myPid() && uidOf(it) == Process.myUid() }.forEach(Process::killProcess)
 
     /** First kindly, so it can close its database. */
     private fun end(program: Program) {
@@ -282,8 +315,13 @@ class RunnerService : Service() {
         all.firstOrNull()?.let { Process.sendSignal(it, OsConstants.SIGTERM) } ?: program.process.destroy()
         val patience = System.nanoTime() + PATIENCE_MS * 1_000_000
         while (alive(program) && System.nanoTime() < patience) Thread.sleep(50)
-        // Also those that it has started and left behind.
-        (all + family(program).map { it.pid }).distinct().filter { File("/proc/$it").exists() && uidOf(it) == Process.myUid() }.forEach(Process::killProcess)
+        // Also those that it has started and left behind. Look before killing the parent, or they lose it.
+        val others = (all + family(program).map { it.pid }).distinct()
+        if (alive(program)) {
+            // While alive, the kernel hasn't reaped this child, so its PID can't belong to anything else — even if PR_SET_DUMPABLE(0) hid /proc/<pid>.
+            program.pid?.let(Process::killProcess) ?: program.process.destroyForcibly()
+        }
+        others.filter { it != program.pid && File("/proc/$it").exists() && uidOf(it) == Process.myUid() }.forEach(Process::killProcess)
         program.process.waitFor()
     }
 
@@ -294,19 +332,28 @@ class RunnerService : Service() {
     private val ticksPerSecond by lazy { Os.sysconf(OsConstants._SC_CLK_TCK).coerceAtLeast(1) }
     private val pageSize by lazy { Os.sysconf(OsConstants._SC_PAGESIZE) }
 
-    private fun pid(program: Program): Int? = family(program).firstOrNull()?.pid
+    /** Process.pid() is only there since Android 17, but the text of a process has the number too. */
+    private fun pidOf(process: java.lang.Process, file: String): Int? =
+        PID.find(process.toString())?.groupValues?.get(1)?.toIntOrNull() ?: processes().firstOrNull { isStart(it, file) }?.pid
 
-    /** The program and everything it has started. An app only sees what runs in its own name. */
+    private fun isStart(entry: Entry, file: String) = entry.parent == Process.myPid() && file in commandOf(entry.pid)
+
+    /** An app only sees what runs in its own name. */
+    private fun processes(): List<Entry> = File("/proc").list().orEmpty().mapNotNull { name ->
+        val pid = name.toIntOrNull()?.takeIf { it != Process.myPid() } ?: return@mapNotNull null
+        runCatching {
+            // The name in front of it can have spaces.
+            val stat = File("/proc/$pid/stat").readText().substringAfterLast(") ").split(' ')
+            Entry(pid, stat[1].toInt(), (stat[11].toLong() + stat[12].toLong()) * 1000 / ticksPerSecond)
+        }.getOrNull()
+    }
+
+    /** The program and everything it has started. */
     private fun family(program: Program): List<Entry> {
-        val all = File("/proc").list().orEmpty().mapNotNull { name ->
-            val pid = name.toIntOrNull()?.takeIf { it != Process.myPid() } ?: return@mapNotNull null
-            runCatching {
-                // The name in front of it can have spaces.
-                val stat = File("/proc/$pid/stat").readText().substringAfterLast(") ").split(' ')
-                Entry(pid, stat[1].toInt(), (stat[11].toLong() + stat[12].toLong()) * 1000 / ticksPerSecond)
-            }.getOrNull()
-        }
-        val first = all.firstOrNull { it.parent == Process.myPid() && program.file in commandOf(it.pid) } ?: return emptyList()
+        val all = processes()
+        // Android gives the number of a program that has ended to another one, which then has another parent.
+        val first = all.firstOrNull { if (program.pid != null) it.pid == program.pid && it.parent == Process.myPid() else isStart(it, program.file) }
+            ?: return emptyList()
         val found = mutableListOf(first)
         var at = 0
         while (at < found.size) {
@@ -326,7 +373,12 @@ class RunnerService : Service() {
     private companion object {
         /** Not "..", nor hidden, nor a path. */
         val NAME = Regex("[A-Za-z0-9][A-Za-z0-9._-]{0,200}")
+        val PID = Regex("\\bpid=(\\d+)")
         const val PATIENCE_MS = 10_000L
+
+        /** How many programs are starting, running or ending. For the whole process: Android may make a new service while the old one still ends its programs. */
+        val activeLock = Any()
+        var activeCount = 0
 
         /** A phone without any space left has bigger problems than an old web app. */
         const val SPARE_BYTES = 100_000_000L
