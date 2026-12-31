@@ -104,6 +104,7 @@ If you change the repository of a web app under **Settings**, LazyDroidHost asks
 stays at its version, because the next one is signed for the new name.
 
 You can also give each website **a name of your own** under **Settings**. It's only for you: visitors don't see it, and nothing depends on it.
+The **ID** below it [never changes](GETTING-STARTED.md#5-use-your-own-website).
 
 ### Whom you trust
 
@@ -312,7 +313,8 @@ Let [`ldh`](ADMIN.md#the-command-line) check and pack it:
 ldh pack build        # makes ldh-app.zip
 ```
 
-It finds what a phone would refuse, for example a program that isn't built for Android or a typing mistake in `ldh.json`. The zip follows the same
+It finds what a phone would refuse, for example a program that isn't built for Android or a typing mistake in `ldh.json`. It also
+stops if the name of a file looks like a secret or a key, such as `.env` or `server.pem`: everybody can download a release. The zip follows the same
 [rules](SITE-PACKAGE.md#the-zip) as a `site.zip`, only with `ldh.json` instead of `index.html`.
 
 **For old phones too:** build the program for `armeabi-v7a` as well, and put it into `build/bin/armeabi-v7a/`. The
@@ -405,8 +407,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           # This program gets your signing key, so take exactly this one. For a newer ldh, change the version and the checksum together.
-          gh release download v1.1.0 --repo LazyDroidHost/ldh-cli --pattern ldh-linux-amd64 --dir tools
-          echo "508c5fe1db5a4de34cd106e7ae43a8305f0cb3be0a4ae637bbc3f006393f5e97  tools/ldh-linux-amd64" | sha256sum --check
+          gh release download v1.2.0 --repo LazyDroidHost/ldh-cli --pattern ldh-linux-amd64 --dir tools
+          echo "8af9a4fc675ed4f218f813682f85594cc2781abec1b53abea9c0cfe18c8afded  tools/ldh-linux-amd64" | sha256sum --check
           chmod +x tools/ldh-linux-amd64
       - name: Pack and sign it
         env:
@@ -425,9 +427,8 @@ jobs:
 ```
 
 **A newer `ldh`?** The checksum is a fingerprint of the file: with any other file, the workflow stops. The one for each version is in
-`SHA256SUMS.txt` of [its release](https://github.com/LazyDroidHost/ldh-cli/releases). If a newer release has an attestation, which is
-GitHub's proof of where a file was built, check that too before you change the checksum:
-`gh attestation verify ldh-linux-amd64 --repo LazyDroidHost/ldh-cli`. Version 1.1.0 has none.
+`SHA256SUMS.txt` of [its release](https://github.com/LazyDroidHost/ldh-cli/releases). Before you change the checksum, download the file and check its
+attestation, which is GitHub's proof of where it was built: `gh attestation verify ldh-linux-amd64 --repo LazyDroidHost/ldh-cli`.
 
 **Without a signature?** Leave out the line with `sign` and the `env` above it, and `ldh-app.zip.sig` at the end. To
 [sign on your computer](#5-publish-it), do the same and add the signature afterwards. With the line but without the secret, the workflow stops
