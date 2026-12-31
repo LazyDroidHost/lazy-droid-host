@@ -188,10 +188,10 @@ class HostService : Service() {
         app.statistics.serving = wake
         jobs = background.launch {
             launch { followSettings() }
-            launch { app.runners.updateAlone() }
             launch { retryFailed() }
             launch { notifyAvailable() }
             launch { notifyAppUpdate() }
+            launch { notifyRunners() }
             launch { measure() }
             launch { followNetwork() }
             // Whoever wakes the websites up wants the newest ones, so that starts the wait over.
@@ -340,6 +340,8 @@ class HostService : Service() {
     /** Runs as long as the server does. The wake lock keeps the waits from stretching. While the [websites] are asleep, only looks for the app. */
     private suspend fun checkForReleases(websites: Boolean) {
         while (true) {
+            // They come with this app, so its update isn't over before theirs. Again and again, because the permission may come later.
+            app.runners.updateAlone()
             if (websites) for (settings in app.settings.values.value.sites) {
                 if (settings.repo == null || settings.updates == UpdateMode.OFF) continue
                 app.sites[settings.id]?.deployer?.check(settings.repo, install = settings.updates == UpdateMode.AUTOMATIC)?.join()
@@ -370,6 +372,16 @@ class HostService : Service() {
             if (it == null) AppNotice.AVAILABLE.cancel(this)
             else AppNotice.AVAILABLE.show(this, "New version of LazyDroidHost", "$it is ready to install.")
         }
+
+    /** Before Android 12, each Runner needs a tap. Otherwise nobody would know. */
+    private suspend fun notifyRunners(): Unit = combine(app.runners.installed, app.runners.updating) { _, updating ->
+        if (updating != null) emptyList() else app.runners.outdated()
+    }.distinctUntilChanged().collectLatest { outdated ->
+        if (outdated.isEmpty()) return@collectLatest AppNotice.RUNNERS.cancel(this)
+        // Where it works alone, that is about to happen.
+        delay(RUNNERS_ALONE_MS)
+        AppNotice.RUNNERS.show(this, "Runners need an update", "Tap here, and then on Update.")
+    }
 
     private fun showAvailable(id: String, tag: String?) {
         val manager = getSystemService(NotificationManager::class.java)
@@ -468,6 +480,7 @@ class HostService : Service() {
         private const val CHANNEL_UPDATES = "updates"
         private const val NOTIFICATION_UPDATE = 2
         private const val CHECK_EVERY_MS = 15 * 60 * 1000L
+        private const val RUNNERS_ALONE_MS = 10 * 1000L
         private const val RETRY_EVERY_MS = 60 * 1000L
         private const val MEASURE_EVERY_MS = 60 * 1000L
         private const val SAVE_EVERY_MINUTES = 5

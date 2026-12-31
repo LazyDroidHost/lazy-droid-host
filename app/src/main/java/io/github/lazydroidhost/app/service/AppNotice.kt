@@ -14,6 +14,7 @@ import io.github.lazydroidhost.app.ui.MainActivity
 internal enum class AppNotice(private val id: Int, private val channel: String, private val channelName: Int) {
     AVAILABLE(3, "app_updates", R.string.notification_channel_app),
     UPDATED(4, "app_updates", R.string.notification_channel_app),
+    RUNNERS(6, "app_updates", R.string.notification_channel_app),
     STOPPED(5, "stopped", R.string.notification_channel_stopped);
 
     fun show(context: Context, title: String, text: String) {

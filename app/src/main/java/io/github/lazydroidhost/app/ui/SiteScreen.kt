@@ -32,6 +32,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import io.github.lazydroidhost.app.HostApp
 import io.github.lazydroidhost.app.HostSettings
 import io.github.lazydroidhost.app.SiteSettings
+import io.github.lazydroidhost.app.deploy.Repo
 import io.github.lazydroidhost.app.program.ProgramState
 import io.github.lazydroidhost.app.service.HostService
 import io.github.lazydroidhost.app.service.HostState
@@ -83,6 +84,7 @@ internal fun SiteScreen(
     val program by site.program.state.collectAsStateWithLifecycle()
     val server = (state as? HostState.Running)?.servers?.get(site.id)
 
+    fun install(repo: Repo, keepData: Boolean?) = app.sites.install(site.id, repo, keepData = keepData)
     fun change(edit: (SiteSettings) -> SiteSettings) = app.settings.update { it.withSite(site.id, edit) }
 
     val scroll = key(tab) { rememberScrollState() }
@@ -110,7 +112,7 @@ internal fun SiteScreen(
                 // First what somebody has to do.
                 if (hasProgram && program is ProgramState.NeedsRunner) ProgramCard(app, site, settings, all)
                 if (hasProgram && program is ProgramState.NeedsSettings || deploy.waiting != null) AppSettingsCard(app, site)
-                SiteCard(site.deployer, deploy, settings, asleep) { onTab(SiteTab.SETTINGS) }
+                SiteCard(site.deployer, deploy, settings, asleep, ::install) { onTab(SiteTab.SETTINGS) }
                 if (hasProgram && program !is ProgramState.NeedsRunner) ProgramCard(app, site, settings, all)
                 AddressCard(site, settings, all, server, domain)
                 if (all.statistics && settings.repo != null) {
@@ -121,12 +123,13 @@ internal fun SiteScreen(
             SiteTab.STATISTICS -> StatsView(app, all, site.id)
             SiteTab.LOG -> LogView(app, all, site.id, scroll, printed = deploy.live?.isProgram == true)
             SiteTab.SETTINGS -> {
-                SourceCard(app, all, site.deployer, deploy, settings, ::change, allowUnsigned = { app.sites.allowUnsigned(site.id, it) }) {
-                    app.sites.install(site.id, it)
+                SourceCard(app, all, site.deployer, deploy, settings, ::change, allowUnsigned = { app.sites.allowUnsigned(site.id, it) }) { repo, keepData ->
+                    install(repo, keepData)
                     // There one can watch it arrive.
                     onTab(SiteTab.OVERVIEW)
                 }
                 AppSettingsCard(app, site)
+                NameCard(settings, ::change)
                 AddressSettingsCard(app, site, settings, all, server, domain, ::change)
                 ServerSettingsCard(settings, all, program = deploy.live?.isProgram == true, ::change)
                 Remove(settings, program = deploy.live?.isProgram == true) {
@@ -253,6 +256,37 @@ private fun ServerSettingsCard(settings: SiteSettings, all: HostSettings, progra
             problem = { all.portProblem(it, settings.id) },
             warning = "If your domain leads to this website, change the port in Cloudflare too.".takeIf { all.ownDomain },
         ) { port -> change { it.copy(port = port) } }
+    }
+}
+
+/** What the user calls it, and the ID that stays the same whatever it's called. */
+@Composable
+private fun NameCard(settings: SiteSettings, change: ((SiteSettings) -> SiteSettings) -> Unit) {
+    val focus = LocalFocusManager.current
+    var text by rememberSaveable(settings.displayName) { mutableStateOf(settings.displayName) }
+    val typed = text.trim()
+    val wrong = SiteSettings.nameProblem(typed)
+    fun save() {
+        if (wrong == null) change { it.copy(displayName = typed) }
+        focus.clearFocus()
+    }
+    Section("Name", Symbol.PAGE) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            OutlinedTextField(
+                value = text,
+                onValueChange = { text = it },
+                label = { Text("Name") },
+                placeholder = { settings.repo?.let { Text(it.name) } },
+                supportingText = { Text(wrong ?: "Only for you. Empty: the name of the repository") },
+                isError = wrong != null,
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { save() }),
+                modifier = Modifier.weight(1f),
+            )
+            OutlinedButton(enabled = wrong == null && typed != settings.displayName, onClick = ::save) { Text("Save") }
+        }
+        SelectionContainer { Muted("ID ${settings.id}. It stays the same, whatever the website or its repository is called.") }
     }
 }
 

@@ -305,8 +305,22 @@ function notices() {
   } else if (update.activity === 'downloading' || update.activity === 'installing') {
     list.push(el('div', { class: 'card' }, working(`Updating LazyDroidHost: ${update.activity}. The phone is away for a few seconds.`, update.percent)));
   }
+  const { runnerUpdates: runners } = status;
+  if (runners.updating) list.push(el('div', { class: 'card' }, working(`Updating Runner ${runners.updating}. Its web app is offline for a few seconds.`, null)));
+  else if (runners.outdated.length && update.activity === 'idle') {
+    list.push(el('div', { class: 'notice' }, symbol('update'), el('p', { class: 'grow' }, `${oldRunners()}.`, !runners.alone && ' Somebody has to tap Update on the phone.'),
+      runners.alone && button(runners.outdated.length > 1 ? 'Update all' : 'Update', null, updateRunners, { kind: 'primary', focus: 'runners-update' })));
+  }
   return list;
 }
+
+/** Which of the small apps for web apps are older than those in the app. */
+function oldRunners() {
+  const { outdated } = status.runnerUpdates;
+  return outdated.length === 1 ? `Runner ${outdated[0]} needs an update` : `Runners ${outdated.slice(0, -1).join(', ')} and ${outdated.at(-1)} need an update`;
+}
+
+const updateRunners = () => send('POST', 'runners/update');
 
 function installApp() {
   ask('Update LazyDroidHost?', 'The websites and this page are offline for a few seconds, and temporary addresses change.', 'Update',

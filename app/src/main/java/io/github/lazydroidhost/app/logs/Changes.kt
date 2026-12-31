@@ -53,6 +53,7 @@ internal fun changes(before: HostSettings, after: HostSettings): List<Change> = 
 
 private fun changes(before: SiteSettings, after: SiteSettings): List<String> = buildList {
     if (after.repo != before.repo) add("Repository: ${after.repo}${after.repo?.git?.let { ", branch ${it.branch}" }.orEmpty()}.")
+    if (after.displayName != before.displayName) add(if (after.displayName.isEmpty()) "It has the name of its repository again." else "It's called ${after.displayName} now.")
     if (after.port != before.port) add("Port: ${after.port} instead of ${before.port}.")
     if (after.updates != before.updates) add("New releases: ${words(after.updates)}.")
     if (after.singlePageApp != before.singlePageApp) add("Single-page app: ${onOff(after.singlePageApp)}.")

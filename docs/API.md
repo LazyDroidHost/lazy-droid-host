@@ -84,8 +84,15 @@ everything back. Temporary addresses are new ones then.
 ```
 
 - `PATCH` takes `repo`, `gitServer`, `branch`, `port`, `updates` (`automatic`, `ask` or `off`), `singlePageApp`, `localNetwork`,
-  `temporaryAddress`, `position`, `runner`, `https`, `httpsPort`, `certificate` and `allowUnsigned`. A request with a mistake
-  changes nothing.
+  `temporaryAddress`, `position`, `runner`, `https`, `httpsPort`, `certificate`, `allowUnsigned`, `displayName` and `keepData`. A request
+  with a mistake changes nothing.
+- `id` never changes. `displayName` is what the user calls the website, or null, with up to 60 characters. `name` is the one to show: the
+  `displayName`, or else the name of the repository. An empty `displayName` or null goes back to that.
+- `movedTo` is the new name of the repository, if somebody has renamed it on GitHub, or null. To use it, send it as `repo`, together with
+  `"keepData": true`.
+- `keepData` only goes together with `repo`, and is for [web apps](WEB-APPS.md#another-repository). With true, it's still the same web app, and goes on
+  with its data and settings. It then has to be signed with the same key. With false, it starts empty. Without `keepData`, it never gets the data
+  of the one before. But one that is in `earlierRepos` was here already, and then finds its own data again. **Ask the user** before you send true: whoever has that repository can then read all of it.
 - `repo` is `owner/repo` for GitHub's releases. For a website from a [git server](GIT.md), the name of that comes first, as in
   `git.example.com/me/blog`. `gitServer` is then the ID of one of the `gitServers` in `status`, and `branch` the one with the files.
 - To change that, send `repo` as the address for `git clone`: the phone finds its git server. Or send `owner/repo` with `gitServer`, which can also be
@@ -103,7 +110,7 @@ everything back. Temporary addresses are new ones then.
 **For a [web app with a program](WEB-APPS.md)**, `program` says how that is doing:
 
 ```json
-{ "state": "running", "runner": 1, "canChooseRunner": false, "signer": "d09c808561bd6c86...", "trial": false }
+{ "state": "running", "runner": 1, "runnerVersion": 3, "canChooseRunner": false, "signer": "d09c808561bd6c86...", "trial": false }
 ```
 
 - `state` is `off`, `needs-runner`, `needs-settings`, `starting`, `running` or `resting`. The last one means that it ended, and starts again after
@@ -113,7 +120,13 @@ everything back. Temporary addresses are new ones then.
 - `trial` is true while a new version [has to prove itself](WEB-APPS.md#if-an-update-doesnt-work). If it fails, the version before it
   comes back.
 - `signer` is the fingerprint of the key that the version is signed with, or null if it isn't signed.
+- `runnerVersion` is the version of that Runner, or null if it isn't on the phone.
 - `runners` in `status` lists the Runners on the phone, as `{"number": 1, "version": 1, "sites": ["main"]}`.
+- `runnerUpdates` in `status` says if they are up to date, as
+  `{"newest": 3, "outdated": [1, 2], "alone": true, "updating": null, "problem": null}`. `alone` says whether that works without anybody at the phone, and
+  `updating` is the number of the one that is being updated right now. `problem` says why one is still old, for example because Android wants to ask
+  somebody at the phone after all. `POST runners/update` updates all in `outdated`, one after the other, and answers with
+  the same.
 
 **If a web app wants to know something from the user**, `appSettings` has its [settings](WEB-APPS.md#settings). Otherwise it's null.
 
@@ -258,6 +271,7 @@ The whole request is refused then, and changes nothing.
 - `ownDomain: false`, a `tunnelToken`, or a backup without your own domain, if the request came through the tunnel. It would
   cut off whoever sent it.
 - `app/install`, if somebody has to be at the phone for it, or if there is no newer version.
+- `runners/update`, if somebody has to be at the phone for it, or if there is nothing to update.
 - `check` and `install` for a website without a repository.
 - `https`, if the website has no certificate yet. Send `certificate` in the same request.
 - `runner` for a web app that already has another one, because its data is in there.

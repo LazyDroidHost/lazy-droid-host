@@ -10,13 +10,22 @@ import android.provider.Settings
 import androidx.core.content.IntentCompat
 import androidx.core.net.toUri
 import io.github.lazydroidhost.app.HostApp
+import io.github.lazydroidhost.app.program.RunnerAnswer
+import io.github.lazydroidhost.app.program.Runners
 import java.io.File
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Hands new versions of this app and its Runners to Android, which only accepts them with the same signature.
  * [InstallReceiver] gets the answer.
  */
 class ApkInstaller(private val context: Context) {
+    /** The number that Android gave to the last install of each app. */
+    private val last = ConcurrentHashMap<String, Int>()
+
+    /** Whether an answer is about the last install of the app [name]. One that is given up also gets an answer, but later. */
+    fun isLast(name: String, session: Int) = last[name].let { it == null || it == session }
+
     /** Android's "Install unknown apps", which the user has to allow for this app once. */
     val allowed get() = context.packageManager.canRequestPackageInstalls()
 
@@ -28,6 +37,7 @@ class ApkInstaller(private val context: Context) {
     /** Installs [apk], which has to be the app [name]. With [asked], somebody is watching. */
     fun install(apk: File, asked: Boolean, name: String = context.packageName) {
         val installer = context.packageManager.packageInstaller
+        last[name] = NONE
         // Left over from a question that nobody answered. Each one holds a copy of the app.
         installer.mySessions.filter { it.appPackageName == name }.forEach { runCatching { installer.abandonSession(it.sessionId) } }
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
@@ -39,6 +49,7 @@ class ApkInstaller(private val context: Context) {
             }
         }
         val id = installer.createSession(params)
+        last[name] = id
         try {
             installer.openSession(id).use { session ->
                 session.openWrite("base.apk", 0, apk.length()).use { output ->
@@ -46,7 +57,7 @@ class ApkInstaller(private val context: Context) {
                     session.fsync(output)
                 }
                 val answer = Intent(context, InstallReceiver::class.java).putExtra(InstallReceiver.ASKED, asked)
-                    .putExtra(InstallReceiver.RUNNER, name != context.packageName)
+                    .putExtra(InstallReceiver.RUNNER, Runners.numberOf(name) ?: 0)
                 // Mutable, because Android adds the result to it.
                 val mutable = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
                 val flags = PendingIntent.FLAG_UPDATE_CURRENT or mutable
@@ -59,6 +70,8 @@ class ApkInstaller(private val context: Context) {
     }
 
     companion object {
+        private const val NONE = -1
+
         /** Before Android 12, it always asks. */
         val POSSIBLE_ALONE = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
     }
@@ -68,18 +81,25 @@ class ApkInstaller(private val context: Context) {
 class InstallReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val app = context.applicationContext as HostApp
-        val finished: (String?) -> Unit = if (intent.getBooleanExtra(RUNNER, false)) app.runners::finished else { problem -> app.updater.finished(problem) }
+        val runner = intent.getIntExtra(RUNNER, 0)
+        val asked = intent.getBooleanExtra(ASKED, false)
+        val name = if (runner == 0) context.packageName else Runners.packageName(runner)
+        if (intent.hasExtra(PackageInstaller.EXTRA_SESSION_ID) && !app.installer.isLast(name, intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, 0))) return
+        fun answer(answer: RunnerAnswer, problem: String? = null) {
+            if (runner != 0) app.runners.answered(runner, answer, problem) else app.updater.finished(problem)
+        }
         when (val status = intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
-            PackageInstaller.STATUS_SUCCESS, PackageInstaller.STATUS_FAILURE_ABORTED -> finished(null)
+            PackageInstaller.STATUS_SUCCESS -> answer(RunnerAnswer.DONE)
+            PackageInstaller.STATUS_FAILURE_ABORTED -> answer(RunnerAnswer.REFUSED)
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                finished(null)
+                answer(RunnerAnswer.ASKING)
                 val question = IntentCompat.getParcelableExtra(intent, Intent.EXTRA_INTENT, Intent::class.java) ?: return
                 // With nobody watching, the notification about the new version is enough.
-                if (intent.getBooleanExtra(ASKED, false)) {
+                if (asked) {
                     runCatching { context.startActivity(question.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)) }
                 }
             }
-            else -> finished(explain(status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)))
+            else -> answer(RunnerAnswer.FAILED, explain(status, intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)))
         }
     }
 

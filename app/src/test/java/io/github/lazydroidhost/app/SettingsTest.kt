@@ -8,6 +8,7 @@ import io.github.lazydroidhost.app.site.temporaryTarget
 import io.github.lazydroidhost.app.tunnel.TunnelTarget
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -152,5 +153,62 @@ class SettingsTest {
         assertEquals("https://192.0.2.5:8490", ServerState.Running(8090, true, https = Https(8490)).url("192.0.2.5"))
         assertNull(ServerState.Running(8090, true, https = Https(8490, "no certificate")).url("192.0.2.5"))
         assertNull(ServerState.Running(8090, false).url("192.0.2.5"))
+    }
+
+    @Test fun `a website can have a name of its own`() {
+        assertEquals("blog", blog.name)
+        assertEquals("My blog", blog.copy(displayName = "My blog").name)
+        assertNull(SiteSettings.nameProblem("Caf\u00e9 \ud83d\udc69\u200d\ud83d\udcbb"))
+        listOf("x".repeat(61), "a\tb", "a\u202eb").forEach { assertNotNull(it, SiteSettings.nameProblem(it)) }
+    }
+
+    @Test fun `the data has a name of its own, apart from the repository`() {
+        val a = Repo("Me", "App"); val b = Repo("me", "renamed"); val c = Repo("you", "app")
+        val new = SiteSettings("a1", 8090).withRepo(a, null, null, "free1")
+        assertEquals("free1", new.dataOf("me/app"))
+        // The same repository once more.
+        assertEquals(new, new.withRepo(a, false, "Me/App", "free2"))
+        assertEquals(emptyList<String>(), new.earlier("me/app"))
+        val renamed = new.withRepo(b, true, "Me/App", "free2")
+        assertEquals("free1" to "free1", renamed.dataOf("$b") to renamed.dataOf("$a"))
+        val other = renamed.withRepo(c, false, "$b", "free3")
+        assertEquals("free3" to "free1", other.dataOf("$c") to other.dataOf("$b"))
+        // The one that left can have its data back, or take over that of now.
+        assertEquals(listOf("me/app", "me/renamed"), other.earlier("$c"))
+        assertEquals("free3", other.withRepo(b, true, "$c", "free4").dataOf("$b"))
+        assertEquals(listOf("you/app"), other.withRepo(b, null, "$c", "free4").earlier("$b"))
+        // Whoever doesn't say anything never gets the data of another one, but finds its own again.
+        assertEquals("you/other", other.withRepo(Repo("you", "other"), null, "$c", "free4").dataOf("you/other"))
+        assertEquals("free1", other.withRepo(b, null, "$c", "free4").dataOf("$b"))
+    }
+
+    @Test fun `a repository that was refused has no claim to the data later`() {
+        val a = Repo("me", "app"); val stranger = Repo("you", "app"); val b = Repo("me", "other")
+        val now = SiteSettings("a1", 8090).withRepo(a, null, null, "free1")
+        val refused = now.withRepo(stranger, true, "$a", "free2")
+        assertEquals("free1", refused.dataOf("$stranger"))
+        // Entered once more, it's still the same question with the same answer.
+        assertEquals(refused, refused.withRepo(stranger, null, "$a", "free3", installed = false))
+        listOf(a to "free1", b to "me/other").forEach { (next, own) ->
+            val after = refused.withRepo(next, null, "$a", "free3", installed = false)
+            assertEquals(own to "you/app", after.dataOf("$next") to after.dataOf("$stranger"))
+        }
+        assertEquals(listOf("me/app"), refused.withRepo(b, false, "$a", "free3", installed = false).earlier("$b"))
+        // Installed, it really was here.
+        assertEquals(listOf("me/app", "you/app"), refused.withRepo(b, false, "$stranger", "free3").earlier("$b"))
+        // Two that were refused, one after the other.
+        val twice = refused.withRepo(b, true, "$a", "free3", installed = false).withRepo(a, null, "$a", "free4", installed = false)
+        assertEquals(listOf("free1", "you/app", "me/other"), listOf(a, stranger, b).map { twice.dataOf("$it") })
+    }
+
+    @Test fun `websites from up to version 1_2 find their data where it is`() {
+        val old = SitesCodec.decode("""[{"id":"main","port":8090,"repo":{"owner":"Me","name":"App"},"runner":1}]""")!!.single()
+        assertEquals("me/app", old.dataOf("Me/App"))
+        val renamed = old.withRepo(Repo("me", "new"), true, "Me/App", "free")
+        assertEquals("me/app", renamed.dataOf("me/new"))
+        assertEquals(renamed, SitesCodec.decode(SitesCodec.encode(listOf(renamed)))!!.single())
+        val another = old.withRepo(Repo("me", "new"), false, "Me/App", "free")
+        assertEquals("free" to listOf("me/app"), another.dataOf("me/new") to another.earlier("me/new"))
+        assertEquals("me/app", another.withRepo(Repo("Me", "App"), null, "me/new", "free2").dataOf("Me/App"))
     }
 }

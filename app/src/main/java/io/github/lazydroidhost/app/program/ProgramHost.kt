@@ -28,8 +28,8 @@ data class ProgramTarget(
     /** The name of the version's folder, and the release it came from. */
     val version: String,
     val tag: String,
-    /** Whose data it is. Another repository doesn't get to see it. */
-    val repo: String,
+    /** Which data it gets, see SiteSettings.dataOf. */
+    val data: String,
     /** What the user filled in. */
     val values: Values = Values.NONE,
     /** The page that says if all is well, if the web app has one. */
@@ -100,7 +100,7 @@ internal fun wish(
         0 -> ProgramWish.Runner(Runners.free(settings, installed))
         !in installed -> ProgramWish.Runner(site.runner)
         else -> if (missing.isNotEmpty()) ProgramWish.Settings(missing)
-        else ProgramWish.Run(ProgramTarget(site.runner, live.folder, live.tag, live.repo, values, health))
+        else ProgramWish.Run(ProgramTarget(site.runner, live.folder, live.tag, site.dataOf(live.repo), values, health))
     }
 }
 

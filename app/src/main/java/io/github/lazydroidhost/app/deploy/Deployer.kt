@@ -53,6 +53,8 @@ data class DeployRecord(
     /** The folder of a version that is on the phone, but can't go live before the user has filled something in. */
     val waiting: String? = null,
     val waitingIdentity: String? = null,
+    /** What GitHub calls the repository now, if somebody has renamed it. */
+    val movedTo: String? = null,
 )
 
 sealed interface Activity {
@@ -73,6 +75,9 @@ data class DeployStatus(
 ) {
     /** The version that [DeployRecord.waiting] is about. */
     val waiting get() = versions.firstOrNull { it.folder == record.waiting }
+
+    /** The new name of [repo], if it was renamed on GitHub. */
+    fun movedTo(repo: Repo): Repo? = record.takeIf { it.repo == "$repo" }?.movedTo?.let(Repo::parse)
 }
 
 /** Finds new releases, installs them, and switches between versions. One thing at a time. */
@@ -92,8 +97,11 @@ class Deployer(
     private val hold: () -> String? = { null },
     /** Whether the user allows web apps that nobody has signed. */
     private val allowsUnsigned: () -> Boolean = { false },
+    /** What the data of a repository's web app is kept under. Two with the same are the same web app, for example after a new name. */
+    private val dataOf: (String) -> String = { it },
 ) : Trials {
     private val lock = Mutex()
+    private var movedTo: String? = null
     private var deleted = false
     private val json = Json { ignoreUnknownKeys = true }
     private val recordFile = File(store.home, "deploy.record")
@@ -115,8 +123,15 @@ class Deployer(
     fun check(repo: Repo, install: Boolean, retry: Boolean = false, trust: Boolean = false): Job = scope.launch(Dispatchers.IO) {
         lock.withLock {
             if (deleted) return@withLock
-            // Another repository's history says nothing about this one.
-            val before = readRecord().takeIf { it.repo == repo.toString() } ?: DeployRecord(repo = repo.toString())
+            val stored = readRecord()
+            val before = when {
+                stored.repo == repo.toString() -> stored
+                // The same web app under another name. What is installed still is, and only its key can sign the next version.
+                stored.repo != null && sameApp(stored.repo, repo.toString()) -> stored.copy(repo = repo.toString(), available = null, problem = null, movedTo = null)
+                // Another repository's history says nothing about this one.
+                else -> DeployRecord(repo = repo.toString())
+            }
+            movedTo = before.movedTo
             show(Activity.Checking)
             val after = try {
                 checked(repo, before, install, retry, trust)
@@ -136,9 +151,11 @@ class Deployer(
             } finally {
                 cacheDir.deleteRecursively()
             }
-            save(after.copy(checkedAt = now()))
+            save(after.copy(checkedAt = now(), movedTo = movedTo))
         }
     }
+
+    private fun sameApp(one: String, other: String) = one == other || dataOf(one) == dataOf(other)
 
     /** Makes an installed version live, for example to roll back. */
     fun switchTo(version: SiteVersion): Job = scope.launch(Dispatchers.IO) {
@@ -150,7 +167,7 @@ class Deployer(
                 if (version.isProgram) lacks(version).takeIf { it.isNotEmpty() }?.let { throw IllegalStateException("it needs ${it.joinToString()}. Fill it in under Settings.") }
                 val trial = store.trial()
                 // In the middle of a trial, there is a copy of the data from before it. An older version gets along better with that.
-                val back = trial?.takeIf { version.isProgram && version.repo == store.current()?.repo }?.copy(from = version.folder, back = true)
+                val back = trial?.takeIf { version.isProgram && store.current()?.let { live -> sameApp(version.repo, live.repo) } == true }?.copy(from = version.folder, back = true)
                 store.activate(version, back)
                 publish(record)
                 tell("${version.tag} is live now.")
@@ -225,7 +242,7 @@ class Deployer(
     /** With a trial, if this version takes over the data of the one before it. */
     private fun goLive(version: SiteVersion, identity: String, installedBefore: String?) {
         val live = store.current()
-        val takesOver = version.isProgram && live?.isProgram == true && live.repo == version.repo && live.folder != version.folder
+        val takesOver = version.isProgram && live?.isProgram == true && sameApp(live.repo, version.repo) && live.folder != version.folder
         if (!takesOver) return store.activate(version)
         store.activate(version, Trial("copy-${now()}", live!!.folder, version.folder, identity, installedBefore))
     }
@@ -242,8 +259,10 @@ class Deployer(
 
     private fun checked(repo: Repo, before: DeployRecord, install: Boolean, retry: Boolean, trust: Boolean): DeployRecord {
         // One thing after the other: only one copy of the data is kept.
-        if (store.trial() != null && store.current()?.repo == repo.toString()) return before
-        val tag = source.latestTag(repo)
+        if (store.trial() != null && store.current()?.let { sameApp(it.repo, repo.toString()) } == true) return before
+        val latest = source.latest(repo)
+        movedTo = latest.movedTo
+        val tag = latest.tag
             ?: return before.copy(available = null, problem = "$repo has no full release yet.")
         if (tag == before.installedTag) {
             val waiting = store.versions().firstOrNull { it.folder == before.waiting }
@@ -255,7 +274,7 @@ class Deployer(
         }
 
         // Already here, for example because the newest release was withdrawn on GitHub.
-        val here = store.versions().filter { it.repo == repo.toString() }
+        val here = store.versions().filter { sameApp(it.repo, repo.toString()) }
         here.firstOrNull { it.sourceTag == tag }?.let {
             // A newer version of a web app has to prove itself, so it takes the whole way again.
             if (it.isProgram && it.installedAt > (store.current()?.installedAt ?: Long.MAX_VALUE)) return@let store.delete(it)
@@ -264,7 +283,7 @@ class Deployer(
             return DeployRecord(repo = before.repo, installedTag = tag, signer = it.signer ?: before.signer)
         }
 
-        if (store.current()?.run { isProgram && this.repo == repo.toString() } == true) hold()?.let { throw NotNowException("$tag has to wait. $it") }
+        if (store.current()?.run { isProgram && sameApp(this.repo, repo.toString()) } == true) hold()?.let { throw NotNowException("$tag has to wait. $it") }
         // A commit never changes, so what was wrong with it still is. No reason to fetch it all again.
         if (repo.git != null && tag == before.unsignedTag && !allowsUnsigned()) throw UnsignedException(tag)
         if (repo.git != null && tag == before.refusedTag && !retry) return before.copy(problem = before.refusedReason)
@@ -287,7 +306,9 @@ class Deployer(
             val signer = signature?.let { ProgramSignature.signer(it, repo, name, asset.sha256) }
             // The record can be lost, but the versions say it too.
             val known = before.signer ?: here.firstNotNullOfOrNull { it.signer }
-            if (!trust && here.isNotEmpty()) refuseStranger(asset.isProgram, signer, wasProgram = known != null || here.any { it.isProgram }, known)
+            if (!trust && here.isNotEmpty()) {
+                refuseStranger(asset.isProgram, signer, wasProgram = known != null || here.any { it.isProgram }, known, moved = here.none { it.repo == repo.toString() })
+            }
             val version = install(repo, tag, name, asset, signer)
             val done = DeployRecord(repo = before.repo, installedTag = tag, signer = signer ?: known.takeIf { unsigned && !trust })
             // Nobody should lose what works because the next version has a question.
@@ -313,7 +334,7 @@ class Deployer(
     }
 
     /** Whoever takes over the repository can publish anything there, but doesn't have the key. */
-    private fun refuseStranger(isProgram: Boolean, signer: String?, wasProgram: Boolean, known: String?) {
+    private fun refuseStranger(isProgram: Boolean, signer: String?, wasProgram: Boolean, known: String?, moved: Boolean) {
         throw RefusedException(
             when {
                 isProgram && !wasProgram -> "Until now this was a website without a program, and this release has one."
@@ -321,7 +342,9 @@ class Deployer(
                 // Without a signature, it only gets here if the user allows that. The first key after that is the one to remember.
                 signer == known || signer == null || known == null -> return
                 else -> "It's signed with another key than the releases before."
-            } + " If that's what you want, enter the repository again under Settings.",
+            } + " If that's what you want, enter the repository again under Settings." +
+                // With a new repository, that's more than a yes to a new key.
+                if (moved && isProgram) " It then gets the data and the secret settings of the web app before it." else "",
         )
     }
 

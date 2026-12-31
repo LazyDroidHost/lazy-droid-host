@@ -18,6 +18,7 @@ import io.github.lazydroidhost.app.logs.LogPage
 import io.github.lazydroidhost.app.logs.LoggedRequest
 import io.github.lazydroidhost.app.program.ProgramSetting
 import io.github.lazydroidhost.app.program.ProgramState
+import io.github.lazydroidhost.app.program.Runners
 import io.github.lazydroidhost.app.service.Https
 import io.github.lazydroidhost.app.service.ServerState
 import io.github.lazydroidhost.app.site.Asked
@@ -375,15 +376,16 @@ class AdminApiTest {
 
     @Test fun `says how a program is doing`() {
         assertEquals(null, call("GET", "sites/main").read<SiteJson>().program)
-        assertEquals(ProgramJson("running", 1, false, "abcd", trial = false), program(1, ProgramState.Running(40000, 0)).program)
+        assertEquals(ProgramJson("running", 1, null, false, "abcd", trial = false), program(1, ProgramState.Running(40000, 0)).program)
         val missing = program(0, ProgramState.NeedsRunner(2))
-        assertEquals(ProgramJson("needs-runner", 2, true, "abcd", trial = false), missing.program)
+        assertEquals(ProgramJson("needs-runner", 2, null, true, "abcd", trial = false), missing.program)
         assertTrue("Runner 2" in missing.problems.single())
         assertTrue("Choose one" in program(0, ProgramState.NeedsRunner(null)).problems.single())
         val ended = program(1, ProgramState.Resting("It crashed."))
         assertEquals("resting" to listOf("It crashed. It starts again by itself."), ended.program!!.state to ended.problems)
         host.runners = mapOf(2 to 1, 1 to 1)
         assertEquals(listOf(RunnerJson(1, 1, listOf("main")), RunnerJson(2, 1, emptyList())), call("GET", "status").read<StatusJson>().runners)
+        assertEquals(1L, program(1, ProgramState.Running(40000, 0)).program!!.runnerVersion)
     }
 
     @Test fun `a web app keeps the Runner that has its data`() {
@@ -454,5 +456,40 @@ class AdminApiTest {
         call("PATCH", "sites/main", """{"repo":"me/app","allowUnsigned":true}""")
         assertEquals(listOf("install me/new", "install me/app unsigned true"), host.done)
         assertEquals("\"allowUnsigned\" has to be true or false.", call("PATCH", "sites/main", """{"allowUnsigned":"yes"}""").error(400))
+    }
+
+    @Test fun `updates the Runners if nobody has to be at the phone`() {
+        host.runners = mapOf(1 to Runners.NEWEST)
+        assertEquals("All Runners are up to date.", call("POST", "runners/update").error(409))
+        host.runners = mapOf(3 to 1, 1 to Runners.NEWEST, 2 to 1)
+        assertTrue(call("POST", "runners/update").error(409).startsWith("Somebody has to tap Update"))
+        assertEquals(RunnerUpdatesJson(Runners.NEWEST, listOf(2, 3), alone = false, updating = null, problem = null), call("GET", "status").read<StatusJson>().runnerUpdates)
+        assertTrue(host.done.isEmpty())
+        host.updatesAlone = true
+        host.updatingRunner = 2
+        assertEquals(2, call("POST", "runners/update").read<RunnerUpdatesJson>(202).updating)
+        assertEquals(listOf("update runners"), host.done)
+        call("POST", "runners/update", readOnly = true).error(403)
+        assertEquals(405, call("GET", "runners/update").status)
+        call("POST", "runners").error(404)
+    }
+
+    @Test fun `gives a website a name, and takes it back`() {
+        assertEquals("blog" to null, call("GET", "sites/main").read<SiteJson>().run { name to displayName })
+        assertEquals("My blog" to "My blog", call("PATCH", "sites/main", """{"displayName":" My blog "}""").read<SiteJson>().run { name to displayName })
+        for (wrong in listOf("\"${"x".repeat(61)}\"", "\"a\\nb\"", "\"a\\u202eb\"", "5")) call("PATCH", "sites/main", """{"displayName":$wrong}""").error(400)
+        assertEquals("My blog", host.settings.site("main")!!.name)
+        assertEquals("blog", call("PATCH", "sites/main", """{"displayName":null}""").read<SiteJson>().name)
+        assertEquals("Shop 2", call("POST", "sites", """{"repo":"me/shop","displayName":"Shop 2"}""").read<SiteJson>(201).name)
+    }
+
+    @Test fun `hands on what becomes of the data, and says if a repository was renamed`() {
+        call("PATCH", "sites/main", """{"repo":"me/new","keepData":true}""")
+        call("PATCH", "sites/main", """{"repo":"me/other","keepData":false}""")
+        assertEquals(listOf("install me/new keep true", "install me/other keep false"), host.done)
+        assertTrue("only goes together" in call("PATCH", "sites/main", """{"keepData":true}""").error(400))
+        assertEquals(null, call("GET", "sites/main").read<SiteJson>().movedTo)
+        host.deploys["main"] = DeployStatus(record = DeployRecord(repo = "me/other", movedTo = "me/newest"))
+        assertEquals("me/newest", call("GET", "sites/main").read<SiteJson>().movedTo)
     }
 }

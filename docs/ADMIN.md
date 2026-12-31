@@ -137,7 +137,7 @@ To write your own program, see the [API](API.md).
   with `https` on the local network, or enter the token in the app on the phone. Every address with `http` gets the error `403`,
   also `http://127.0.0.1` on the phone itself.
 - **Install a Runner** for a [web app](WEB-APPS.md#what-a-runner-is). Android asks whoever is at the phone.
-- **Update the app on Android 11 or older**, or before you allowed it to install apps. Somebody then has to tap
+- **Update the app or its Runners on Android 11 or older**, or before you allowed it to install apps. Somebody then has to tap
   **Update** on the phone.
 
 ## If it doesn't work

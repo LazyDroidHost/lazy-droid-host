@@ -302,6 +302,8 @@ other apps, which Android keeps apart from the main one:
 - They travel inside of the main app, 58 kB each. Nothing has to be downloaded, and they always fit the app.
 - Their version only changes when they do. Before Android 12, each update needs a tap, so an old Runner has to go on working with a
   new app. Only updates of its web app wait for the tap if they need something that the old Runner can't do.
+- They come with the app, so their updates follow that of the app: by themselves where Android allows it, whatever the user chose for new versions of the app.
+  Otherwise with one button for all of them. Always one after the other, so that not all web apps are gone at once, and Android's questions don't cover each other.
 
 | We didn't take | Because |
 | --- | --- |
@@ -333,11 +335,22 @@ tunnel is doing, its temporary address, and which hostname leads to which port. 
 - ECDSA on the curve P-256, because Android 9 doesn't know Ed25519.
 - What it doesn't prevent: somebody with the repository can make an older, genuine version the latest one.
 
-**Data** belongs to the repository. If a website gets another repository, the new web app doesn't see the old one's data.
+**Data** belongs to the website, under an ID that only this phone knows. The settings say which repository gets which data (`SiteSettings.dataOf`). It isn't
+tied to the name of the repository, because that can change:
+
+- If a website gets another repository, **the user says** if it's still the same web app. Only they can know, and a wrong guess would show the data and
+  passwords to a stranger. Whoever doesn't say anything, such as an older program with the API, starts empty.
+- A web app that takes over the data has to be signed with the same key. Another key needs a second yes: entering the repository again.
+- A repository from which nothing was installed, for example because it was refused, leaves no trace (`SiteSettings.dataBefore`). Otherwise it would later
+  look as if that data were its own.
+- When a repository was renamed on GitHub, its old address leads to the new one. The phone offers the new name, but never takes it by itself.
+- Websites from up to version 1.2 have their data under the name of the repository. It stays there, because moving it could go wrong, and an older Runner
+  can't do it.
+- A backup never decides who gets data that is already on the phone.
 
 **Settings** come from the user, described by the package. The program gets them as environment variables, which every language can
 read. All of them are encrypted with a key in Android's Keystore, not only the secrets, because people also type a password into the
-wrong field. They belong to the repository, like the data.
+wrong field. They go with the data.
 
 **Safe updates.** A program can change its database so that the version before can't read it anymore. So going back needs the old
 data too:

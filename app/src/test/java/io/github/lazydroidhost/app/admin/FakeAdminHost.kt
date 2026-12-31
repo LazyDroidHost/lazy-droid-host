@@ -62,8 +62,12 @@ class FakeAdminHost(override var settings: HostSettings) : AdminHost {
     }
 
     override fun removeSite(id: String) { settings = settings.copy(sites = settings.sites.filter { it.id != id }) }
-    override fun install(id: String, repo: Repo, allowUnsigned: Boolean?) {
-        done += "install $repo" + if (allowUnsigned == null) "" else " unsigned $allowUnsigned"
+    override fun earlier(id: String) = settings.site(id)!!.run { earlier("$repo") }
+    override var updatingRunner: Int? = null
+    override var runnerProblem: String? = null
+    override fun updateRunners() { done += "update runners" }
+    override fun install(id: String, repo: Repo, allowUnsigned: Boolean?, keepData: Boolean?) {
+        done += "install $repo" + (if (allowUnsigned == null) "" else " unsigned $allowUnsigned") + if (keepData == null) "" else " keep $keepData"
         settings = settings.withSite(id) { it.copy(repo = repo) }
     }
     override fun allowUnsigned(id: String, on: Boolean) { settings = settings.withSite(id) { it.copy(allowUnsigned = on) } }

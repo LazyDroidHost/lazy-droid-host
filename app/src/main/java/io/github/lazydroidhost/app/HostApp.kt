@@ -105,7 +105,7 @@ class HostApp : Application() {
             },
             runners = { runnerDisk().values.sum() },
         )
-        runners = Runners(this, installer)
+        runners = Runners(this, installer, scope)
         statistics = Statistics(
             dir = File(filesDir, "stats"),
             meters = meters,

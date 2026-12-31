@@ -64,6 +64,11 @@ LazyDroidHost, from the rest of the phone, and from each other.
 - **A web app keeps its Runner**, because its data is in there. For another one, remove the web app and add it again. That
   deletes its data.
 - **Don't uninstall a Runner that is in use.** Android deletes the data in it.
+- **Runners get updates too**, now and then. A new one comes inside of an update of LazyDroidHost.
+  - **On Android 12 and newer**, that happens by itself, once you have allowed LazyDroidHost to install apps.
+  - **On Android 11 and older**, Android asks for each one. A card at the top of **Websites** says so, and a notification. Tap **Update all Runners** there,
+    and then **Install** for each one that Android asks about.
+  - Each web app is offline for a few seconds. Its data stays. You find the versions under **Settings > Runners**.
 - A Runner may only use the network. It can't see your photos, contacts or messages.
 
 **A Runner keeps files apart, not the network.** A web app can reach your home network like any device in it. And every app on the
@@ -81,8 +86,24 @@ goes around HTTPS, the switch for the local network, and Cloudflare Access, whic
 - **LazyDroidHost never changes the data**, except to [put it back](#if-an-update-doesnt-work) after an update that didn't work.
   If you go back to an older version later, that one has to get along with what the newer one has stored.
 - Removing the web app deletes its data.
+- The data belongs to the website on your phone, not to the name of its repository. See [Another repository](#another-repository).
 - The data isn't in a [backup](GETTING-STARTED.md#move-to-another-phone), which only has your settings. If you can't lose
   it, the web app needs a way to download it.
+
+### Another repository
+
+If you change the repository of a web app under **Settings**, LazyDroidHost asks whether it's still the same web app:
+
+- **Same web app, keep its data**: it only has a new name or a new place. It goes on with everything it has stored and with its settings, also the
+  secret ones. It has to be signed with the same key as before. If the makers have a new key too, enter the repository a second time. **That
+  hands all of it to whoever has the new key**, so ask them first.
+- **Another one, start empty**: it gets nothing from the one before. That one's data stays on the phone until you remove the website.
+- **Go on with its own data from before**: only if you go back to a repository that this website had already.
+
+**If the repository was renamed on GitHub**, the website says so. Tap **Use the new name**, and everything goes on as before. Until then, a web app
+stays at its version, because the next one is signed for the new name.
+
+You can also give each website **a name of your own** under **Settings**. It's only for you: visitors don't see it, and nothing depends on it.
 
 ### Whom you trust
 
@@ -320,8 +341,9 @@ ldh sign ldh-app.zip me/guestbook v1.0.0        # makes ldh-app.zip.sig
 A signature is only good for this file, this repository and this version. On a [git server](GIT.md#a-web-app-with-a-program), the version is
 the commit message.
 
-**Don't rename the repository once people use the web app.** Phones with the old name refuse packages that are signed for the
-new one. And if somebody enters the new name, that's another web app for the phone, which starts without the old data.
+**Think twice before you rename the repository.** The next version is signed for the new name, so phones with the old one refuse it. Nothing breaks: the
+version before goes on. On GitHub, phones notice the new name and offer it, and with one tap, the web app goes on with its data. But somebody has
+to do that on every phone. Always sign with the same key, and never give the old name to another repository: then GitHub no longer leads to the new one.
 
 **Where should the key live?**
 
@@ -425,6 +447,6 @@ is the target `armv7-linux-androideabi`.
 | "didn't open the port in PORT" | The program has to listen on `HOST` and `PORT`, not on a fixed port |
 | "can't go live yet", "can't start yet" | Fill in the [settings of the web app](#its-settings) |
 | "didn't work, so v1.0.0 is back" | See [If an update doesn't work](#if-an-update-doesnt-work). The reason is behind it, and what the program printed is under **Log** |
-| "has to wait. Runner 1 needs an update first" | Open the web app in LazyDroidHost on the phone, and tap **Update Runner 1**. Only phones with Android 11 or older ask for that |
+| "has to wait. Runner 1 needs an update first" | Open the web app in LazyDroidHost on the phone, and tap **Update Runner 1**, or **Update all Runners**. Only phones with Android 11 or older ask for that |
 | "ended with the error code 1" | Look at what the program printed, under **Log** |
 | It can't reach other servers by name | In Go, build with `CGO_ENABLED=1` |

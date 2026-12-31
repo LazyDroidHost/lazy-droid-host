@@ -120,10 +120,47 @@ function activity(site) {
   return [
     busyText && working(busyText, site.percent),
     site.problems.map(wrong),
+    site.movedTo && renamed(site),
     site.available && el('p', {}, `${site.available} is ready to install.`),
     program?.state === 'starting' && muted('Its program is starting.'),
     buttons.length > 0 && el('div', { class: 'row' }, buttons),
   ];
+}
+
+/** GitHub leads from the old name to the new one, but the signature of a web app is only good for one of them. */
+function renamed(site) {
+  return line('website', `This repository is now called ${site.movedTo}`, site.program ? 'With the new name, the web app keeps its data and settings.' : 'With the new name, everything else stays as it is.',
+    button('Use the new name', null, () => send('PATCH', `sites/${site.id}`, { repo: site.movedTo, keepData: true }), { focus: site.id + '-renamed', disabled: site.activity !== 'idle' }));
+}
+
+/** Changes where a website comes from. Only the user knows if it's still the same web app, and that decides who gets to see its data. */
+async function changeSource(site, source) {
+  const save = (more) => send('PATCH', `sites/${site.id}`, { ...source, ...more });
+  // With its server, as the phone writes it.
+  const full = [status.gitServers.find((one) => one.id === source.gitServer)?.host, source.repo].filter(Boolean).join('/').toLowerCase();
+  const same = (one) => one && source.repo.toLowerCase() === one.toLowerCase();
+  if (same(site.movedTo) && !source.gitServer) return save({ keepData: true });
+  const now = site.gitServer ? site.repo.slice(site.repo.indexOf('/') + 1) : site.repo;
+  if (!site.program || (same(now) && (source.gitServer || null) === site.gitServer)) return save();
+  const answer = (keepData) => async () => {
+    close();
+    const input = $('site-repo');
+    if (!await save({ keepData }) || !input) return;
+    // Otherwise the page would take it for something that still has to be saved, and never show anything new.
+    input.dataset.was = input.value;
+    shown = '';
+    render();
+  };
+  const before = site.earlierRepos.includes(full);
+  open(el('h2', {}, 'Still the same web app?'),
+    before && el('p', {}, `${source.repo} was here before, and still has its own data from then.`),
+    el('p', {}, `If ${site.name} only has a new name or a new place, keep its data. ${source.repo} then goes on with all that it has stored and with its settings, also the secret ones. It has to be signed with the same key.`),
+    el('p', {}, 'Another web app has to start empty. The data from before then stays on the phone, out of its reach, until you remove this website.'),
+    el('div', { class: 'row' }, before && el('button', { class: 'primary', onclick: answer() }, 'Go on with its own data from before'),
+      el('button', { class: before ? null : 'primary', onclick: answer(true) }, before ? 'Same web app as now, keep the data of now' : 'Same web app, keep its data'), el('button', { onclick: answer(false) }, 'Another one, start empty'),
+      el('button', { class: 'quiet', onclick: close }, 'Cancel')));
+  // What was typed stays there, and the form stays open behind the question.
+  return false;
 }
 
 function problem(entry) {
@@ -269,7 +306,7 @@ function programCard(site) {
     starting: ['time', 'Starting'], running: ['good', 'Running', 'good'], resting: ['warning', 'It ended, and starts again after a while', 'warn'],
   }[program.state] || ['program', program.state];
   return card('Program', 'program',
-    line(icon, text, program.runner && program.state !== 'needs-runner' && `In Runner ${program.runner}`, null, tint),
+    line(icon, text, program.runner && program.state !== 'needs-runner' && `In Runner ${program.runner}${program.runnerVersion ? `, version ${program.runnerVersion}` : ''}`, null, tint),
     !program.signer && muted("This version isn't signed, so nobody can tell if it comes from its makers."),
     program.trial && muted('This version is new. If it fails in its first minute, the one before it comes back, with its data.'));
 }
@@ -295,13 +332,17 @@ function siteSettingCards(site) {
   return [
     card('Website', 'website',
       status.gitServers.length ? line(site.gitServer ? 'branch' : 'website', site.repo || 'No repository yet', site.gitServer && `Branch ${site.branch}, with the login ${status.gitServers.find((one) => one.id === site.gitServer)?.name || 'that is gone'}`,
-        button('Change', null, () => form('Where it comes from', sourceFields(site), 'Install', () => change(typedSource())), { focus: 'site-repo' }))
-        : field('site-repo', 'Repository', site.repo || '', { placeholder: 'owner/repo', yes: 'Install', hint: FROM_RELEASES }, (repo) => change({ repo: repo.trim() })),
+        button('Change', null, () => form('Where it comes from', sourceFields(site), 'Install', () => changeSource(site, typedSource())), { focus: 'site-repo' }))
+        : field('site-repo', 'Repository', site.repo || '', { placeholder: 'owner/repo', yes: 'Install', hint: FROM_RELEASES }, (repo) => changeSource(site, { repo: repo.trim() })),
+      site.movedTo && renamed(site),
       el('hr'),
       el('h3', {}, 'New releases'),
       radios('New releases', MODES, site.updates, (updates) => change({ updates })),
       // Only web apps with a program are signed.
       (site.allowUnsigned || site.unsigned || site.program) && [el('hr'), unsignedToggle(site, change)]),
+    card('Name', 'page',
+      field('site-name', 'Name', site.displayName || '', { placeholder: site.repo ? site.repo.split('/').at(-1) : 'New website', maxlength: 60, required: false, hint: 'Only for you. Empty: the name of the repository' }, (displayName) => change({ displayName })),
+      muted(`ID ${site.id}. It stays the same, whatever the website or its repository is called.`)),
     card('Addresses', 'link',
       line('website', 'Your own domain', domain ? el('a', { href: domain.url, target: '_blank', rel: 'noopener noreferrer' }, domain.url)
         : status.settings.ownDomain ? ['No address yet. In Cloudflare, add one that leads to ', el('strong', {}, `http://localhost:${site.port}`)] : 'Off. All websites share the tunnel for your domain, under Settings.'),

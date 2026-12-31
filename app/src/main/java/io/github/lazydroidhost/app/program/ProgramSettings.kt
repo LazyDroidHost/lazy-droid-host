@@ -92,8 +92,8 @@ interface ValueStorage {
 }
 
 /**
- * What the user filled in for each web app, encrypted. It belongs to a website and its repository: another web app in the
- * same place doesn't get to see it, and it's still there when the first one comes back.
+ * What the user filled in for each web app, encrypted. It belongs to a website and the data in it (`SiteSettings.dataOf`): another
+ * web app in the same place doesn't get to see it, and it's still there when the first one comes back.
  */
 class ProgramValues(private val storage: ValueStorage) {
     private val json = Json { ignoreUnknownKeys = true }
@@ -107,38 +107,38 @@ class ProgramValues(private val storage: ValueStorage) {
     /** Changes with every value. What is in it is for this class. */
     val all: StateFlow<Map<String, Map<String, String>>> = _all.asStateFlow()
 
-    private fun key(site: String, repo: String) = "$site/${repo.lowercase()}"
-    private fun saved(site: String, repo: String) = _all.value[key(site, repo)].orEmpty()
+    private fun key(site: String, data: String) = "$site/$data"
+    private fun saved(site: String, data: String) = _all.value[key(site, data)].orEmpty()
 
     /** What the program gets. */
-    fun values(site: String, repo: String, settings: List<ProgramSetting>): Values = saved(site, repo).let { saved ->
+    fun values(site: String, data: String, settings: List<ProgramSetting>): Values = saved(site, data).let { saved ->
         Values(settings.mapNotNull { one -> (saved[one.name] ?: one.fallback)?.takeIf { it.isNotEmpty() }?.let { one.name to it } }.toMap())
     }
 
     /** Those that a web app doesn't start without. */
-    fun missing(site: String, repo: String, settings: List<ProgramSetting>): List<ProgramSetting> =
-        values(site, repo, settings).byName.let { values -> settings.filter { (it.required || it.generate) && it.name !in values } }
+    fun missing(site: String, data: String, settings: List<ProgramSetting>): List<ProgramSetting> =
+        values(site, data, settings).byName.let { values -> settings.filter { (it.required || it.generate) && it.name !in values } }
 
     /** The names of those that somebody filled in, or the phone made up. */
-    fun filled(site: String, repo: String): Set<String> = saved(site, repo).filterValues { it.isNotEmpty() }.keys
+    fun filled(site: String, data: String): Set<String> = saved(site, data).filterValues { it.isNotEmpty() }.keys
 
     /** Makes up what the phone can make up by itself. */
     @Synchronized
-    fun generate(site: String, repo: String, settings: List<ProgramSetting>) {
-        val new = settings.filter { it.generate && saved(site, repo)[it.name].isNullOrEmpty() }
-        if (new.isNotEmpty()) save(site, repo, new.associate { it.name to random() })
+    fun generate(site: String, data: String, settings: List<ProgramSetting>) {
+        val new = settings.filter { it.generate && saved(site, data)[it.name].isNullOrEmpty() }
+        if (new.isNotEmpty()) save(site, data, new.associate { it.name to random() })
     }
 
     /** Saves [changes]. An empty text goes back to the default, or for one that the phone makes up, to a new one. */
     @Synchronized
-    fun change(site: String, repo: String, settings: List<ProgramSetting>, changes: Map<String, String>) {
-        save(site, repo, changes)
-        generate(site, repo, settings)
+    fun change(site: String, data: String, settings: List<ProgramSetting>, changes: Map<String, String>) {
+        save(site, data, changes)
+        generate(site, data, settings)
     }
 
-    private fun save(site: String, repo: String, changes: Map<String, String>) {
-        val after = (saved(site, repo) + changes).filterValues { it.isNotEmpty() }
-        val key = key(site, repo)
+    private fun save(site: String, data: String, changes: Map<String, String>) {
+        val after = (saved(site, data) + changes).filterValues { it.isNotEmpty() }
+        val key = key(site, data)
         storage.write(key, json.encodeToString(after))
         _all.value += key to after
     }

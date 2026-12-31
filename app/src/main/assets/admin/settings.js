@@ -2,7 +2,7 @@
 // The page "Settings". Uses the parts from app.js.
 
 function settingCards() {
-  return [browserCard(), phoneCard(), domainCard(), certificatesCard(), gitCard(), appCard(), logCard(), backupCard()];
+  return [browserCard(), phoneCard(), domainCard(), certificatesCard(), gitCard(), appCard(), runnersCard(), logCard(), backupCard()];
 }
 
 /** The only card that isn't about the phone. */
@@ -74,6 +74,21 @@ function appCard() {
     el('h3', {}, 'New versions'),
     radios('New versions', MODES, settings.appUpdates, (appUpdates) => send('PATCH', 'settings', { appUpdates })),
     settings.appUpdates === 'automatic' && !app.update.alone && muted("This phone can't update the app by itself, so it asks first."));
+}
+
+/** The small apps in which web apps run. The first install is always up to somebody at the phone. */
+function runnersCard() {
+  const { runners, runnerUpdates } = status;
+  if (!runners.length) return null;
+  return card('Runners', 'program',
+    muted('Small apps on the phone in which web apps run, away from the rest of it. They come with LazyDroidHost.'),
+    runners.map((one) => {
+      const old = one.version < runnerUpdates.newest;
+      return line(old ? 'update' : 'good', `Runner ${one.number}, version ${one.version}${old ? ', needs an update' : ''}`,
+        one.sites.map((id) => siteOf(id)?.name || 'Website').join(', ') || 'No web app in it', null, old ? 'warn' : 'good');
+    }),
+    runnerUpdates.outdated.length ? muted('See above.') : muted('All of them are up to date.'),
+    runnerUpdates.problem && wrong(runnerUpdates.problem));
 }
 
 function checkApp() {
