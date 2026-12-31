@@ -44,6 +44,11 @@ The git servers were tested with GitLab and a Gitea of our own.
 
 **Released.** A [second key](ADMIN.md#a-key-that-can-only-read) for programs that watch the phone, such as a dashboard.
 
+## v1.3: Runners that update together, and names
+
+**Released.** [Runners](WEB-APPS.md#what-a-runner-is) show their version, and are updated after the app, all with one tap at most. Websites can have a
+name of their own, and web apps keep their data when their [repository](WEB-APPS.md#another-repository) changes.
+
 ## Later, if people ask
 
 - A reusable GitHub Action that builds the site package
