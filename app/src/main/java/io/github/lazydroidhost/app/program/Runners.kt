@@ -28,7 +28,7 @@ class Runners(private val context: Context, private val installer: ApkInstaller,
     /** Why the last install didn't work. */
     val problem: StateFlow<String?> = _problem.asStateFlow()
 
-    private val round = UpdateRound(scope, ::outdated, ::install)
+    private val round = UpdateRound(scope, ::outdated, ::install, wanted = { _problem.value = null })
 
     /** The one that is being updated right now. */
     val updating: StateFlow<Int?> = round.updating

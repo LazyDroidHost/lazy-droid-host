@@ -60,7 +60,7 @@ class UpdateRoundTest {
         round.start(RoundKind.ALONE)
         assertEquals(1 to false, next())
         // A second one doesn't get in the way.
-        round.start(RoundKind.REMOTE)
+        round.start(RoundKind.ALONE)
         round.answered(1, RunnerAnswer.ASKING)
         assertEquals(2 to false, next())
         round.answered(2, RunnerAnswer.FAILED)
@@ -72,5 +72,35 @@ class UpdateRoundTest {
         round.start(RoundKind.REMOTE)
         assertEquals(1 to false, next())
         assertEquals(listOf(true, false), listOf(1, 2).map(round::isRemote))
+    }
+
+    @Test fun `somebody far away gets a round of their own after that of the app`() {
+        round.start(RoundKind.ALONE)
+        assertEquals(1 to false, next())
+        // Twice is the same as once.
+        round.start(RoundKind.REMOTE)
+        round.start(RoundKind.REMOTE)
+        assertEquals(false, round.isRemote(1))
+        round.answered(1, RunnerAnswer.FAILED)
+        assertEquals(2 to false, next())
+        done(2)
+        assertEquals(3 to false, next())
+        done(3)
+        // The one that failed once more.
+        assertEquals(1 to false, next())
+        assertEquals(true, round.isRemote(1))
+        done(1)
+        rest()
+    }
+
+    @Test fun `a tap ends all rounds before it`() {
+        round.start(RoundKind.ALONE)
+        assertEquals(1 to false, next())
+        round.start(RoundKind.REMOTE)
+        round.start(RoundKind.WATCHED)
+        assertEquals(1 to true, next())
+        listOf(1 to 2, 2 to 3).forEach { (now, then) -> done(now); assertEquals(then to true, next()) }
+        done(3)
+        rest()
     }
 }
