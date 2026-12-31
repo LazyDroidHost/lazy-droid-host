@@ -26,7 +26,9 @@ class GitHubReleases(
 ) : ReleaseSource {
     private val json = Json { ignoreUnknownKeys = true }
 
-    override fun latestTag(repo: Repo): String? {
+    override fun latestTag(repo: Repo): String? = latest(repo).tag
+
+    override fun latest(repo: Repo): Latest {
         var url = "$web/$repo/releases/latest"
         repeat(MAX_REDIRECTS) {
             val connection = open(url)
@@ -41,11 +43,13 @@ class GitHubReleases(
             }
             val next = URI(url).resolve(location)
             val path = next.path
+            val name = Repo.parse(path.substringBefore("/releases").trim('/'))
+            val movedTo = name?.toString()?.takeIf { !it.equals("$repo", ignoreCase = true) }
             when {
-                TAG_PATH in path -> return path.substringAfter(TAG_PATH)
+                TAG_PATH in path -> return Latest(path.substringAfter(TAG_PATH), movedTo)
                 // A renamed repository redirects to the same page of its new name.
                 path.endsWith("/releases/latest") -> url = next.toString()
-                else -> return null
+                else -> return Latest(null, movedTo.takeIf { "/releases" in path })
             }
         }
         throw IOException("GitHub redirected too often")

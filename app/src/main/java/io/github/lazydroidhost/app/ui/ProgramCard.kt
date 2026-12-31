@@ -67,8 +67,9 @@ internal fun ProgramCard(app: HostApp, site: HostedSite, settings: SiteSettings,
         }
         if (state !is ProgramState.NeedsRunner && settings.runner != 0) {
             val others = all.sites.filter { it.runner == settings.runner && it.id != settings.id }.map { it.name }
-            Muted("In Runner ${settings.runner}" + if (others.isEmpty()) "." else ", together with ${others.joinToString()}.")
-            if (settings.runner in app.runners.outdated()) InstallRunner(app, "Update Runner ${settings.runner}", settings.runner) {}
+            val version = installed[settings.runner]?.let { ", version $it" }.orEmpty()
+            Muted("In Runner ${settings.runner}$version" + if (others.isEmpty()) "." else ", together with ${others.joinToString()}.")
+            if (settings.runner in app.runners.outdated()) UpdateRunners(app)
         }
         problem?.let { Wrong(it) }
     }
@@ -114,18 +115,68 @@ private fun ChooseRunner(app: HostApp, settings: SiteSettings, all: HostSettings
     }
 }
 
-/** Android asks before it installs, and once before that, whether this app may install apps at all. */
+/** For the top of the first screen, but only if there is something to do. */
 @Composable
-private fun InstallRunner(app: HostApp, text: String, number: Int, choose: () -> Unit) {
+internal fun RunnersCard(app: HostApp) {
+    val installed by app.runners.installed.collectAsStateWithLifecycle()
+    val problem by app.runners.problem.collectAsStateWithLifecycle()
+    if (installed.none { it.value < Runners.NEWEST }) return
+    Section("Runners need an update", Symbol.UPDATE) {
+        Muted("The small apps in which your web apps run. The update is part of LazyDroidHost, so nothing is downloaded.")
+        UpdateRunners(app)
+        problem?.let { Wrong(it) }
+    }
+}
+
+/** All Runners on this phone, with their versions. */
+@Composable
+internal fun RunnerVersionsCard(app: HostApp, all: HostSettings) {
+    val installed by app.runners.installed.collectAsStateWithLifecycle()
+    val problem by app.runners.problem.collectAsStateWithLifecycle()
+    if (installed.isEmpty()) return
+    Section("Runners", Symbol.PROGRAM) {
+        Muted("Small apps in which web apps run, away from the rest of the phone. They come with LazyDroidHost.")
+        for ((number, version) in installed.toSortedMap()) {
+            val names = all.inRunner(number)
+            val old = version < Runners.NEWEST
+            SymbolRow(
+                if (old) Symbol.UPDATE else Symbol.GOOD, "Runner $number, version $version" + if (old) ", needs an update" else "",
+                if (names.isEmpty()) "No web app in it" else names.joinToString(), tint = if (old) palette.warn else palette.good,
+            )
+        }
+        if (installed.any { it.value < Runners.NEWEST }) UpdateRunners(app) else Muted("All of them are up to date.")
+        problem?.let { Wrong(it) }
+    }
+}
+
+/** Updates all old Runners, whichever screen it's on. */
+@Composable
+private fun UpdateRunners(app: HostApp) {
+    val installed by app.runners.installed.collectAsStateWithLifecycle()
+    val updating by app.runners.updating.collectAsStateWithLifecycle()
+    val old = installed.filterValues { it < Runners.NEWEST }.keys.sorted()
+    updating?.let { Working("Updating Runner $it", null) }
+    Muted("Each web app is offline for a few seconds." + if (old.size > 1 && !app.installer.worksAlone) " Android asks once for each Runner." else "")
+    InstallButton(app, if (old.size > 1) "Update all Runners" else "Update Runner ${old.firstOrNull() ?: ""}") { app.runners.updateAll(asked = true) }
+}
+
+@Composable
+private fun InstallRunner(app: HostApp, text: String, number: Int, choose: () -> Unit) = InstallButton(app, text) {
+    choose()
+    app.runners.install(number, asked = true)
+}
+
+/** Android asks before it installs, and once before that, whether this app may install apps at all. [work] isn't on the main thread. */
+@Composable
+private fun InstallButton(app: HostApp, text: String, work: () -> Unit) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var allowing by rememberSaveable { mutableStateOf(false) }
     var busy by remember { mutableStateOf(false) }
 
     fun install() {
-        choose()
         busy = true
-        scope.launch(Dispatchers.IO) { app.runners.install(number, asked = true) }
+        scope.launch(Dispatchers.IO) { work() }
     }
     // Android's setting opens on top of the app. Go on where the user left off.
     LifecycleResumeEffect(Unit) {

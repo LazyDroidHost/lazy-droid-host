@@ -20,6 +20,7 @@ data class StatusJson(
     val problems: List<ProblemJson>,
     /** The apps in which web apps run, as far as they are on the phone. */
     val runners: List<RunnerJson>,
+    val runnerUpdates: RunnerUpdatesJson,
     /** For HTTPS on the local network. Only the phone itself can add or change them. */
     val certificates: List<CertificateJson>,
     /** Where websites can come from, next to GitHub's releases. Only the phone itself can add or change them. */
@@ -91,8 +92,12 @@ data class SettingsJson(
 
 @Serializable
 data class SiteJson(
+    /** Never changes. */
     val id: String,
+    /** [displayName], or else the name of the repository. */
     val name: String,
+    /** What the user calls it. Null if nobody has given it a name. */
+    val displayName: String?,
     /** Its place among all websites, from 1. */
     val position: Int,
     /** "owner/repo" on GitHub, or with the name of its git server in front. */
@@ -101,6 +106,10 @@ data class SiteJson(
     val gitServer: String?,
     /** The branch that it comes from. Null for GitHub's releases. */
     val branch: String?,
+    /** The new name of the repository, if somebody has renamed it on GitHub. */
+    val movedTo: String?,
+    /** The repositories that were here before, in small letters, and whose web apps still have data of their own on the phone. */
+    val earlierRepos: List<String>,
     val port: Int,
     /** automatic, ask or off */
     val updates: String,
@@ -173,6 +182,8 @@ data class ProgramJson(
     val state: String,
     /** The Runner it's in, or the one that somebody has to install on the phone. Null if all of them are taken. */
     val runner: Int?,
+    /** The version of [runner]. Null if it isn't on the phone. */
+    val runnerVersion: Long?,
     /** Whether [runner] can still be another one. */
     val canChooseRunner: Boolean,
     /** The fingerprint of the key that the version is signed with. Null if it isn't signed. */
@@ -220,6 +231,20 @@ data class GitServerJson(
 /** [sites] are the IDs of the web apps in it. */
 @Serializable
 data class RunnerJson(val number: Int, val version: Long, val sites: List<String>)
+
+@Serializable
+data class RunnerUpdatesJson(
+    /** The version that comes with the app. */
+    val newest: Long,
+    /** The numbers of those that are older. */
+    val outdated: List<Int>,
+    /** Whether they can be updated without anybody at the phone. */
+    val alone: Boolean,
+    /** The number of the one that is being updated right now. */
+    val updating: Int?,
+    /** Why the last install didn't work. */
+    val problem: String?,
+)
 
 @Serializable
 data class RecentJson(val requests: Long, val visitors: Long, val views: Long, val bytes: Long)

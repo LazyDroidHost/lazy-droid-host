@@ -47,7 +47,7 @@ class ProgramSettingsTest {
     @Test fun `a program gets the defaults and what was filled in`() {
         assertEquals(listOf("MAIL", "KEY"), values.missing("a1", "me/app", settings).map { it.name })
         values.change("a1", "me/app", settings, mapOf("MAIL" to "me@example.com", "PORT_OUT" to "25"))
-        assertTrue(values.missing("a1", "Me/App", settings).isEmpty())
+        assertTrue(values.missing("a1", "me/app", settings).isEmpty())
         val given = values.values("a1", "me/app", settings).byName
         assertEquals(mapOf("MAIL" to "me@example.com", "PORT_OUT" to "25", "OPEN" to "false", "LOOK" to "dark"), given - "KEY")
         assertTrue(given.getValue("KEY").matches(Regex("[0-9a-f]{64}")))

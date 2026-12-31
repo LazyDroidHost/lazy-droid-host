@@ -41,12 +41,65 @@ data class SiteSettings(
     val certificate: String? = null,
     /** Whether a web app may come without a signature. Only for the repository it was switched on for. */
     val allowUnsigned: Boolean = false,
+    /** What the user calls it. If it's empty, it has the name of its repository. */
+    val displayName: String = "",
+    /**
+     * Which data belongs to the web app of a repository, by the name of that in small letters. So a repository can get another name
+     * without losing anything. One that isn't in here has its data under its own name, as all of them did up to version 1.2.
+     */
+    val data: Map<String, String> = emptyMap(),
+    /** What [data] was before [repo] came, for as long as nothing from it was installed. */
+    val dataBefore: Map<String, String>? = null,
 ) {
-    val name get() = repo?.name ?: "New website"
+    val name get() = displayName.ifEmpty { repo?.name ?: "New website" }
+
+    /** What the data and the settings of a web app from [repo] are kept under, on this phone and in its Runner. */
+    fun dataOf(repo: String): String = repo.lowercase().let { data[it] ?: it }
+
+    /**
+     * Makes [new] the source of this website. With [keep], it's the same web app as the one from [before], and goes on with its data.
+     * Without, it's another one and starts empty, with [free] as the name for its data. If nobody said, it gets what it had here before.
+     * [installed] says whether there is a version from the repository of now.
+     */
+    fun withRepo(new: Repo, keep: Boolean?, before: String?, free: String, installed: Boolean = true): SiteSettings =
+        if (repo == new) choose(new, keep, before, free) else withoutTrace(installed).run { copy(dataBefore = data).choose(new, keep, before, free) }
+
+    /**
+     * A repository of which nothing was [installed], for example because it has another key, must not keep a claim to the data of
+     * another web app. Otherwise it would seem to be its own when somebody enters it again later.
+     */
+    fun withoutTrace(installed: Boolean): SiteSettings = copy(data = dataBefore.takeIf { !installed } ?: data, dataBefore = null)
+
+    private fun choose(new: Repo, keep: Boolean?, before: String?, free: String): SiteSettings {
+        val key = "$new".lowercase()
+        val same = before?.lowercase() == key
+        val own = when {
+            same -> null
+            keep == true && before != null -> dataOf(before)
+            keep == false || (repo == null && key !in data) -> free
+            else -> null
+        }
+        // Also the one that leaves is written down, so that it finds its data when it comes back.
+        val known = if (before == null) data else data + (before.lowercase() to dataOf(before))
+        return copy(repo = new, typedRepo = "", data = if (own == null) known else known + (key to own))
+    }
+
+    /** The repositories that were here before, and whose data here is another one than that of [live]. */
+    fun earlier(live: String): List<String> = dataOf(live).let { now -> data.filter { (repo, own) -> own != now && repo != this.repo?.toString()?.lowercase() }.keys.sorted() }
 
     companion object {
         /** The website from before there could be several. Its files are in this folder. */
         const val FIRST = "main"
+
+        const val LONGEST_NAME = 60
+
+        /** Why a website can't be called [name], or null if it can. */
+        fun nameProblem(name: String): String? = when {
+            name.length > LONGEST_NAME -> "A name has up to $LONGEST_NAME characters."
+            // Some of those turn the direction of text around. The one that joins emojis is fine.
+            name.any { it.isISOControl() || (it != '\u200d' && Character.getType(it) == Character.FORMAT.toInt()) } -> "This name has a character that can't be used."
+            else -> null
+        }
     }
 }
 

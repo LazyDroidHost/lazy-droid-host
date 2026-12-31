@@ -96,6 +96,7 @@ internal fun HomeScreen(
     Page({ ServerHeader(state, settings.sites.size) }, scroll, columns = true) {
         WholeWidth {
             AppUpdateCard(app)
+            RunnersCard(app)
             if (installed.isEmpty()) Section("New here?", Symbol.GUIDE) {
                 Muted("The setup guide leads from an empty phone to your first website.")
                 SetupGuideButton()

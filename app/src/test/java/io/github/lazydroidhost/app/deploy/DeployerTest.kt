@@ -30,6 +30,8 @@ class DeployerTest {
     private lateinit var deployer: Deployer
     private var clock = 1_000L
     private var allowsUnsigned = false
+    /** Which repositories have the data of another one. */
+    private val data = mutableMapOf<String, String>()
     private val told = mutableListOf<String>()
 
     @Before fun start() {
@@ -38,7 +40,7 @@ class DeployerTest {
     }
 
     private fun newDeployer() =
-        Deployer(store, github, temp.newFolder(), CoroutineScope(Dispatchers.Default), programPackage = ProgramPackage(listOf("armeabi-v7a")), now = { clock++ }, tell = { told += it }, allowsUnsigned = { allowsUnsigned })
+        Deployer(store, github, temp.newFolder(), CoroutineScope(Dispatchers.Default), programPackage = ProgramPackage(listOf("armeabi-v7a")), now = { clock++ }, tell = { told += it }, allowsUnsigned = { allowsUnsigned }, dataOf = { data[it] ?: it })
 
     private fun check(install: Boolean = true, retry: Boolean = false, from: Repo = repo, trust: Boolean = false) =
         runBlocking { deployer.check(from, install, retry, trust).join() }
@@ -74,8 +76,12 @@ class DeployerTest {
             signers[tag] = signer
         }
 
+        /** Its name, if it isn't the one that the phone knows. The signatures are for this one. */
+        var name: Repo? = null
+        override fun latest(repo: Repo) = Latest(latestTag(repo), name?.toString()?.takeIf { it != "$repo" })
+
         private val signatures = mutableMapOf<Any, String>()
-        override fun signature(repo: Repo, tag: String) = signers[tag]?.let { key -> signatures.getOrPut(listOf(key, tag, sha(tag))) { sign(key, repo, tag, sha(tag)) } }
+        override fun signature(repo: Repo, tag: String) = signers[tag]?.let { key -> signatures.getOrPut(listOf(key, tag, sha(tag))) { sign(key, name ?: repo, tag, sha(tag)) } }
 
         override fun siteAsset(repo: Repo, tag: String, work: File) = SiteAsset(
             if (tag in wrongChecksum) "0".repeat(64) else sha(tag), zips.getValue(tag).length(),
@@ -606,5 +612,72 @@ class DeployerTest {
         checkAndTry()
         assertEquals("v2", live)
         assertTrue(record.problem!!, record.problem!!.contains("this release has none"))
+    }
+
+    // A repository with another name
+
+    private val renamed = Repo("me", "renamed")
+
+    @Test fun `offers the new name of a repository, and goes on with the data under it`() {
+        web("v1")
+        check()
+        assertNull(record.movedTo)
+        // The makers rename it, and sign the next version for the new name.
+        github.name = renamed
+        web("v2")
+        check()
+        assertEquals("v1", live)
+        assertEquals("me/renamed", record.movedTo)
+        assertEquals(renamed, deployer.status.value.movedTo(repo))
+        assertTrue(record.problem!!, "refused" in record.problem!!)
+        // Also while there is no network, and after a restart.
+        github.offline = true; check(); github.offline = false
+        deployer = newDeployer()
+        check()
+        assertEquals("me/renamed", record.movedTo)
+
+        data["me/renamed"] = "me/site"
+        check(retry = true, from = renamed)
+        assertEquals("v2", live)
+        assertNull(record.movedTo)
+        assertNull(record.problem)
+        // It's an update like any other: with a copy of the data, and a way back.
+        val step = step() as DataStep.Keep
+        runBlocking { deployer.failed(step.copy, "It crashed.") }
+        assertEquals("v1" to DataStep.Restore(step.copy), live to step())
+    }
+
+    @Test fun `with a new name, what is installed isn't fetched again`() {
+        web("v1")
+        check()
+        github.name = renamed
+        data["me/renamed"] = "me/site"
+        val downloads = github.downloads
+        check(retry = true, from = renamed)
+        assertEquals("v1" to downloads, live to github.downloads)
+        assertNull(record.problem)
+        assertNull(step())
+    }
+
+    @Test fun `the data only goes to a web app with the same key, until somebody enters the repository again`() {
+        web("v1")
+        check()
+        data["me/renamed"] = "me/site"
+        github.publishProgram("v2", newKey())
+        check(retry = true, from = renamed)
+        assertEquals("v1", live)
+        assertTrue(record.problem!!, "another key" in record.problem!! && "It then gets the data" in record.problem!!)
+        check(retry = true, from = renamed, trust = true)
+        assertEquals("v2", live)
+        assertTrue(step() is DataStep.Keep)
+    }
+
+    @Test fun `another web app doesn't take over the data`() {
+        web("v1")
+        check()
+        web("v2")
+        check(retry = true, from = renamed, trust = true)
+        assertEquals("v2", live)
+        assertNull(step())
     }
 }

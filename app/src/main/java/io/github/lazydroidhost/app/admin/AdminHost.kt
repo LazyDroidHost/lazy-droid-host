@@ -52,12 +52,15 @@ interface AdminHost {
     /** The phone's own addresses on the local network. */
     fun localAddresses(): List<String>
 
+    /** The repositories that this website had before, and whose web apps still have data of their own. */
+    fun earlier(id: String): List<String>
+
     /** Null if there is no such website. */
     fun site(id: String): SiteStatus?
     fun addSite(): String
     fun removeSite(id: String)
     /** [allowUnsigned] is null if nobody said anything about it. */
-    fun install(id: String, repo: Repo, allowUnsigned: Boolean? = null)
+    fun install(id: String, repo: Repo, allowUnsigned: Boolean? = null, keepData: Boolean? = null)
     fun allowUnsigned(id: String, on: Boolean)
     fun check(id: String, repo: Repo, install: Boolean)
     fun activate(id: String, versionId: String)
@@ -81,6 +84,11 @@ interface AdminHost {
 
     /** The version of each Runner on the phone, by its number. */
     val runners: Map<Int, Long>
+    /** The one that is being updated right now. */
+    val updatingRunner: Int?
+    /** Why the last install of a Runner didn't work. */
+    val runnerProblem: String?
+    fun updateRunners()
     fun chooseRunner(id: String, number: Int)
 
     /** What the web app of a website wants to know, or null if there is nothing. */
@@ -138,9 +146,10 @@ class AppAdminHost(private val app: HostApp) : AdminHost {
         SiteStatus(it.deployer.status.value, (HostService.state.value as? HostState.Running)?.servers?.get(id), it.tunnel.state.value, it.program.state.value)
     }
 
+    override fun earlier(id: String) = app.sites.earlier(id)
     override fun addSite() = remote { app.sites.add() }
     override fun removeSite(id: String) = remote { app.sites.remove(id) }
-    override fun install(id: String, repo: Repo, allowUnsigned: Boolean?) = remote { app.sites.install(id, repo, allowUnsigned) }
+    override fun install(id: String, repo: Repo, allowUnsigned: Boolean?, keepData: Boolean?) = remote { app.sites.install(id, repo, allowUnsigned, keepData) }
     override fun allowUnsigned(id: String, on: Boolean) = remote { app.sites.allowUnsigned(id, on) }
     override fun check(id: String, repo: Repo, install: Boolean) {
         app.sites[id]?.deployer?.check(repo, install, retry = install)
@@ -161,6 +170,9 @@ class AppAdminHost(private val app: HostApp) : AdminHost {
     override val certificates get() = app.certificates.all.value
     override val gitLogins get() = app.gitServers.known.value
     override val runners get() = app.runners.installed.value
+    override val updatingRunner get() = app.runners.updating.value
+    override val runnerProblem get() = app.runners.problem.value
+    override fun updateRunners() = app.runners.updateAll(asked = false)
     override fun chooseRunner(id: String, number: Int) = remote { app.sites.chooseRunner(id, number) }
 
     override fun asked(id: String) = app.sites.asked(id)

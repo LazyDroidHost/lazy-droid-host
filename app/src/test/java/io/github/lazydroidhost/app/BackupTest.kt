@@ -74,6 +74,9 @@ class BackupTest {
             """[],"gitServers":[{"id":"x","name":"x","scheme":"file","host":"git.example.com"}]""",
             """[{"id":"a","port":8090,"https":true,"httpsPort":8091},{"id":"b","port":8091}]""",
             """[{"id":"a","port":8090,"certificate":"../x"}]""",
+            """[{"id":"a","port":8090,"displayName":"${"x".repeat(61)}"}]""",
+            """[{"id":"a","port":8090,"data":{"me/app":"../x"}}]""",
+            """[{"id":"a","port":8090,"data":{"me/app":""}}]""",
         ).forEach { assertEquals(it, "This backup is damaged.", refused(file(it))) }
     }
 }

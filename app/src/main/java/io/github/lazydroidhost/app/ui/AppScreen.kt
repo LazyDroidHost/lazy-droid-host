@@ -104,6 +104,7 @@ fun AppScreen(app: HostApp) {
                         home()
                         scope.launch { homeScroll.scrollTo(0) }
                     }
+                    RunnerVersionsCard(app, settings)
                     LogCard(settings, app.settings::update) { appLog = true }
                     BackupCard(app, settings)
                 }

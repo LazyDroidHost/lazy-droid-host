@@ -57,7 +57,7 @@ class RunnerStarter(
     override suspend fun forget(target: ProgramTarget) { withContext(Dispatchers.IO) { session?.runner?.forget(id) } }
 
     /** The folder for its data in the Runner. */
-    private fun dataName(target: ProgramTarget) = target.repo.replace('/', '_').lowercase()
+    private fun dataName(target: ProgramTarget) = target.data.replace('/', '_')
 
     override suspend fun run(target: ProgramTarget, port: Int, said: (String) -> Unit): String =
         connected(context, target.runner) { runner, gone ->

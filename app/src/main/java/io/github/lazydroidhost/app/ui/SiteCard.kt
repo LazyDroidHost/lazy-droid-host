@@ -47,7 +47,7 @@ import kotlinx.coroutines.delay
 
 /** What the website serves: its repository, the last check, and the versions on this phone. */
 @Composable
-internal fun SiteCard(deployer: Deployer, status: DeployStatus, settings: SiteSettings, asleep: Boolean, setUp: () -> Unit) {
+internal fun SiteCard(deployer: Deployer, status: DeployStatus, settings: SiteSettings, asleep: Boolean, install: (Repo, Boolean?) -> Unit, setUp: () -> Unit) {
     val repo = settings.repo
     Section("Website", Symbol.WEBSITE) {
         if (repo == null) {
@@ -56,6 +56,7 @@ internal fun SiteCard(deployer: Deployer, status: DeployStatus, settings: SiteSe
         } else {
             SelectionContainer { Text("$repo") }
             repo.git?.let { Muted("Branch ${it.branch}") }
+            Renamed(status, repo, install)
             val checked = status.record.takeIf { it.repo == repo.toString() }?.checkedAt?.let { "Last checked ${ago(it)}" }
             status.live?.let { SymbolRow(Symbol.GOOD, "${it.tag} is live", checked, tint = if (asleep) MaterialTheme.colorScheme.onSurfaceVariant else palette.good) }
             status.live?.warning?.let { Wrong(it) }
@@ -64,6 +65,15 @@ internal fun SiteCard(deployer: Deployer, status: DeployStatus, settings: SiteSe
         }
     }
     if (status.versions.isNotEmpty()) Section("On this phone", Symbol.PHONE) { Versions(deployer, status) }
+}
+
+/** GitHub leads from the old name to the new one, but the signature of a web app is only good for one of them. */
+@Composable
+private fun Renamed(status: DeployStatus, repo: Repo, install: (Repo, Boolean?) -> Unit) {
+    val new = status.movedTo(repo) ?: return
+    Text("This repository is now called $new.")
+    Muted(if (status.live?.isProgram == true) "With the new name, the web app keeps its data and settings." else "With the new name, everything else stays as it is.")
+    Button(enabled = status.activity == Activity.Idle, onClick = { install(new, true) }) { Text("Use the new name") }
 }
 
 /** Which repository the website comes from, and what happens with its new releases. */
@@ -76,9 +86,11 @@ internal fun SourceCard(
     settings: SiteSettings,
     change: ((SiteSettings) -> SiteSettings) -> Unit,
     allowUnsigned: (Boolean) -> Unit,
-    install: (Repo) -> Unit,
+    install: (Repo, Boolean?) -> Unit,
 ) {
     var editing by rememberSaveable { mutableStateOf(false) }
+    var asking by remember { mutableStateOf<Repo?>(null) }
+    asking?.let { new -> AskForData(settings.name, new, "$new".lowercase() in app.sites.earlier(settings.id), { asking = null }) { keep -> asking = null; editing = false; install(new, keep) } }
     val repo = settings.repo
     Section("Website", Symbol.WEBSITE) {
         if (repo == null || editing) {
@@ -88,8 +100,12 @@ internal fun SourceCard(
                 onType = { text -> if (repo == null) change { it.copy(typedRepo = text) } },
                 onCancel = { editing = false }.takeIf { repo != null },
             ) { chosen ->
-                editing = false
-                install(chosen)
+                val renamed = repo != null && status.movedTo(repo) == chosen
+                if (!renamed && app.sites.asksForData(settings.id, chosen)) asking = chosen
+                else {
+                    editing = false
+                    install(chosen, if (renamed) true else null)
+                }
             }
         } else {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -99,6 +115,7 @@ internal fun SourceCard(
                 }
                 TextButton(onClick = { editing = true }) { Text("Change") }
             }
+            Renamed(status, repo, install)
             HorizontalDivider()
             Text(if (repo.git == null) "New releases" else "New versions", style = MaterialTheme.typography.titleMedium)
             Modes(settings.updates) { mode ->
@@ -115,6 +132,31 @@ internal fun SourceCard(
         }
     }
 }
+
+/**
+ * Whether a web app from [new] is still the one that is here. Only the user knows, and it decides who gets to see the data. If it was
+ * here [before], it can also have its own data back: then the answer is null.
+ */
+@Composable
+private fun AskForData(name: String, new: Repo, before: Boolean, cancel: () -> Unit, answer: (Boolean?) -> Unit) = AlertDialog(
+    onDismissRequest = cancel,
+    title = { Text("Still the same web app?") },
+    text = {
+        Text(
+            (if (before) "$new was here before, and still has its own data from then.\n\n" else "") + "If $name only has a new name or a new place, keep its data. $new then goes on with all that it has stored and with its settings, also the " +
+                "secret ones. It has to be signed with the same key.\n\nAnother web app has to start empty. The data from before then stays on the phone, out of its " +
+                "reach, until you remove this website.",
+        )
+    },
+    confirmButton = {
+        Column(horizontalAlignment = Alignment.End) {
+            if (before) TextButton(onClick = { answer(null) }) { Text("Go on with its own data from before") }
+            TextButton(onClick = { answer(true) }) { Text(if (before) "Same web app as now, keep the data of now" else "Same web app, keep its data") }
+            TextButton(onClick = { answer(false) }) { Text("Another one, start empty") }
+            TextButton(onClick = cancel) { Text("Cancel") }
+        }
+    },
+)
 
 /** Lets a web app come without a signature. [waits] is a release that isn't installed because of that. */
 @Composable

@@ -136,6 +136,7 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
                 path.size == 2 && path[1] in setOf("check", "install"),
                 "POST" to { if (path[1] == "install") installApp() else host.checkApp(); accepted(app()) },
             )
+            "runners" -> request.only(path.size == 2 && path[1] == "update", "POST" to { updateRunners(); accepted(runnerUpdates()) })
             "backup" -> request.only(
                 path.size == 1,
                 "GET" to { AdminResponse(200, Backup.write(host.settings)) },
@@ -194,6 +195,7 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
         sites = sites(),
         problems = host.problems.map { ProblemJson(it.source.name.lowercase(), it.site, it.message, it.since, it.until) },
         runners = host.runners.toSortedMap().map { (number, version) -> RunnerJson(number, version, host.settings.sites.filter { it.runner == number }.map { it.id }) },
+        runnerUpdates = runnerUpdates(),
         certificates = host.certificates.map { one ->
             CertificateJson(
                 one.id, one.name, one.kind.id, one.material?.names.orEmpty(), one.expiresAt, one.material?.sha256Fingerprint,
@@ -207,6 +209,10 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
             )
         },
         usage = host.usage(),
+    )
+
+    private fun runnerUpdates() = RunnerUpdatesJson(
+        Runners.NEWEST, host.runners.filterValues { it < Runners.NEWEST }.keys.sorted(), host.updatesAlone, host.updatingRunner, host.runnerProblem,
     )
 
     private fun app() = host.appUpdate.let { (step, record) ->
@@ -281,10 +287,13 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
         return SiteJson(
             id = settings.id,
             name = settings.name,
+            displayName = settings.displayName.ifEmpty { null },
             position = host.settings.sites.indexOfFirst { it.id == settings.id } + 1,
             repo = settings.repo?.toString(),
             gitServer = settings.repo?.git?.server,
             branch = settings.repo?.git?.branch,
+            movedTo = record?.movedTo,
+            earlierRepos = host.earlier(settings.id),
             port = settings.port,
             updates = nameOf(settings.updates),
             singlePageApp = settings.singlePageApp,
@@ -344,6 +353,7 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
             is ProgramState.Resting -> "resting"
         },
         runner = settings.runner.takeIf { it != 0 } ?: (state as? ProgramState.NeedsRunner)?.number,
+        runnerVersion = settings.runner.takeIf { it != 0 }?.let(host.runners::get),
         canChooseRunner = settings.runner == 0,
         signer = signer,
         trial = trial,
@@ -386,7 +396,8 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
         // Last, because this uses the settings.
         val allowUnsigned = fields["allowUnsigned"]?.let { yesNo("allowUnsigned", it) }
         val repo = repo(id, fields)
-        if (repo != null) host.install(id, repo, allowUnsigned) else if (allowUnsigned != null) host.allowUnsigned(id, allowUnsigned)
+        val keepData = fields["keepData"]?.let { yesNo("keepData", it) }
+        if (repo != null) host.install(id, repo, allowUnsigned, keepData) else if (allowUnsigned != null) host.allowUnsigned(id, allowUnsigned)
     }
 
     /** The answers can be numbers and the like, because that's how somebody may think of them. Null takes one back. */
@@ -410,6 +421,12 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
             "position" -> { position(value, id); { site -> site } }
             "runner" -> { runner(value, id); { site -> site } }
             "allowUnsigned" -> { yesNo(name, value); { site -> site } }
+            "keepData" -> {
+                yesNo(name, value)
+                if ("repo" !in fields) throw AdminException(400, "\"keepData\" only goes together with \"repo\".");
+                { site -> site }
+            }
+            "displayName" -> name(value).let { new -> { site -> site.copy(displayName = new) } }
             "https" -> yesNo(name, value).let { on -> { site -> site.copy(https = on) } }
             "httpsPort" -> {
                 val port = (value as? JsonPrimitive)?.takeIf { !it.isString }?.intOrNull
@@ -478,6 +495,17 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
             )
         }
         host.installApp()
+    }
+
+    private fun updateRunners() {
+        if (runnerUpdates().outdated.isEmpty()) throw AdminException(409, "All Runners are up to date.")
+        if (!host.updatesAlone) {
+            throw AdminException(
+                409,
+                "Somebody has to tap Update on the phone, at the top of Websites. It works from here with Android 12 or newer, once the app may install apps.",
+            )
+        }
+        host.updateRunners()
     }
 
     /** Whoever comes through the tunnel would cut themselves off, with no way back but the phone. */
@@ -560,6 +588,13 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
         val wanted = text("certificate", value)
         return (host.certificates.firstOrNull { it.id == wanted } ?: host.certificates.firstOrNull { it.name.equals(wanted, ignoreCase = true) })?.id
             ?: throw AdminException(400, "There is no certificate \"$wanted\" on the phone." + if (host.certificates.isEmpty()) "" else " There is ${host.certificates.joinToString(" and ") { it.name }}.")
+    }
+
+    /** Null or an empty text goes back to the name of the repository. */
+    private fun name(value: JsonElement): String {
+        val name = if (value is JsonNull) "" else text("displayName", value).trim()
+        SiteSettings.nameProblem(name)?.let { throw AdminException(400, it) }
+        return name
     }
 
     private fun text(name: String, value: JsonElement) =

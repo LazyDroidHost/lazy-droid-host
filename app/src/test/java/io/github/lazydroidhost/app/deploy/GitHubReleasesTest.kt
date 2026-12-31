@@ -44,14 +44,22 @@ class GitHubReleasesTest {
 
     @Test fun `reads the latest tag from the redirect, without the API`() {
         answers["/me/site/releases/latest"] = redirect("/me/site/releases/tag/v1.2.0")
-        assertEquals("v1.2.0", github.latestTag(repo))
+        assertEquals(Latest("v1.2.0"), github.latest(repo))
         assertEquals(1, server.requestCount)
     }
 
     @Test fun `follows a renamed repository`() {
         answers["/me/site/releases/latest"] = redirect("/me/new/releases/latest", 301)
         answers["/me/new/releases/latest"] = redirect("/me/new/releases/tag/release%2F1%20a")
-        assertEquals("release/1 a", github.latestTag(repo))
+        assertEquals(Latest("release/1 a", movedTo = "me/new"), github.latest(repo))
+        // Still without a release.
+        answers["/me/new/releases/latest"] = redirect("/me/new/releases")
+        assertEquals(Latest(null, movedTo = "me/new"), github.latest(repo))
+        // Only capital letters aren't a new name, and other pages don't have one.
+        answers["/me/site/releases/latest"] = redirect("/Me/Site/releases/tag/v1")
+        assertEquals(Latest("v1"), github.latest(repo))
+        answers["/me/site/releases/latest"] = redirect("/some/login")
+        assertEquals(Latest(null), github.latest(repo))
     }
 
     @Test fun `tells no release, no repository and trouble apart`() {

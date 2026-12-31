@@ -26,6 +26,10 @@ object Backup {
     /** IDs become names of folders, so a file from who knows where must not choose freely. */
     private val ID = Regex("[a-z0-9]{1,32}")
 
+    /** Like the name of a repository, because that's what it was at first. It becomes the name of a folder too. */
+    private val DATA = Regex("[a-z0-9][a-z0-9._/-]{0,199}")
+    private const val MOST_DATA = 1000
+
     private val json = Json { ignoreUnknownKeys = true; coerceInputValues = true; encodeDefaults = true; prettyPrint = true }
 
     @Serializable
@@ -71,7 +75,8 @@ object Backup {
         val sites = content.sites
         val valid = sites.all { site ->
             ID.matches(site.id) && site.port in HostSettings.PORTS && site.runner in 0..99 &&
-                (site.certificate == null || ID.matches(site.certificate)) && (!site.https || site.httpsPort in HostSettings.PORTS) && (site.repo == null || isRepo(site.repo))
+                (site.certificate == null || ID.matches(site.certificate)) && (!site.https || site.httpsPort in HostSettings.PORTS) && (site.repo == null || isRepo(site.repo)) &&
+                SiteSettings.nameProblem(site.displayName) == null && site.data.size <= MOST_DATA && site.data.values.all(DATA::matches)
         } && content.gitServers.all { ID.matches(it.id) && it.isValid } && content.gitServers.distinctBy { it.id }.size == content.gitServers.size
         if (!valid || sites.distinctBy { it.id }.size < sites.size || sites.flatMap { listOfNotNull(it.port, it.httpsPort.takeIf { _ -> it.https }) }.run { distinct().size < size }) {
             throw BackupException("This backup is damaged.")

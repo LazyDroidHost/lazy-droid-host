@@ -64,6 +64,8 @@ class HostedSite internal constructor(
     private val starter: RunnerStarter,
     private val programPackage: ProgramPackage,
     private val values: ProgramValues,
+    /** What the data of a repository's web app is kept under, see [SiteSettings.dataOf]. */
+    private val dataOf: (String) -> String,
     internal val scope: CoroutineScope,
 ) {
     // The files of a version never change.
@@ -78,8 +80,8 @@ class HostedSite internal constructor(
         val settings = manifest(version)?.settings.orEmpty()
         if (settings.isEmpty()) return emptyList()
         // If the Keystore doesn't work, it stays missing, and the web app says so.
-        runCatching { values.generate(id, version.repo, settings) }.onFailure { Log.w("HostedSites", "Couldn't make up a value for $id", it) }
-        return values.missing(id, version.repo, settings).map { it.label }
+        runCatching { values.generate(id, dataOf(version.repo), settings) }.onFailure { Log.w("HostedSites", "Couldn't make up a value for $id", it) }
+        return values.missing(id, dataOf(version.repo), settings).map { it.label }
     }
 
     /** The version whose settings the user fills in: the one that waits for them, or else the live one. */
@@ -131,7 +133,7 @@ class HostedSites(
     /** Adds an empty website on a free port, and returns its ID. */
     @Synchronized
     fun add(): String {
-        val id = UUID.randomUUID().toString().take(8)
+        val id = newId(8)
         // First the working parts, so nobody finds settings without them.
         _all.value += create(id)
         settings.update { it.copy(sites = it.sites + SiteSettings(id, it.freePort())) }
@@ -141,12 +143,39 @@ class HostedSites(
     /**
      * Makes [repo] the source of a website. That's also a yes to its current release, even with "Ask first". But not to unsigned ones:
      * who allowed them did that for another repository, unless [allowUnsigned] says so again.
+     *
+     * With [keepData], it's the same web app as before in another place, or under another name. Then it goes on with its data, and only
+     * the key that signed it so far fits. Without, another web app starts empty.
      */
-    fun install(id: String, repo: Repo, allowUnsigned: Boolean? = null) {
+    fun install(id: String, repo: Repo, allowUnsigned: Boolean? = null, keepData: Boolean? = null) {
+        val status = get(id)?.deployer?.status?.value
+        val old = settings.values.value.site(id)?.repo
+        // What GitHub itself calls the new name is no other repository.
+        val renamed = keepData == true && status?.record?.run { movedTo.equals("$repo", ignoreCase = true) && this.repo == "$old" } == true
+        val before = status?.live?.repo ?: old?.toString()
+        val moves = keepData == true && old != null && old != repo
         settings.update { all ->
-            all.withSite(id) { it.copy(repo = repo, typedRepo = "", allowUnsigned = allowUnsigned ?: (it.allowUnsigned && it.repo == repo)) }
+            all.withSite(id) {
+                val new = it.withRepo(repo, keepData, before, newId(12), hasVersion(id, it.repo))
+                // A new name doesn't need a new version to be the same web app. But the old one has to be here, not only tried.
+                (if (renamed && hasVersion(id, it.repo)) new.withoutTrace(installed = true) else new).copy(allowUnsigned = allowUnsigned ?: (it.allowUnsigned && (it.repo == repo || renamed)))
+            }
         }
-        get(id)?.deployer?.check(repo, install = true, retry = true, trust = true)
+        if (moves) tell(id, "The web app from $repo goes on with the data of $before.".takeIf { status?.live?.isProgram == true } ?: "$repo takes the place of $old.")
+        get(id)?.deployer?.check(repo, install = true, retry = true, trust = !moves)
+    }
+
+    /** The repositories that were here before the live web app, and still have data of their own. */
+    fun earlier(id: String): List<String> {
+        val live = get(id)?.deployer?.status?.value?.live?.takeIf { it.isProgram } ?: return emptyList()
+        return settings.values.value.site(id)?.earlier(live.repo).orEmpty()
+    }
+
+    /** Whether [repo] would be another web app for this website, so that somebody has to say what becomes of the data of the one before. */
+    fun asksForData(id: String, repo: Repo): Boolean {
+        val live = get(id)?.deployer?.status?.value?.live?.takeIf { it.isProgram } ?: return false
+        val site = settings.values.value.site(id) ?: return false
+        return site.dataOf(live.repo) != site.dataOf("$repo")
     }
 
     /** The login of a git server is new, or it's trusted now: looks at everything that comes from there. */
@@ -167,7 +196,9 @@ class HostedSites(
         if (!on || site.repo == null || status.record.repo != "${site.repo}" || status.record.unsignedTag == null) return
         // The first version was already asked for, when somebody entered the repository.
         val first = status.versions.none { it.repo == "${site.repo}" }
-        get(id)?.deployer?.check(site.repo, install = first || site.updates == UpdateMode.AUTOMATIC, trust = first)
+        // If it goes on with the data of another one, its key still has to be the same.
+        val trust = status.versions.none { site.dataOf(it.repo) == site.dataOf("${site.repo}") }
+        get(id)?.deployer?.check(site.repo, install = first || site.updates == UpdateMode.AUTOMATIC, trust = trust)
     }
 
     /**
@@ -183,7 +214,8 @@ class HostedSites(
         val status = site.deployer.status.value
         val version = site.asking(status) ?: return null
         val settings = site.manifest(version)!!.settings
-        return Asked(version, waiting = version != status.live, settings, values.values(id, version.repo, settings).byName, values.filled(id, version.repo))
+        val data = dataOf(id, version.repo)
+        return Asked(version, waiting = version != status.live, settings, values.values(id, data, settings).byName, values.filled(id, data))
     }
 
     /** Saves what the user filled in for a web app, and starts it with that. Throws [IllegalArgumentException] if something doesn't fit. */
@@ -197,7 +229,7 @@ class HostedSites(
             setting.problem(text)?.let { throw IllegalArgumentException(it) }
         }
         if (changes.isEmpty()) return
-        values.change(id, version!!.repo, settings, changes)
+        values.change(id, dataOf(id, version!!.repo), settings, changes)
         tell(id, "Settings of the web app changed: ${changes.keys.joinToString()}.")
         site.deployer.filledIn()
     }
@@ -225,7 +257,12 @@ class HostedSites(
         _all.value = after + (before - after.toSet())
         settings.update { all ->
             // The data of a web app that is already here stays where it is.
-            val sites = backup.sites.map { site -> all.site(site.id)?.takeIf { it.runner != 0 }?.let { site.copy(runner = it.runner) } ?: site }
+            val sites = backup.sites.map { site ->
+                val now = all.site(site.id) ?: return@map site.copy(dataBefore = null)
+                val here = if (now.repo == site.repo) now else now.withoutTrace(hasVersion(site.id, now.repo))
+                // Never from the backup: it could hand the data to a repository that has nothing to do with it.
+                site.copy(data = here.data, dataBefore = here.dataBefore, runner = here.runner.takeIf { it != 0 } ?: site.runner)
+            }
             // The git servers that are already here have their logins.
             val servers = backup.gitServers.fold(all.gitServers) { here, new ->
                 if (here.any { it.id == new.id }) here else here + new.copy(name = Certificates.freeName(new.name, here.map { it.name }))
@@ -255,6 +292,12 @@ class HostedSites(
         onRemoved(site.id)
     }
 
+    private fun dataOf(id: String, repo: String) = settings.values.value.site(id)?.dataOf(repo) ?: repo.lowercase()
+
+    private fun hasVersion(id: String, repo: Repo?) = get(id)?.deployer?.status?.value?.versions.orEmpty().any { it.repo == "$repo" }
+
+    private fun newId(length: Int) = UUID.randomUUID().toString().replace("-", "").take(length)
+
     private fun create(id: String): HostedSite {
         val store = SiteStore(context.filesDir, id)
         val programPackage = ProgramPackage(Build.SUPPORTED_ABIS.toList())
@@ -263,6 +306,7 @@ class HostedSites(
         val deployer = Deployer(
             store, source, File(context.cacheDir, "deploy-$id"), scope, programPackage = programPackage, tell = { tell(id, it) },
             lacks = { site.lacks(it) }, hold = { oldRunner(id) }, allowsUnsigned = { settings.values.value.site(id)?.allowUnsigned == true },
+            dataOf = { dataOf(id, it) },
         )
         site = HostedSite(
             id = id,
@@ -273,6 +317,7 @@ class HostedSites(
             starter = starter,
             programPackage = programPackage,
             values = values,
+            dataOf = { dataOf(id, it) },
             scope = CoroutineScope(SupervisorJob(scope.coroutineContext[Job]) + Dispatchers.Default),
         )
         connect(site)
@@ -306,7 +351,7 @@ class HostedSites(
         ) { serving, live, settings, installed, _ ->
             val manifest = live?.let(site::manifest)
             val lacks = live?.let(site::lacks).orEmpty()
-            val given = if (manifest == null) Values.NONE else values.values(site.id, live.repo, manifest.settings)
+            val given = if (manifest == null) Values.NONE else values.values(site.id, dataOf(site.id, live.repo), manifest.settings)
             wish(serving, live, settings, site.id, installed, lacks, given, manifest?.health)
         }
         site.scope.launch { site.program.follow(wishes) }
