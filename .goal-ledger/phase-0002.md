@@ -1,56 +1,55 @@
-# phase-0002 — Add ProxyServer response-head timeout
+# phase-0002 — Add plain-HTTP LAN reminders in admin page and phone UI
 
 - Status: done
 - Owner: executor
-- Depends on: none
-- Goal: Bound how long `ProxyServer` waits for a web-app backend's HTTP response head so a deadlocked program returns `504 Gateway Timeout` instead of hanging forever (Medium #3).
-- Done when: `ANDROID_HOME="${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}" ./gradlew :app:testDebugUnitTest --tests "io.github.lazydroidhost.app.web.ProxyServerTest"` passes with new tests verifying 504 on a hanging backend, slow uploads continuing past `responseHeadMs` succeeding with 200, and SSE/streaming responses unaffected.
-- Pattern to follow: `app/src/main/java/io/github/lazydroidhost/app/web/ProxyServer.kt:71-109, 202-211`, `app/src/test/java/io/github/lazydroidhost/app/web/ProxyServerTest.kt:116-135, 179-189`
+- Depends on: phase-0001
+- Goal: Add three plain-HTTP LAN reminders (Finding #1): a persistent banner in the browser admin page, a warning on the phone's website Local Network switch, and a soft Health card on the phone Home screen when the admin page is open on the LAN without HTTPS.
+- Done when: `ANDROID_HOME="${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}" ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` passes cleanly with zero errors.
+- Pattern to follow: `app/src/main/assets/admin/app.js:289-307`, `app/src/main/java/io/github/lazydroidhost/app/ui/AdminCard.kt:105-110`, `app/src/main/java/io/github/lazydroidhost/app/ui/HealthCards.kt:30-55`, `app/src/main/java/io/github/lazydroidhost/app/ui/HomeScreen.kt:95-105`
 
 ## Context
-Read `DOX.md` and `app/DOX.md` before editing.
-In `ProxyServer.kt:96`, `val answer = head(input)` waits indefinitely for the backend program's status line and headers (`CONNECT_MS = 5_000L` only covers the TCP connect). A deadlocked program holds visitor connections and coroutines open forever.
+Read `DOX.md` and `app/DOX.md` before editing. Never edit `design/` or `assets/admin/style.css` / `symbols.js` (keeping `AdminServerTest` design-sync green). Use plain words and short sentences for non-technical users.
 Decisions made by planner:
-- Add `private val responseHeadMs: Long = RESPONSE_HEAD_MS` (default `60_000L`, matching `ProgramHost.kt`'s 60 s patience) as a parameter on `ProxyServer` BEFORE `target: () -> Int?` so all existing `ProxyServer(watch) { ... }` trailing-lambda call sites stay unchanged.
-- **Planner answer to escalation (Option A):** Count `responseHeadMs` from the last piece of the request successfully handed to the program (`lastSent = AtomicLong(System.nanoTime())`, updated after flushing the request head and after each flushed body chunk in `send()`). Run `val reading = async { head(input) }` alongside a lightweight `watcher` coroutine that sleeps `left = responseHeadMs - (System.nanoTime() - lastSent.get()) / 1_000_000` until `left <= 0`, then marks `timedOut` and cancels `reading`. Always cancel `watcher` in `finally`. If `timedOut`, respond with `respondText("The web app took too long to answer this request.", status = HttpStatusCode.GatewayTimeout)`. Do NOT swallow external `CancellationException` when `timedOut` is false.
-- Keep the existing `finally` blocks (`sending.cancel()` and `if (!handedOn) socket.close()`) so the stuck backend socket and body-sender coroutine are cleaned up on timeout.
-- Do NOT put a timeout on body streaming (`copy()`) or `Tunnel` (WebSockets/SSE) — long-lived streams must keep working.
+1. **Browser admin page persistent banner (`app/src/main/assets/admin/app.js`):**
+   - In `notices()` (`app.js:289-307`), right after the `silent` notice, when `location.protocol === 'http:' && !['localhost', '127.0.0.1'].includes(location.hostname)` (matching `showLogin()`'s check at `app.js:77`, and also checking `'::1'` / `'[::1]'` for IPv6 loopback):
+     - Push `notice('warning', "This connection isn't encrypted. Your key travels in plain text on this network. Turn on HTTPS in the app under Connect.", el('a', { href: 'https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/HTTPS.md', target: '_blank', rel: 'noopener noreferrer' }, 'Show me how'))`.
+   - Zero new CSS needed — reuses the exact `.notice` component and `symbol('warning', 'warn')` already used by the Cloudflare Access notice.
+2. **Phone website Local Network switch warning (`app/src/main/java/io/github/lazydroidhost/app/ui/SiteScreen.kt`):**
+   - In `AddressSettingsCard` (`SiteScreen.kt:204-209`), append a plain-language warning matching `AdminCard.kt:107` when `settings.localNetwork && !settings.https`:
+     `"Other devices on the same network can open this website. Off: only this phone and the addresses above." + if (settings.localNetwork && !settings.https) " Without HTTPS, visits aren't encrypted on this network." else ""`
+3. **Soft Health card on phone Home screen (`HealthCards.kt`, `HomeScreen.kt`, `AppScreen.kt`):**
+   - In `HealthCards.kt`, add `@Composable internal fun PlainAdminCard(settings: HostSettings, openConnect: () -> Unit)`:
+     - Returns immediately unless `settings.admin.enabled && settings.admin.localNetwork && !settings.admin.https`.
+     - Renders `Section("Admin page isn't encrypted", Symbol.WARNING, tint = palette.warn)` with `Muted("The admin page is open to the local network without HTTPS, so its key isn't encrypted on its way. Turn on HTTPS under Connect, or use it only on a network you trust.")` and `OutlinedButton(onClick = openConnect) { Text("Open Connect") }`.
+   - In `HomeScreen.kt`: accept `connect: () -> Unit` parameter and render `if (state.isUp) PlainAdminCard(settings, connect)` inside the top `WholeWidth` block right after `if (state.isUp) BatteryCard()`.
+   - In `AppScreen.kt:85`: pass `connect = { go(Tab.CONNECT) }` to `HomeScreen(...)`.
+4. **Tests:**
+   - Ensure `AdminServerTest.kt` still passes (its JS sink check inspects all scripts in `assets/admin/` and its CSS/symbol check inspects `design/` sync). Add a focused check in `AdminServerTest.kt` if helpful, or verify existing `AdminServerTest` covers `app.js` + `settings.js`.
 
 ## Scope
-- In: `app/src/main/java/io/github/lazydroidhost/app/web/ProxyServer.kt`, `app/src/test/java/io/github/lazydroidhost/app/web/ProxyServerTest.kt`
-- Out: `app/src/main/java/io/github/lazydroidhost/app/web/HttpServer.kt`, `app/src/main/java/io/github/lazydroidhost/app/web/WebServer.kt`, `app/src/main/java/io/github/lazydroidhost/app/tls/`, `runner/`, `docs/`
+- In: `app/src/main/assets/admin/app.js`, `app/src/main/java/io/github/lazydroidhost/app/ui/SiteScreen.kt`, `app/src/main/java/io/github/lazydroidhost/app/ui/HealthCards.kt`, `app/src/main/java/io/github/lazydroidhost/app/ui/HomeScreen.kt`, `app/src/main/java/io/github/lazydroidhost/app/ui/AppScreen.kt`
+- Out: `design/`, `app/src/main/assets/admin/style.css`, `app/src/main/assets/admin/symbols.js`, `runner/`, `git/`, `docs/`
 
 ## Sub-tasks
-1. [done] Update `ProxyServer.kt` to use Option A: track `lastSent` as request head/chunks are flushed to the program, time out `head(input)` only after `responseHeadMs` of inactivity since `lastSent`, and respond `504 Gateway Timeout` with `"The web app took too long to answer this request."` while preserving external cancellation — done when: `:app:compileDebugUnitTestKotlin` succeeds and existing `ProxyServerTest` tests pass.
-2. [done] Complete tests in `ProxyServerTest.kt` verifying: (a) a hanging backend returns `504` promptly and closes the backend socket; (b) a streaming SSE/chunked response continuing past `responseHeadMs` succeeds; (c) a slow upload whose chunks keep arriving past `responseHeadMs` succeeds with `200`; (d) a stalled upload where no bytes arrive for `responseHeadMs` returns `504` — done when: `ProxyServerTest` passes cleanly.
+1. [done] Add the persistent unencrypted-connection notice to `notices()` in `app/src/main/assets/admin/app.js` — done when: `AdminServerTest` passes with zero errors.
+2. [done] Add the unencrypted warning suffix to the website `Local network` switch in `SiteScreen.kt`, and add `PlainAdminCard` in `HealthCards.kt` wired into `HomeScreen.kt` and `AppScreen.kt` — done when: `:app:testDebugUnitTest :app:lintDebug :app:assembleDebug` passes cleanly.
 
 ## Verify
 ```sh
-ANDROID_HOME="${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}" ./gradlew :app:testDebugUnitTest --tests "io.github.lazydroidhost.app.web.ProxyServerTest"
+ANDROID_HOME="${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}" ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ```
 
 ## Escalate when
-- `withTimeout` interacts unexpectedly with `1xx` interim responses or Ktor's `parseResponse` cancellation behavior → stop, set `Status: needs-human — reason: <exact symptom>`
-- Any existing `ProxyServerTest` becomes flaky or fails → stop, set `Status: needs-human — reason: <test name and stack trace>`
+- `HomeScreen` has any other caller besides `AppScreen.kt` → stop, set `Status: needs-human — reason: <caller path>`
+- `:app:lintDebug` or `AdminServerTest` reports any error → stop, set `Status: needs-human — reason: <exact output>`
 
 ## Log
 - (append-only, one line per event)
-- sub-task 1: added `responseHeadMs` and the 504 answer to `ProxyServer.kt`
-- sub-task 2: added the two planned tests to `ProxyServerTest.kt`; both pass. Left ongoing, because the answer to the blocker needs another test
-- escalated: slow uploads are cut off by the timeout as planned. The probe that showed it was temporary and isn't in the test file
-- planner resolved escalation: chose Option A (count responseHeadMs from last request chunk handed to program), returned sub-tasks 1–2 to [todo], and re-delegated to sub-ldh-p2
-- sub-task 1: replaced `withTimeout` in `ProxyServer.kt` by `lastSent`, `reading` and `watcher`, as in Option A
-- sub-task 2: added tests for a slow upload and for one that stops halfway. The second first failed, because it waited for Ktor to close the visitor's connection; it now checks the answer and the program's connection
-- phase verified and closed; no DOX change, the limit is documented in phase-0004
+- sub-task 1: `notices()` in `app.js` shows the unencrypted-connection notice right after the `silent` one, over plain HTTP from anywhere but the phone itself
+- sub-task 2: warning suffix on the website `Local network` switch in `SiteScreen.kt`; `PlainAdminCard` in `HealthCards.kt`, shown by `HomeScreen.kt` after `BatteryCard`, with `connect` wired in `AppScreen.kt`
+- phase verified and closed; screens not tried on a phone or in a browser
 
 ## Evidence
 - (append-only: command → observed result)
-- sub-task 1: the Verify command, with the existing tests only → `BUILD SUCCESSFUL in 3s`
-- sub-task 2: the Verify command with `--rerun`, three times → `BUILD SUCCESSFUL` each time, 15 tests, 0 failures
-- probe `slow upload` (temporary, limit 300 ms, 6 bytes sent 150 ms apart, the program answers after the sixth) → FAILED: got `HTTP/1.1 504 Gateway Timeout`, expected 200
-- sub-task 1 (Option A): the Verify command, before the new upload tests → `BUILD SUCCESSFUL in 7s`, 15 tests, 0 failures
-- probe (temporary): upload that stops halfway, limit 300 ms → 504 after 322 ms, program's connection closed at the same time, visitor's connection closed by Ktor after 45 s. An early 413 without any timeout → also 45 s
-- probe (temporary): program that stops reading a 200 MB upload, limit 500 ms → 504 after 508 ms
-- probe (temporary): server stopped while a program hangs, limit 60 s → no 504, program's connection closed
-- sub-task 2 and Verify: the Verify command with `--rerun`, five times → `BUILD SUCCESSFUL` each time, 17 tests, 0 failures
-- `./gradlew :app:testDebugUnitTest :app:lintDebug` → `BUILD SUCCESSFUL in 31s`
+- `./gradlew :app:testDebugUnitTest --tests "io.github.lazydroidhost.app.admin.AdminServerTest"` → BUILD SUCCESSFUL, 14 tests, 0 failures, 0 errors, 0 skipped; `node --check app.js` → ok
+- Verify (also the check of sub-task 2): `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug` → BUILD SUCCESSFUL; 331 tests, 0 failures, 0 errors, 0 skipped; lint 0 errors, 4 warnings, none in changed files

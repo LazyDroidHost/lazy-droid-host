@@ -23,6 +23,12 @@ It's off until you want it. In the app, under **Connect**:
 
 Open the address and enter the key. Capitals, spaces and dashes don't matter.
 
+**Keep this key secret, and guard it like your home network.** Whoever has it can replace your websites, and install
+[web apps](WEB-APPS.md), which are programs that run on your phone, inside your network. Over HTTPS on the local network, it can also
+change the tunnel token of your own domain. So use [HTTPS](HTTPS.md) on the local network, and
+[Cloudflare Access](#protect-it-with-cloudflare-access) over the internet. For a program that only watches, there is
+[a key that can only read](#a-key-that-can-only-read).
+
 The page looks and works like the app: tap a website for everything about it. While the websites are asleep, or the phone
 doesn't answer, everything about them is grey. Under **Settings** > **Look**, you can choose dark or light for this browser.
 
@@ -31,8 +37,8 @@ doesn't answer, everything about them is grey. Under **Settings** > **Look**, yo
 </p>
 
 > **On the local network, the key isn't encrypted on its way, unless you turn on [HTTPS](HTTPS.md).** The switch is in the
-> same card. Without it, use the local network only if you trust it, such as your own Wi-Fi at home. Through your own
-> domain, everything is encrypted.
+> same card. Without it, use the local network only if you trust it, such as your own Wi-Fi at home. The admin page and the
+> app, under **Websites**, remind you of that. Through your own domain, everything is encrypted.
 
 ## From anywhere
 
@@ -126,6 +132,10 @@ To write your own program, see the [API](API.md).
   further doors with it.
 - **Add or replace a certificate** for [HTTPS](HTTPS.md). Its key would have to travel. You can only choose one for a website.
 - **Switch off your own domain, or change its token, while you're connected through it.** You would cut yourself off.
+  The answer is an error with the number `409`.
+- **Change or remove the tunnel token without HTTPS.** Others on the network could read it on its way. Turn on [HTTPS](HTTPS.md) and use the address
+  with `https` on the local network, or enter the token in the app on the phone. Every address with `http` gets the error `403`,
+  also `http://127.0.0.1` on the phone itself.
 - **Install a Runner** for a [web app](WEB-APPS.md#what-a-runner-is). Android asks whoever is at the phone.
 - **Update the app on Android 11 or older**, or before you allowed it to install apps. Somebody then has to tap
   **Update** on the phone.

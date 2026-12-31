@@ -203,7 +203,8 @@ private fun AddressSettingsCard(
 
         SwitchRow(
             "Local network",
-            "Other devices on the same network can open this website. Off: only this phone and the addresses above.",
+            "Other devices on the same network can open this website. Off: only this phone and the addresses above." +
+                if (settings.localNetwork && !settings.https) " Without HTTPS, visits aren't encrypted on this network." else "",
             settings.localNetwork, Symbol.NETWORK,
         ) { on -> change { it.copy(localNetwork = on) } }
         if (settings.localNetwork) HttpsSettings(app, all, settings.id, settings.name, HttpsChoice(settings.https, settings.httpsPort, settings.certificate)) { new ->

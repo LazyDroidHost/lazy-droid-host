@@ -7,6 +7,7 @@ import android.provider.Settings
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.size
 import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -18,6 +19,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
 import androidx.lifecycle.compose.LifecycleResumeEffect
+import io.github.lazydroidhost.app.HostSettings
 import io.github.lazydroidhost.app.Problem
 import io.github.lazydroidhost.app.ProblemSource
 import io.github.lazydroidhost.design.Muted
@@ -51,6 +53,20 @@ internal fun BatteryCard() {
                 }
             },
         ) { Text("Allow") }
+    }
+}
+
+/** Reminds that the key of the admin page can be read on the local network, as long as HTTPS is off. */
+@Composable
+internal fun PlainAdminCard(settings: HostSettings, openConnect: () -> Unit) {
+    val admin = settings.admin
+    if (!admin.enabled || !admin.localNetwork || admin.https) return
+    Section("Admin page isn't encrypted", Symbol.WARNING, tint = palette.warn) {
+        Muted(
+            "The admin page is open to the local network without HTTPS, so its key isn't encrypted on its way. " +
+                "Turn on HTTPS under Connect, or use it only on a network you trust.",
+        )
+        OutlinedButton(onClick = openConnect) { Text("Open Connect") }
     }
 }
 

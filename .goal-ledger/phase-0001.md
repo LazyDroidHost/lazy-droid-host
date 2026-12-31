@@ -1,55 +1,58 @@
-# phase-0001 — Fix git IP TLS verification and branch pack limits
+# phase-0001 — Require HTTPS for tunnelToken in AdminApi and admin page
 
 - Status: done
 - Owner: executor
 - Depends on: none
-- Goal: Fix IP-address TLS certificate verification (High) in `git/server.go` and enforce 500 MB / 20,000-file disk-write bounds (Medium #6) in `git/branch.go`, with unit tests in `git/git_test.go`.
-- Done when: `cd git && test -z "$(gofmt -l .)" && go vet ./... && go test -v ./...` passes with new tests covering IP TLS mismatch/pinning and branch packing byte/file caps.
-- Pattern to follow: `git/server.go:93-111`, `git/branch.go:187-241`, `git/git_test.go:200-340`
+- Goal: Reject `PATCH /api/v1/settings` `tunnelToken` changes over plain HTTP (403) while allowing them over local HTTPS (and keeping 409 through Cloudflare), update the browser admin Settings card, and lock down with unit tests.
+- Done when: `ANDROID_HOME="${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}" ./gradlew :app:testDebugUnitTest --tests "io.github.lazydroidhost.app.admin.*"` passes with new tests covering plain-HTTP 403 and HTTPS 200 for `tunnelToken`.
+- Pattern to follow: `app/src/main/java/io/github/lazydroidhost/app/admin/AdminApi.kt:36-43, 439-450`, `app/src/main/java/io/github/lazydroidhost/app/admin/AdminServer.kt:80-92`, `app/src/main/assets/admin/settings.js:25-39, 99-105`, `app/src/test/java/io/github/lazydroidhost/app/admin/AdminApiTest.kt:48-55, 234-245`
 
 ## Context
-Two security findings live in `git/` (read `git/DOX.md` before editing):
-1. **High (note 11):** `git/server.go:103` calls `Verify(x509.VerifyOptions{DNSName: state.ServerName, ...})`. For IP-address hosts Go leaves `state.ServerName` empty (no SNI for IPs), so `Verify` skips name matching and accepts any CA-signed cert for any domain — even when a fingerprint is pinned, leaking the git password/token. Decision made by planner:
-   - Extract an unexported helper `func (o order) verifyCertificate(certs []*x509.Certificate, roots *x509.CertPool) error` called from `VerifyConnection` with `roots = nil`.
-   - If `len(certs) == 0`, return `&failure{other, "The server sent no certificate.", ""}`.
-   - If `o.Fingerprint != ""`, check ONLY `o.judge(certificateFingerprint(certs[0]))` (strict pinning — matches `docs/DESIGN.md` "from then on only that one is accepted").
-   - Otherwise (`o.Fingerprint == ""`), call `certs[0].Verify(x509.VerifyOptions{DNSName: o.Host, Intermediates: rest, Roots: roots})` (Go's `Verify` checks IP SANs when `DNSName` is an IP literal). If `err == nil`, return `nil`; else return `o.judge(certificateFingerprint(certs[0]))`.
-2. **Medium #6 (note 04):** `watchSize` only watches `o.Work`, while `save()` and `writeZip()` write uncompressed data to `o.Target` (outside `o.Work`) with no byte cap, no file-count cap, no context check, and no cleanup of `target` on failure. Decision made by planner:
-   - Use package-level `var maxBytes int64 = 500 << 20` and `var maxFiles = 20_000` (so tests can restore via `t.Cleanup` without writing 500 MB) and a small `limitWriter` struct wrapping `out` that checks `ctx.Err()` and caps total written bytes to `maxBytes` (returning `&failure{badContent, "The branch is larger than 500 MB.", ""}`).
-   - Pass `ctx` from `fetch` into `pack(ctx, tree, o.Target)`, `save(ctx, file, target)`, and `writeZip(ctx, tree, target)`.
-   - In `save`, fast-fail if `file.Size > maxBytes` AND copy through `limitWriter` (never trust metadata alone).
-   - In `writeZip`, count files (`files++`; if `files > maxFiles`, return `&failure{badContent, "The branch has more than 20,000 files.", ""}`) and write the zip through `limitWriter` so total bytes on disk (including zip headers and central directory) can never exceed `maxBytes`.
-   - On any error in `save` or `writeZip`, close `out` first and call `os.Remove(target)` so no partial bomb file remains.
+Read `DOX.md` and `app/DOX.md` before editing.
+In `AdminApi.kt:444-450`, `PATCH /api/v1/settings` allows replacing `tunnelToken` over plain HTTP on the LAN (where the bearer key can be sniffed).
+Decisions made by planner:
+1. **`AdminApi.kt` & `AdminServer.kt`**:
+   - Add `val https: Boolean = false` to `AdminRequest` (NOT to `ConnectionJson` — keeping the JSON contract untouched and avoiding confusion over Cloudflare where `caller.https` is `false` on the loopback hop).
+   - In `AdminServer.kt:88`, pass `https = caller.https` into `AdminRequest(...)`.
+   - In `AdminApi.kt` `"tunnelToken"` handler (`:444-450`):
+     - Keep `keepConnection(request)` first (so requests through Cloudflare still return `409` with the existing message).
+     - Then check `if (!request.https) throw AdminException(403, "Changing the tunnel token needs HTTPS on the local network, or the phone itself.")`.
+     - This blocks both setting a new token and clearing it (`null`) over plain HTTP, while allowing HTTPS on the local network.
+2. **`app/src/main/assets/admin/settings.js`**:
+   - In `domainCard()` (`:28-37`): when `!connection.cloudflare`:
+     - If `location.protocol === 'https:'`, keep the existing `Enter` / `Change` button calling `editToken`.
+     - If `location.protocol !== 'https:'`, do not render the `Enter` / `Change` button; instead show a plain-language muted detail on the token `line`: `"Turn on HTTPS for this page, or enter it on the phone."`
+   - In `editToken()` (`:99-105`): remove the now-obsolete `location.protocol !== 'https:'` warning line (keep the form clean; never use `innerHTML` or inline scripts/styles).
+3. **Tests (`AdminApiTest.kt` & `AdminServerTest.kt`)**:
+   - In `AdminApiTest.kt`: add `https: Boolean = false` parameter to `call(...)`, pass `https = true` in the existing test that exercises setting/clearing/validating `tunnelToken`, and add dedicated test assertions verifying that `PATCH settings` with `tunnelToken` (both a valid token and `null`) returns `403` when `https = false` (and leaves `host.settings.tunnelToken` unchanged, even when combined with another setting like `startWithPhone`), while `cloudflare = true` still returns `409`.
+   - In `AdminServerTest.kt`: add an end-to-end test over real sockets verifying `PATCH /api/v1/settings` `{"tunnelToken": ...}` returns `403` over plain HTTP and `200` over HTTPS (`start(0, "127.0.0.1", inner = true); startHttps(0, TlsMaterial.selfSigned(listOf("127.0.0.1")))`), following the TLS test pattern in `HttpsTest.kt`.
 
 ## Scope
-- In: `git/server.go`, `git/branch.go`, `git/git_test.go`
-- Out: `app/`, `runner/`, `docs/`, `git/keys.go`, `git/main.go`, `git/go.mod`, `git/go.sum`
+- In: `app/src/main/java/io/github/lazydroidhost/app/admin/AdminApi.kt`, `app/src/main/java/io/github/lazydroidhost/app/admin/AdminServer.kt`, `app/src/main/assets/admin/settings.js`, `app/src/test/java/io/github/lazydroidhost/app/admin/AdminApiTest.kt`, `app/src/test/java/io/github/lazydroidhost/app/admin/AdminServerTest.kt`
+- Out: `app/src/main/java/io/github/lazydroidhost/app/admin/AdminModels.kt`, `app/src/main/java/io/github/lazydroidhost/app/ui/`, `design/`, `runner/`, `git/`, `docs/`
 
 ## Sub-tasks
-1. [done] Fix TLS certificate verification in `git/server.go` using `verifyCertificate(certs, roots)` with strict pinning when `o.Fingerprint != ""` and `DNSName: o.Host` when unpinned — done when: `git/server.go` compiles and existing `TestHTTPS` passes.
-2. [done] Enforce `maxBytes`, `maxFiles`, context checks, and partial-file removal in `save()` and `writeZip()` in `git/branch.go` via `limitWriter` — done when: `git/branch.go` compiles and `TestContent` / `TestSamePackageForSameFiles` pass.
-3. [done] Add unit tests in `git/git_test.go` covering: (a) IP address (`127.0.0.1`) with a CA-trusted cert for `attacker.example` refused with `unknownServer` when unpinned and `changedServer` when pinned, verifying the server never receives the password; (b) CA-trusted cert with matching IP SAN `127.0.0.1` accepted when unpinned, and refused with `changedServer` when another fingerprint is pinned; (c) `save()` and `writeZip()` rejecting oversized output (including a deduplicated-tree bomb referencing one blob repeatedly) and >`maxFiles` entries with `badContent` and removing `target` on failure — done when: all new and existing Go tests pass.
+1. [done] Add `https: Boolean = false` to `AdminRequest`, pass `caller.https` in `AdminServer.kt`, and enforce HTTPS (403 over plain HTTP, keeping 409 through Cloudflare) for `tunnelToken` in `AdminApi.kt` — done when: `:app:compileDebugKotlin` succeeds.
+2. [done] Update `app/src/main/assets/admin/settings.js` so the token `Enter`/`Change` button is shown only when `location.protocol === 'https:'` (with a plain-language note otherwise) — done when: `AdminServerTest` (including JS safety checks) passes.
+3. [done] Update `AdminApiTest.kt` and add plain-HTTP 403 vs HTTPS 200 end-to-end coverage in `AdminServerTest.kt` — done when: all tests in `io.github.lazydroidhost.app.admin.*` pass cleanly.
 
 ## Verify
 ```sh
-cd git && test -z "$(gofmt -l .)" && go vet ./... && go test -v ./...
+ANDROID_HOME="${ANDROID_HOME:-/opt/homebrew/share/android-commandlinetools}" ./gradlew :app:testDebugUnitTest --tests "io.github.lazydroidhost.app.admin.*"
 ```
 
 ## Escalate when
-- Any existing test in `git/git_test.go` fails unexpectedly due to the new verification or packing rules → stop, set `Status: needs-human — reason: <test name and failure>`
-- A change appears needed in `app/` or `git/main.go` → stop, set `Status: needs-human — reason: <why out-of-scope file is needed>`
+- `AdminApiTest.kt`'s read-only route sweep or any other existing admin test conflicts with the 403 check order (remember read-only 403 runs before dispatch at line 69) → stop, set `Status: needs-human — reason: <test name and failure>`
 
 ## Log
 - (append-only, one line per event)
-- sub-task 1: added `verifyCertificate(certs, roots)` to `git/server.go`; `VerifyConnection` calls it with the system roots
-- sub-task 2: added `limitWriter`, `create`, `maxBytes` and `maxFiles` to `git/branch.go`; `ctx` goes from `fetch` through `pack` to `save` and `writeZip`
-- sub-task 3: added `TestTrustedCertificateForAnotherName`, `TestTrustedCertificateForThisAddress`, `TestSaveLimits` and `TestZipLimits` to `git/git_test.go`
-- phase verified and closed; `git/DOX.md` left for phase-0004, which has it in scope
+- sub-task 1: added `https` to `AdminRequest`, passed `caller.https` in `AdminServer.kt`, 403 for `tunnelToken` without it, after the 409 check
+- sub-task 2: `domainCard()` shows the token button only over HTTPS, otherwise a note; removed the old warning in `editToken()`
+- sub-task 3: `call(...)` takes `https`; new tests "changes the tunnel token only over HTTPS" (AdminApiTest) and "takes a tunnel token over HTTPS, but not without" (AdminServerTest, real sockets)
+- phase verified and closed
 
 ## Evidence
 - (append-only: command → observed result)
-- sub-task 1: `go build -o /dev/null . && go test -count=1 -run TestHTTPS -v .` → `--- PASS: TestHTTPS (0.27s)`, ok
-- sub-task 2: `go vet . && go test -count=1 -run 'TestContent|TestSamePackageForSameFiles' -v .` → `--- PASS: TestContent (0.61s)`, `--- PASS: TestSamePackageForSameFiles (0.23s)`, ok
-- sub-task 3: `go test -count=3 -race ./...` in `git/` → ok
-- sub-task 3: six regressions put into a scratch copy, one at a time (no host name, pin not strict, no byte cap, no file cap, no removal, no context check) → the new tests failed for each one
-- Verify: `cd git && test -z "$(gofmt -l .)" && go vet ./... && go test -count=1 -v ./...` → exit 0, all 10 tests PASS, `ok github.com/LazyDroidHost/lazy-droid-host/git 2.887s`
+- `./gradlew :app:compileDebugKotlin` → BUILD SUCCESSFUL
+- `./gradlew :app:testDebugUnitTest --tests "io.github.lazydroidhost.app.admin.AdminServerTest"` → BUILD SUCCESSFUL; `node --check settings.js` → ok
+- Verify: `./gradlew :app:testDebugUnitTest --tests "io.github.lazydroidhost.app.admin.*"` → BUILD SUCCESSFUL; AdminApiTest 30, AdminKeyTest 4, AdminServerTest 14 tests, 0 failures, 0 errors, 0 skipped

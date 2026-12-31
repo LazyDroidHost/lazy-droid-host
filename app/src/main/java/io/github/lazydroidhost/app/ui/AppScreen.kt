@@ -82,7 +82,7 @@ fun AppScreen(app: HostApp) {
                         BackHandler { ordering = false }
                         OrderScreen(settings.sites, asleep, { id, index -> app.settings.update { it.moved(id, index) } }) { ordering = false }
                     } else {
-                        HomeScreen(app, sites, settings, homeScroll, order = { ordering = true }, open = ::open)
+                        HomeScreen(app, sites, settings, homeScroll, order = { ordering = true }, connect = { go(Tab.CONNECT) }, open = ::open)
                     }
                 }
                 Tab.STATISTICS -> {

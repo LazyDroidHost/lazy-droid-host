@@ -47,8 +47,8 @@ class AdminApiTest {
     private val host = FakeAdminHost(before)
     private val api = AdminApi(host, now = { 5000 })
 
-    private fun call(method: String, path: String, body: String = "", cloudflare: Boolean = false, readOnly: Boolean = false) =
-        api.handle(AdminRequest(method, path.split('/'), body, ConnectionJson(cloudflare, access = false, readOnly)))
+    private fun call(method: String, path: String, body: String = "", cloudflare: Boolean = false, readOnly: Boolean = false, https: Boolean = false) =
+        api.handle(AdminRequest(method, path.split('/'), body, ConnectionJson(cloudflare, access = false, readOnly), https = https))
 
     private inline fun <reified T> AdminResponse.read(expected: Int = 200): T {
         assertEquals(json, expected, status)
@@ -233,13 +233,29 @@ class AdminApiTest {
 
     @Test fun `changes settings`() {
         val token = Base64.getEncoder().encodeToString("""{"a":"1","t":"2","s":"3"}""".toByteArray())
-        val after = call("PATCH", "settings", """{"startWithPhone":false,"appUpdates":"off","ownDomain":false,"tunnelToken":"run --token $token"}""").read<SettingsJson>()
+        val after = call("PATCH", "settings", """{"startWithPhone":false,"appUpdates":"off","ownDomain":false,"tunnelToken":"run --token $token"}""", https = true).read<SettingsJson>()
         assertEquals(SettingsJson(startWithPhone = false, appUpdates = "off", ownDomain = false, hasTunnelToken = true, statistics = true, appLogDays = 30, siteLogDays = 7), after)
         assertEquals(token, host.settings.tunnelToken)
         host.domain = TunnelState.Connected(routes = listOf(Route("blog.example.com", "", "http://localhost:8090")))
         assertTrue("still connected for a moment", call("GET", "sites/main").read<SiteJson>().addresses.isEmpty())
-        assertFalse(call("PATCH", "settings", """{"tunnelToken":null}""").read<SettingsJson>().hasTunnelToken)
-        assertEquals("This isn't a complete tunnel token.", call("PATCH", "settings", """{"tunnelToken":"eyJ"}""").error(400))
+        assertFalse(call("PATCH", "settings", """{"tunnelToken":null}""", https = true).read<SettingsJson>().hasTunnelToken)
+        assertEquals("This isn't a complete tunnel token.", call("PATCH", "settings", """{"tunnelToken":"eyJ"}""", https = true).error(400))
+    }
+
+    @Test fun `changes the tunnel token only over HTTPS`() {
+        val token = Base64.getEncoder().encodeToString("""{"a":"1","t":"2","s":"3"}""".toByteArray())
+        listOf("\"$token\"", "null").forEach { value ->
+            listOf("""{"tunnelToken":$value}""", """{"startWithPhone":false,"tunnelToken":$value}""").forEach { body ->
+                assertEquals("Changing the tunnel token needs HTTPS on the local network, or the phone itself.", call("PATCH", "settings", body).error(403))
+                assertEquals("secret", host.settings.tunnelToken)
+                // What comes through the tunnel has no HTTPS on the phone, but it gets the answer that helps.
+                assertTrue("cut the connection" in call("PATCH", "settings", body, cloudflare = true).error(409))
+            }
+        }
+        assertEquals(before, host.settings)
+        assertEquals("the rest needs none", 200, call("PATCH", "settings", """{"startWithPhone":false}""").status)
+        assertEquals(200, call("PATCH", "settings", """{"tunnelToken":"$token"}""", https = true).status)
+        assertEquals(token, host.settings.tunnelToken)
     }
 
     @Test fun `nobody can change the admin page from here`() {

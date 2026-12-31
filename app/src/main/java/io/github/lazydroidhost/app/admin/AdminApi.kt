@@ -40,6 +40,8 @@ class AdminRequest(
     val connection: ConnectionJson = ConnectionJson(cloudflare = false, access = false),
     /** What follows a "?". */
     val query: Map<String, String> = emptyMap(),
+    /** Whether the phone itself encrypted the way here. Not so through Cloudflare, see [ConnectionJson.cloudflare]. */
+    val https: Boolean = false,
 )
 
 class AdminResponse(val status: Int, val json: String)
@@ -442,6 +444,8 @@ class AdminApi(private val host: AdminHost, private val now: () -> Long = System
                 }
                 "tunnelToken" -> {
                     keepConnection(request)
+                    // Without encryption, anybody on the network could read the key and the token.
+                    if (!request.https) throw AdminException(403, "Changing the tunnel token needs HTTPS on the local network, or the phone itself.")
                     val token = if (value is JsonNull) null else {
                         TunnelToken.find(text(name, value)) ?: throw AdminException(400, "This isn't a complete tunnel token.")
                     };

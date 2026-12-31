@@ -1,6 +1,7 @@
 package io.github.lazydroidhost.app.admin
 
 import io.github.lazydroidhost.app.HostSettings
+import io.github.lazydroidhost.app.tls.TlsMaterial
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
 import org.junit.After
@@ -11,7 +12,12 @@ import org.junit.Before
 import org.junit.Test
 import java.io.File
 import java.net.HttpURLConnection
+import java.net.Socket
 import java.net.URI
+import java.security.KeyStore
+import java.util.Base64
+import javax.net.ssl.SSLContext
+import javax.net.ssl.TrustManagerFactory
 
 /** Real requests against the real server and page, on a free port. */
 class AdminServerTest {
@@ -159,6 +165,42 @@ class AdminServerTest {
         assertEquals(ConnectionJson(cloudflare = false, access = false), connection())
         assertEquals(ConnectionJson(cloudflare = true, access = false), connection("Cf-Ray" to "1"))
         assertEquals(ConnectionJson(cloudflare = true, access = true), connection("Cf-Ray" to "1", "Cf-Access-Jwt-Assertion" to "x"))
+    }
+
+    @Test fun `takes a tunnel token over HTTPS, but not without`() {
+        val material = TlsMaterial.selfSigned(listOf("127.0.0.1"))
+        val trusting = SSLContext.getInstance("TLS").apply {
+            val store = KeyStore.getInstance("PKCS12").apply { load(null, null); setCertificateEntry("phone", material.leaf) }
+            init(null, TrustManagerFactory.getInstance(TrustManagerFactory.getDefaultAlgorithm()).apply { init(store) }.trustManagers, null)
+        }
+        val token = Base64.getEncoder().encodeToString("""{"a":"1","t":"2","s":"3"}""".toByteArray())
+        val body = """{"tunnelToken":"$token"}"""
+        // HttpURLConnection can't send a PATCH.
+        fun Socket.patch(vararg headers: String) = use {
+            it.soTimeout = 10_000
+            val head = listOf("PATCH /api/v1/settings HTTP/1.1", "Host: phone", "Authorization: Bearer ldh-good", "Content-Length: ${body.length}", "Connection: close", *headers)
+            it.getOutputStream().write((head.joinToString("\r\n") + "\r\n\r\n" + body).toByteArray())
+            it.getInputStream().readBytes().decodeToString()
+        }
+        val both = AdminServer(AdminApi(host), { hash }, { readHash }) { null }
+        try {
+            both.start(0, "127.0.0.1", inner = true)
+            both.startHttps(0, material)
+            val plainPort = runBlocking { both.port() }
+            // Nor if somebody only says that it was encrypted.
+            listOf(emptyArray(), arrayOf("X-Forwarded-Proto: https")).forEach { made ->
+                val refused = Socket("127.0.0.1", plainPort).patch(*made)
+                assertTrue(refused, refused.startsWith("HTTP/1.1 403") && "needs HTTPS" in refused)
+            }
+            val tunnel = Socket("127.0.0.1", plainPort).patch("Cf-Ray: 1", "X-Forwarded-Proto: https")
+            assertTrue(tunnel, tunnel.startsWith("HTTP/1.1 409"))
+            assertNull(host.settings.tunnelToken)
+            val taken = trusting.socketFactory.createSocket("127.0.0.1", both.httpsPort).patch()
+            assertTrue(taken, taken.startsWith("HTTP/1.1 200"))
+            assertEquals(token, host.settings.tunnelToken)
+        } finally {
+            both.stop()
+        }
     }
 
     @Test fun `passes on what follows the question mark`() {

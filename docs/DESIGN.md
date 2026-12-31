@@ -250,8 +250,15 @@ folders.
 - **Stop puts the websites to sleep, and leaves the admin page open.** Otherwise nobody could start them again from
   elsewhere. The service goes on for the page, with its notification and locks, and keeps the tunnel for the own domain. Without
   an admin page, a stop ends the service. What the user chose survives a restart of the phone, an update, and Android ending the app.
-- **What the key can't do:** change the admin page itself, end the app, or cut the tunnel it came through. A key in
-  the wrong hands can still stop or replace websites, so a new key is one tap away, and works at once.
+- **What the key can't do:** change the admin page itself, end the app, or cut the tunnel it came through. It can change the
+  tunnel token only over HTTPS on the local network. Otherwise, that takes the app on the phone itself.
+- **The main key is as powerful as being in the home network.** In the wrong hands, it can stop or replace websites, and add web
+  apps, even unsigned ones: programs that run on the phone. So treat it with the same care as the home network. A new key is one
+  tap away, and works at once.
+- **The tunnel token needs HTTPS**, because on plain HTTP, others on the network can read the key and use it. The API refuses a
+  change without it, also from `127.0.0.1`, and the admin page only shows the button with it.
+- **Everything else works over plain HTTP, with a reminder.** The admin page, the app under **Websites**, and the **Local network**
+  switches say what isn't encrypted.
 - **Cloudflare Access is a suggestion, not a condition.** The page recommends it as long as requests come through
   Cloudflare without it. It goes by the headers of the request. Anyone can fake those, so they never allow anything.
 
