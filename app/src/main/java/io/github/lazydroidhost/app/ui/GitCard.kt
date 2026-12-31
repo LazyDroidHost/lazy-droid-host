@@ -232,6 +232,7 @@ private fun Compare(server: GitServer, found: GitCheck.Compare, cancel: () -> Un
  */
 @Composable
 internal fun GitServerForm(app: HostApp, start: String, before: GitServer?, cancel: () -> Unit, done: (String) -> Unit) {
+    KeepScreenPrivate()
     val links = LocalUriHandler.current
     val scope = rememberCoroutineScope()
     var text by rememberSaveable { mutableStateOf(start) }

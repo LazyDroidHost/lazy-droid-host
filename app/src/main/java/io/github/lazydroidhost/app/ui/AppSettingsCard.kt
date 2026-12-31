@@ -40,6 +40,7 @@ internal fun AppSettingsCard(app: HostApp, site: HostedSite) {
     val status by site.deployer.status.collectAsStateWithLifecycle()
     val all by app.sites.values.all.collectAsStateWithLifecycle()
     val asked = remember(status, all) { app.sites.asked(site.id) } ?: return
+    if (asked.settings.any { it.isSecret }) KeepScreenPrivate()
     // Only until it's saved, and never in the saved state of the screen: some of it is secret.
     val typed = remember(asked.version.folder) { mutableStateMapOf<String, String>() }
     var problem by remember { mutableStateOf<String?>(null) }

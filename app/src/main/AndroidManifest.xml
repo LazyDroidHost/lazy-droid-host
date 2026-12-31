@@ -15,6 +15,10 @@
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.UPDATE_PACKAGES_WITHOUT_USER_ACTION" />
 
+    <!-- Only apps with the same signature get this one. Without it, Android doesn't let anybody near the Runners. -->
+    <permission android:name="${applicationId}.permission.RUNNER" android:protectionLevel="signature" />
+    <uses-permission android:name="${applicationId}.permission.RUNNER" />
+
     <!-- The apps in which web apps run. Without this, Android would say that they aren't there. -->
     <queries>
         <package android:name="io.github.lazydroidhost.runner1${runnerSuffix}" />

@@ -80,6 +80,22 @@ class WebServerTest {
         assertEquals(404, request("/..%2f..%2fetc%2fhosts").responseCode)
     }
 
+    @Test fun `sends the whole 404 page every time, however big it is`() {
+        val page = File(site, "404.html").apply { writeText("lost ".repeat(100_000)) }
+        val etag = "\"${page.lastModified().toString(16)}-${page.length().toString(16)}\""
+        for (header in listOf("Accept" to "*/*", "Range" to "bytes=0-1", "Range" to "bytes=9999999-", "If-None-Match" to etag)) {
+            val lost = request("/nope", headers = arrayOf(header))
+            assertEquals("$header", 404, lost.responseCode)
+            assertEquals("$header", page.length().toString(), lost.getHeaderField("Content-Length"))
+            assertEquals("$header", "text/html; charset=UTF-8", lost.contentType)
+            assertNull("$header", lost.getHeaderField("ETag"))
+            assertNull("$header", lost.getHeaderField("Content-Range"))
+            assertEquals("$header", page.readText(), lost.body)
+        }
+        val head = request("/nope", "HEAD")
+        assertEquals(listOf(404, page.length().toString(), ""), listOf(head.responseCode, head.getHeaderField("Content-Length"), head.errorStream?.reader()?.readText().orEmpty()))
+    }
+
     @Test fun `redirects to the folder and keeps the query`() {
         val redirect = request("/guide?page=2")
         assertEquals(307, redirect.responseCode)

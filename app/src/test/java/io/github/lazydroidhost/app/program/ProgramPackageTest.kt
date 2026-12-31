@@ -74,6 +74,12 @@ class ProgramPackageTest {
         assertTrue("This phone needs armeabi-v7a" in refusal(folder("""{"program":"server"}""", "server" to program()), "armeabi-v7a"))
     }
 
+    @Test fun `refuses a manifest that is too big, before reading it`() {
+        val manifest = """{"program":"server"}"""
+        assertEquals("server", find(folder(manifest.padEnd(256 * 1024), "server" to program())))
+        assertEquals("ldh.json is bigger than 256 KB.", refusal(folder(manifest.padEnd(256 * 1024 + 1), "server" to program())))
+    }
+
     // Signatures
 
     private val repo = Repo("Me", "App")

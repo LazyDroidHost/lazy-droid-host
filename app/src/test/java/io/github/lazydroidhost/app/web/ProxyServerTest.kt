@@ -87,6 +87,20 @@ class ProxyServerTest {
         assertEquals(1, Regex("(?i)connection:").findAll(head).count())
     }
 
+    @Test fun `doesn't hand on what a visitor could make up, not even from the tunnel`() {
+        get(
+            "/", "Forwarded: for=192.0.2.66;host=evil.example.com", "X-Real-IP: 192.0.2.66", "true-client-ip: 192.0.2.66", "X-Forwarded-Host: evil.example.com",
+            "CF-Connecting-IP: 192.0.2.7", "X-Forwarded-For: 192.0.2.7", "X-Forwarded-Proto: https",
+        )
+        val head = got.single()
+        assertFalse(head, "192.0.2.66" in head || "evil" in head)
+        assertFalse(head, Regex("(?im)^(forwarded|x-real-ip|true-client-ip):").containsMatchIn(head))
+        for (line in listOf("X-Forwarded-Host: app.example.com", "CF-Connecting-IP: 192.0.2.7", "X-Forwarded-For: 192.0.2.7", "X-Forwarded-Proto: https")) {
+            assertEquals("$line in $head", 1, Regex("(?i)\r\n${Regex.escape(line)}\r\n").findAll(head).count())
+        }
+        assertEquals(head, 1, Regex("(?i)x-forwarded-host:").findAll(head).count())
+    }
+
     @Test fun `hands on the answer with all of its headers`() {
         act = { _, socket ->
             socket.say("HTTP/1.1 201 Created\r\nSet-Cookie: a=1\r\nSet-Cookie: b=2\r\nContent-Type: application/json\r\nKeep-Alive: 5\r\nX-Hop: 1\r\nConnection: X-Hop\r\nContent-Length: 2\r\n\r\n{}")

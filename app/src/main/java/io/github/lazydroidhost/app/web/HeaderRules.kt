@@ -159,7 +159,8 @@ class HeaderRules private constructor(private val rules: List<Rule>, val problem
                 at = wild.range.last + 1
             }
             plain(pattern.length)
-            return Regex(whole.toString())
+            // A path can have a line break in it, as %0A. Without this, it would get around the rule.
+            return Regex(whole.toString(), RegexOption.DOT_MATCHES_ALL)
         }
 
         /** Takes the header in [line] into [rule]. Returns what is wrong with it, or null. */

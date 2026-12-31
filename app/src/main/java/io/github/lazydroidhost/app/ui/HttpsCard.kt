@@ -149,6 +149,7 @@ private fun ChooseCertificate(
 /** The form for a certificate. [name] is what one made here is called. One from elsewhere has a name of its own. */
 @Composable
 private fun NewCertificate(name: String, cancel: () -> Unit, save: (CertificateKind, String, TlsMaterial) -> Unit) {
+    KeepScreenPrivate()
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var kind by rememberSaveable { mutableStateOf(CertificateKind.SELF_SIGNED) }

@@ -19,10 +19,11 @@ import io.ktor.server.request.path
 import io.ktor.server.request.queryString
 import io.ktor.server.response.header
 import io.ktor.server.response.respond
-import io.ktor.server.response.respondBytes
 import io.ktor.server.response.respondText
 import io.ktor.util.cio.readChannel
 import io.ktor.utils.io.ByteReadChannel
+import io.ktor.utils.io.ByteWriteChannel
+import io.ktor.utils.io.copyAndClose
 import kotlinx.coroutines.Dispatchers
 import java.io.File
 import kotlin.coroutines.CoroutineContext
@@ -71,7 +72,7 @@ class WebServer(
             }
             is Resolved.Missing -> when (val page = found.page) {
                 null -> respondText("Not found", status = HttpStatusCode.NotFound)
-                else -> respondBytes(page.readBytes(), contentTypeOf(page.name), HttpStatusCode.NotFound)
+                else -> respond(MissingContent(page, reading))
             }
         }
     }
@@ -87,5 +88,19 @@ class WebServer(
 
         override fun readFrom(): ByteReadChannel = file.readChannel(coroutineContext = context)
         override fun readFrom(range: LongRange): ByteReadChannel = file.readChannel(range.first, range.last, context)
+    }
+
+    /**
+     * The website's own page for what isn't there. Not a [FileContent]: PartialContent would answer 206 if only a part is asked for.
+     * It also has no version, so it never becomes a 304.
+     */
+    private class MissingContent(private val file: File, private val context: CoroutineContext) : OutgoingContent.WriteChannelContent() {
+        override val status = HttpStatusCode.NotFound
+        override val contentLength: Long = file.length()
+        override val contentType: ContentType = contentTypeOf(file.name)
+
+        override suspend fun writeTo(channel: ByteWriteChannel) {
+            file.readChannel(coroutineContext = context).copyAndClose(channel)
+        }
     }
 }

@@ -318,6 +318,10 @@ app does: HTTPS, a local network that is switched off (`localNetwork = false`), 
 that port, because the program has to listen somewhere. So a private web app needs a login of its own, and behind Cloudflare
 Access it should [check Cloudflare's signed pass](WEB-APPS.md#what-a-runner-is) itself.
 
+**cloudflared has such a port too.** Each cloudflared opens a small server for measurements ("metrics") on `127.0.0.1`, on the first free
+port from `20241` to `20245`, or on any other if all are taken. It has no login, so other apps on the phone can read it: how the
+tunnel is doing, its temporary address, and which hostname leads to which port. It isn't open to the local network.
+
 **Signatures.** Programs need more trust than files: a checksum only says that the download is complete.
 
 - The phone remembers the key of the first version, and refuses any other one. Nobody has to look up keys, and it's how Android

@@ -81,6 +81,8 @@ class HeaderRulesTest {
             "/files/café.txt" to "/files/caf%C3%A9.txt", "/files/caf%C3%A9.txt" to "/files/caf%c3%a9.txt",
             // Written another way, but the same file.
             "/admin/*" to "/%61dmin/",
+            // Line breaks don't get around a rule either.
+            "/*" to "/%0a", "/*" to "/%0d", "/*" to "/%E2%80%A8", "/*" to "/%E2%80%A9", "/admin/*" to "/admin/a%0Ab", "/*.jpg" to "/a%0d%0a.jpg",
         ).forEach { (pattern, path) -> assertTrue("$pattern $path", matches(pattern, path)) }
         listOf(
             "/blog/*" to "/blog", "/about" to "/about/", "/about" to "/About", "/*.jpg" to "/a.jpg.txt", "/a.b" to "/axb",

@@ -23,7 +23,10 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - The host of a git server never changes: it's in the name of each repository (`Repo.toString`), and that names the data of web apps. The branch isn't in the name, on purpose.
 - A backup with websites from git servers has format 2, so that older apps refuse it. They would look for the same name on GitHub, which can belong to somebody else.
 - With HTTPS on, the local network never gets plain HTTP, also not after a mistake or a failure. Only `127.0.0.1` has it.
-- Headers of websites are only set through `web/HeaderRules.kt`. A file `_headers` made for Cloudflare must mean the same here, and a mistake in it never keeps a version from going live.
+- Everything that shows or asks for a secret calls `KeepScreenPrivate()` from `ui/PrivateScreen.kt`. It sets `FLAG_SECURE`, which keeps the screen out of screenshots, recordings and the list of recent apps.
+- Headers of websites are only set through `web/HeaderRules.kt`. A file `_headers` made for Cloudflare must mean the same here, and a mistake in it never keeps a version from going live. Its patterns need `DOT_MATCHES_ALL`, or a path with a line break (`%0A`) gets around a rule.
+- A website's `404.html` is streamed, never read into memory as a whole. It must not be a `ReadChannelContent`: Ktor's PartialContent would turn the 404 into a 206.
+- `web/ProxyServer.kt` never hands `Forwarded`, `X-Real-IP`, `True-Client-IP` or a visitor's `X-Forwarded-Host` on to a program, not even from the tunnel. It writes `X-Forwarded-Host` itself, from `Host`. Without the tunnel, it also drops `CF-*` and `X-Forwarded-*`, and writes `X-Forwarded-For` and `X-Forwarded-Proto` itself.
 - Who a request comes from is `call.caller` in `web/Caller.kt`. Never read Cloudflare's headers elsewhere: anybody on the local network can send them. `isTunnel` only means "from this phone, without encryption", so other apps on the phone can send them too: never let anybody in because of it.
 - Ktor only listens on `127.0.0.1`. Everything from outside comes through `web/PlainFrontend.kt` or `tls/TlsFrontend.kt`, with at most 128 connections each and 64 KB of headers for each request. `web/RequestGuard.kt` has to agree with Ktor on where a request ends, or headers get past the limit: check `HttpLimitsTest.kt` after an update of Ktor.
 - Text from cloudflared's log is a contract with one version of cloudflared. When `../scripts/cloudflared-version.txt` changes, check `tunnel/TunnelLog.kt` and its tests against the new log lines.
@@ -34,7 +37,9 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - The server comes back by itself after an update, a crash or a restart, unless the user stopped it. `shouldRun` in `Settings.kt` decides, and only `Watchdog.revive` acts on it. Don't rely on `BootReceiver` alone: some phones never call it. To test that, disable it with `adb shell pm disable` on a rooted emulator.
 - Anything that has to survive a restart of the phone goes through `SettingsStore`, `SiteStore` or `ProblemLog`. Memory is lost whenever Android ends the app.
 
+- What is in a package can be made to do harm, so everything has a limit. `deploy/SitePackage.kt` counts folders like files, up to 20,000 together, and refuses paths with more than 50 parts. `program/ProgramPackage.kt` refuses an `ldh.json` over 256 KB before reading it.
 - This app never runs a program from a release itself: it could read the tunnel token. Only a Runner does, see `../runner/DOX.md`.
+- The manifest declares `${applicationId}.permission.RUNNER` with the protection level `signature`, and uses it. The Runners ask for it, so never rename it.
 - A program is installed only with a valid signature, and only from the key that signed the first version. Without a signature, only if the user allows it for this website, which ends when its repository changes. Only the user can accept another key, by entering the repository again on the phone, the admin page or `ldh`.
 - Each web app gets a Runner of its own. Two share one only if the user says so. A web app never changes its Runner: its data is in there.
 - An update of a web app always has a way back: a copy of the data in the Runner, and `Trial` on disk, written before each step. The phone can go off at any moment, so every step can be done again. Don't delete a copy before the trial is over.
@@ -42,6 +47,7 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - What the user fills in for a web app is a secret, all of it: encrypted through `EncryptedStorage`, only names in logs, never in a backup. The API and the form never give back what is marked as secret.
 - The rules for `settings` and `health` in `ldh.json` are in `program/ProgramSettings.kt` and `program/ProgramPackage.kt`, and again in `webapp.go` of `LazyDroidHost/ldh-cli`. Keep both the same: `src/test/resources/web-app-examples.json` is the same file in both repositories, with a test on each side.
 - The signed text in `program/ProgramSignature.kt` is a contract with `webapp.go` of `LazyDroidHost/ldh-cli`. `ProgramPackageTest.kt` checks a signature that `ldh` made.
+- `VisitorIds` in `stats/Visitors.kt` only takes complete IPv4 and IPv6 addresses, checked before `InetAddress` sees them: Java would ask the DNS for anything else.
 - Statistics never store the address of a visitor, a number made from it, or what follows a `?`. The salt in `SettingsStore` never leaves the phone, and never changes: visitors would count twice.
 - Files that `stats/History.kt` wrote must still be read. New fields need a default.
 - The logs never say who visited, and never have a token or key in them. What cloudflared says stays out too: it can have whole addresses in it. New settings get a line in `logs/Changes.kt`.
@@ -88,6 +94,7 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - **Statistics** — counts visits, keeps them by hour, day and month, and measures what the app and each website need. Start: `stats/Statistics.kt`. Files: `stats/`, `web/WebServer.kt`, `service/HostService.kt`, `ui/StatsView.kt`, `../design/`, `../docs/STATISTICS.md`.
 - **Logs** — writes down what happens to the app and each website, with every request, and why the app ended. Start: `logs/Logs.kt`. Files: `logs/`, `HostApp.kt`, `service/HostService.kt`, `ui/LogView.kt`, `src/main/assets/admin/log.js`, `../docs/LOGS.md`.
 - **Last problems** — remembers what went wrong, and for how long. Start: `ProblemLog.kt`. Files: `HostApp.kt`, `ui/HealthCards.kt`.
+- **Private screens** — keeps forms and cards with secrets out of screenshots, recordings and recent apps. Start: `ui/PrivateScreen.kt`. Files: `ui/AdminCard.kt`, `ui/AppSettingsCard.kt`, `ui/DomainCard.kt`, `ui/GitCard.kt`, `ui/HttpsCard.kt`.
 - **Settings** — what the user chose, with the token encrypted. Start: `Settings.kt`. Files: `SecretBox.kt`, `ui/HomeScreen.kt`, `ui/SiteScreen.kt`.
 - **Screens** — four sections with a menu at the bottom, or at the side on wide screens, and one screen per website with tabs. Start: `ui/AppScreen.kt`. Files: `ui/HomeScreen.kt`, `ui/SiteScreen.kt`, `ui/`, `../design/`.
 
