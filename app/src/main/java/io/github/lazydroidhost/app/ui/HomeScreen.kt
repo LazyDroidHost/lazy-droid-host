@@ -74,6 +74,7 @@ internal fun HomeScreen(
     settings: HostSettings,
     scroll: ScrollState,
     order: () -> Unit,
+    connect: () -> Unit,
     open: (String, SiteTab) -> Unit,
 ) {
     val state by HostService.state.collectAsStateWithLifecycle()
@@ -100,6 +101,7 @@ internal fun HomeScreen(
                 SetupGuideButton()
             }
             if (state.isUp) BatteryCard()
+            if (state.isUp) PlainAdminCard(settings, connect)
             usage?.let { Section("This phone", Symbol.PHONE) { PhoneGauges(it.shown(settings), asleep) } }
         }
         settings.sites.forEachIndexed { place, siteSettings ->

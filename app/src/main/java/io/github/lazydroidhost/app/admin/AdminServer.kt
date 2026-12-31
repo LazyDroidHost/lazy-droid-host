@@ -84,7 +84,7 @@ class AdminServer(
             else withContext(Dispatchers.IO) {
                 val connection = ConnectionJson(cloudflare, cloudflare && request.header("Cf-Access-Jwt-Assertion") != null, readOnly = !mayChange)
                 val query = request.queryParameters.entries().associate { (name, values) -> name to values.first() }
-                api.handle(AdminRequest(request.httpMethod.value, path, body.decodeToString(), connection, query))
+                api.handle(AdminRequest(request.httpMethod.value, path, body.decodeToString(), connection, query, https = caller.https))
             }
         }
         respondText(answer.json, ContentType.Application.Json.withCharset(Charsets.UTF_8), HttpStatusCode.fromValue(answer.status))

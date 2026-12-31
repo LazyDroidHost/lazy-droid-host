@@ -17,13 +17,15 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - `HostApp.kt` holds the app-wide objects. `HostedSites` creates and removes the parts of a website. A tunnel follows its web server: no server, no tunnel.
 - `HostService` follows the settings and opens and closes ports strictly one after the other. Don't do that anywhere else.
 - The tunnel token is stored only through `SecretBox.kt`. It never goes into logs, program arguments, or the saved state of a screen.
+- Through the API, `PATCH settings` takes a `tunnelToken` only over HTTPS (`caller.https`). Over plain HTTP it's refused with 403, also from `127.0.0.1`, and through Cloudflare with 409, which is checked first. `AdminApiTest.kt` and `AdminServerTest.kt` check that.
 - The key of a certificate is stored only through `SecretBox.kt`, and only the app's own screens add or replace one. It never goes into logs, backups, the API, or the saved state of a screen.
 - Passwords and private keys for git servers are stored only through `GitSecrets`, apart from the settings, and only the app's own screens take them. They never go into logs, program arguments, backups, the API, or the saved state of a screen. The API shows the servers and their public keys.
 - The host of a git server never changes: it's in the name of each repository (`Repo.toString`), and that names the data of web apps. The branch isn't in the name, on purpose.
 - A backup with websites from git servers has format 2, so that older apps refuse it. They would look for the same name on GitHub, which can belong to somebody else.
 - With HTTPS on, the local network never gets plain HTTP, also not after a mistake or a failure. Only `127.0.0.1` has it.
 - Headers of websites are only set through `web/HeaderRules.kt`. A file `_headers` made for Cloudflare must mean the same here, and a mistake in it never keeps a version from going live.
-- Who a request comes from is `call.caller` in `web/Caller.kt`. Never read Cloudflare's headers elsewhere: anybody on the local network can send them.
+- Who a request comes from is `call.caller` in `web/Caller.kt`. Never read Cloudflare's headers elsewhere: anybody on the local network can send them. `isTunnel` only means "from this phone, without encryption", so other apps on the phone can send them too: never let anybody in because of it.
+- Ktor only listens on `127.0.0.1`. Everything from outside comes through `web/PlainFrontend.kt` or `tls/TlsFrontend.kt`, with at most 128 connections each and 64 KB of headers for each request. `web/RequestGuard.kt` has to agree with Ktor on where a request ends, or headers get past the limit: check `HttpLimitsTest.kt` after an update of Ktor.
 - Text from cloudflared's log is a contract with one version of cloudflared. When `../scripts/cloudflared-version.txt` changes, check `tunnel/TunnelLog.kt` and its tests against the new log lines.
 - Don't restart a tunnel that is connected: a temporary address would change.
 - Settings that an older version stored must still be read. `SitesCodec` has the format, and `SettingsTest.kt` the examples.
@@ -66,7 +68,7 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 
 ## Feature Map
 - **Several websites** — adds, removes and orders websites, and keeps the parts of each together. Start: `site/HostedSites.kt`. Files: `Settings.kt`, `ui/HomeScreen.kt`, `ui/OrderScreen.kt`, `ui/SiteScreen.kt`.
-- **Web server** — serves the live version of one website by the rules of the package format, with the headers it asks for. Start: `web/WebServer.kt`. Files: `web/SiteFiles.kt`, `web/HeaderRules.kt`, `web/MimeTypes.kt`, `src/main/assets/welcome/`.
+- **Web server** — serves the live version of one website by the rules of the package format, with the headers it asks for. Start: `web/WebServer.kt`. Files: `web/HttpServer.kt`, `web/PlainFrontend.kt`, `web/RequestGuard.kt`, `web/SiteFiles.kt`, `web/HeaderRules.kt`, `web/MimeTypes.kt`, `src/main/assets/welcome/`.
 - **Install releases** — finds, downloads, checks, unpacks and activates a release, or refuses it. Start: `deploy/Deployer.kt`. Files: `deploy/`, `site/SiteStore.kt`.
 - **Git servers** — logins for private repositories and other servers than GitHub, shared by websites, and a branch as the source of versions. Start: `git/GitServers.kt`. Files: `git/`, `deploy/ReleaseSource.kt`, `deploy/Repo.kt`, `ui/GitCard.kt`, `ui/RepoForm.kt`, `Settings.kt`, `admin/AdminApi.kt`, `src/main/assets/admin/sites.js`, `../git/`, `../docs/GIT.md`.
 - **Unsigned web apps** — runs them only where the user allows it. Start: `deploy/Deployer.kt` (`refuseStranger`). Files: `site/HostedSites.kt`, `ui/SiteCard.kt`, `../docs/WEB-APPS.md`.
@@ -74,9 +76,9 @@ Paths below are relative to `src/main/java/io/github/lazydroidhost/app/`, unless
 - **Settings of web apps** — what a web app wants to know, the form for it, and the encrypted answers. Start: `program/ProgramSettings.kt`. Files: `site/HostedSites.kt`, `ui/AppSettingsCard.kt`, `admin/AdminApi.kt`, `SecretBox.kt`, `src/main/assets/admin/app.js`.
 - **Safe updates of web apps** — tries a new version out, and goes back to the old one with its data. Start: `deploy/Deployer.kt`. Files: `program/ProgramHost.kt`, `program/RunnerStarter.kt`, `site/SiteStore.kt`, `../runner/`.
 - **Versions and rollback** — keeps three versions on the phone and switches between them. Start: `site/SiteStore.kt`. Files: `deploy/Deployer.kt`, `ui/SiteCard.kt`.
-- **HTTPS on the local network** — certificates, own or shared, and encrypted ports for each website and the admin page. Start: `web/HttpServer.kt`. Files: `tls/`, `web/Caller.kt`, `service/HostService.kt`, `ui/HttpsCard.kt`, `Settings.kt`, `src/main/assets/admin/sites.js`, `../docs/HTTPS.md`.
+- **HTTPS on the local network** — certificates, own or shared, and encrypted ports for each website and the admin page. Start: `web/HttpServer.kt`. Files: `tls/`, `web/RequestGuard.kt`, `web/Caller.kt`, `service/HostService.kt`, `ui/HttpsCard.kt`, `Settings.kt`, `src/main/assets/admin/sites.js`, `../docs/HTTPS.md`.
 - **Public address** — runs cloudflared, follows its log, and reconnects after network changes. Start: `tunnel/CloudflaredTunnel.kt`. Files: `tunnel/`, `ui/DomainCard.kt`, `ui/SiteScreen.kt`.
-- **Way to the phone** — shows whether everyone, the local network or only this phone can open the websites. Start: `ui/ConnectScreen.kt`. Files: `ui/DomainCard.kt`, `ui/AdminCard.kt`.
+- **Way to the phone** — shows whether everyone, the local network or only this phone can open the websites, and reminds of a local network without HTTPS. Start: `ui/ConnectScreen.kt`. Files: `ui/DomainCard.kt`, `ui/AdminCard.kt`, `ui/HealthCards.kt` (`PlainAdminCard`), `ui/HomeScreen.kt`, `ui/SiteScreen.kt`.
 - **Look** — auto, dark or light, chosen under Settings. Start: `ui/MainActivity.kt`. Files: `HostApp.kt`, `ui/HomeScreen.kt`, `../design/`, `src/main/res/values-night/`.
 - **Own-domain steps** — where to get the token, and how to add the route. Start: `ui/DomainGuide.kt`. Files: `ui/DomainCard.kt`, `../docs/OWN-DOMAIN.md`.
 - **Keep running** — foreground service with its notification and locks, awake or asleep, the regular checks, the start with the phone, and the battery question. Start: `service/HostService.kt`. Files: `service/Watchdog.kt`, `service/BootReceiver.kt`, `ui/HealthCards.kt`, `src/main/AndroidManifest.xml`.

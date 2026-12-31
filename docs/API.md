@@ -27,7 +27,7 @@ curl -H "Authorization: Bearer ldh-7k3m-..." http://192.168.1.50:8089/api/v1/sta
 | `POST sites/<id>/install` | Looks for a new release and installs it |
 | `POST sites/<id>/versions/<version id>/activate` | Goes live with a version that is on the phone |
 | `PATCH sites/<id>/app-settings` | Fills in what its [web app](WEB-APPS.md#its-settings) wants to know |
-| `GET settings`, `PATCH settings` | `startWithPhone`, `appUpdates`, `ownDomain`, `statistics`, `appLogDays`, `siteLogDays`, and to write only: `tunnelToken` |
+| `GET settings`, `PATCH settings` | `startWithPhone`, `appUpdates`, `ownDomain`, `statistics`, `appLogDays`, `siteLogDays`, and to write only: `tunnelToken`, which [needs HTTPS](#refused-with-403) |
 | `GET stats?range=7d` | What the websites did, and what the app needed for it. `range` is `24h`, `7d`, `30d` or `12m` |
 | `GET sites/<id>/stats?range=7d` | The same for one website |
 | `DELETE stats`, `DELETE sites/<id>/stats` | Deletes these numbers |
@@ -244,6 +244,14 @@ What is in them is in [Logs](LOGS.md).
 for the website until `activity` is `idle` and `checkedAt` has changed. Then `problems` says whether it worked.
 
 While the app updates itself, nobody answers for a few seconds.
+
+## Refused with 403
+
+- Everything but reading, with the [read-only key](ADMIN.md#a-key-that-can-only-read), and `sites/<id>/output`.
+- A `tunnelToken` over plain HTTP, also `null` to remove it, and also from `http://127.0.0.1` on the phone itself. Send it over [HTTPS](HTTPS.md) on the local
+  network. Through the tunnel, it's refused with [409](#refused-with-409) instead.
+
+The whole request is refused then, and changes nothing.
 
 ## Refused with 409
 

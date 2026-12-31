@@ -1,5 +1,6 @@
 package io.github.lazydroidhost.app.tls
 
+import io.github.lazydroidhost.app.web.RequestGuard
 import java.io.IOException
 import java.io.InputStream
 import java.io.OutputStream
@@ -20,7 +21,7 @@ import javax.net.ssl.SSLSocket
  * Serves HTTPS: takes the encryption off, and hands the plain bytes to a web server on this phone, at [backendPort].
  *
  * Ktor's CIO engine has no TLS for servers. Android's own does the work here, and this class only copies bytes, so live
- * connections, long answers and so on work exactly as they do without it.
+ * connections, long answers and so on work exactly as they do without it. [RequestGuard] stops requests with too many headers.
  */
 class TlsFrontend(
     private val context: SSLContext,
@@ -29,6 +30,7 @@ class TlsFrontend(
     /** Hears which port of this phone a visitor's connection goes on from, before anything is sent, and null once it has ended. */
     private val onCaller: (Int, InetAddress?) -> Unit = { _, _ -> },
     private val maxConnections: Int = 128,
+    private val maxHeaderBytes: Int = RequestGuard.MAX_HEADER_BYTES,
 ) {
     private var serverSocket: ServerSocket? = null
     private var executor: ExecutorService? = null
@@ -135,7 +137,7 @@ class TlsFrontend(
                 left.decrementAndGet()
                 throw e
             }
-            copy(visitor.getInputStream(), backend.getOutputStream())
+            RequestGuard.forwardRequests(visitor.getInputStream(), backend.getOutputStream(), visitor.getOutputStream(), maxHeaderBytes)
             // The visitor has said everything, but may still wait for the answer.
             runCatching { backend.shutdownOutput() }
         } catch (_: Exception) {

@@ -24,13 +24,16 @@ function phoneCard() {
 
 function domainCard() {
   const { domain, settings, connection } = status;
+  // The phone refuses a token that came without encryption.
+  const encrypted = location.protocol === 'https:';
   const state = { off: ['Off'], connecting: ['Connecting', 'time'], connected: ['Connected', 'good', 'good'], problem: ['Not connected', 'warning', 'warn'] }[domain.state] || [domain.state];
   return card('My own domain', 'cloud',
     connection.cloudflare
       ? muted("You're connected through this tunnel. To switch it off or change its token, use the phone or its local network.")
       : [
         setting('website', 'Switched on', 'ownDomain', 'One Cloudflare Tunnel for all websites.'),
-        line('key', settings.hasTunnelToken ? 'Token saved' : 'No token yet', null, button(settings.hasTunnelToken ? 'Change' : 'Enter', null, editToken, { focus: 'token' })),
+        line('key', settings.hasTunnelToken ? 'Token saved' : 'No token yet', !encrypted && 'Turn on HTTPS for this page, or enter it on the phone.',
+          encrypted && button(settings.hasTunnelToken ? 'Change' : 'Enter', null, editToken, { focus: 'token' })),
       ],
     settings.ownDomain && el('span', { class: 'state' }, state[1] && symbol(state[1], state[2]), state[0]),
     domain.problem && wrong(domain.problem),
@@ -100,7 +103,6 @@ function editToken() {
   form('Tunnel token', [
     el('label', { for: 'token' }, 'Token or install command from Cloudflare'),
     el('input', { id: 'token', type: 'password', autocomplete: 'off', required: true }),
-    location.protocol !== 'https:' && el('p', { class: 'small muted' }, "This connection isn't encrypted. On a network you don't trust, enter it on the phone."),
   ], 'Save', () => send('PATCH', 'settings', { tunnelToken: $('token').value }, 'Saved.'));
 }
 

@@ -12,6 +12,7 @@ Owns everything under `runner/`, with the interface in `src/main/aidl/` that `..
 - An older Runner has to work with a newer app, because the user may not update it. Only add methods at the end of `IRunner.aidl`, and never change one.
 - Only the app with the right name **and** the same signature may use it. Every call checks that, not only the first one.
 - A Runner may only use the network. Think twice before it gets another permission: every web app gets it too.
+- Web apps that share a Runner are one app for Android (the same UID): they can read each other's data and environment variables, secret settings included. So sharing is only for web apps that trust each other, and only if the user says so.
 - Only `restore` and `remove` touch the data of a web app. A copy only gets its name when it's whole, and `restore` can be done again after a crash.
 - Never follow a link in the data, also not with Kotlin's `deleteRecursively` or `walk`: it can lead to the data of another web app.
 - Unknown methods answer with 0 in an old Runner, without an error. The app has to ask `version()` first.

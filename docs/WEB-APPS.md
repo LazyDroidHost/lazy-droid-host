@@ -59,15 +59,22 @@ give away your tunnel token. So web apps run in small apps of their own, the **R
 LazyDroidHost, from the rest of the phone, and from each other.
 
 - **Each web app gets its own Runner.** There are five. They're part of LazyDroidHost, so nothing is downloaded.
-- **Two web apps can share one**, for example if all five are taken. Then they can read and change each other's data. Only do
-  that with web apps you trust.
+- **Two web apps can share one**, for example if all five are taken. Then they can read and change each other's data, and read
+  each other's settings, also the secret ones. Only do that with web apps you trust.
 - **A web app keeps its Runner**, because its data is in there. For another one, remove the web app and add it again. That
   deletes its data.
 - **Don't uninstall a Runner that is in use.** Android deletes the data in it.
 - A Runner may only use the network. It can't see your photos, contacts or messages.
 
-A web app can still reach other web apps and your home network the way any device in it can. Private things need a login of
-their own.
+**A Runner keeps files apart, not the network.** A web app can reach your home network like any device in it. And every app on the
+phone, also another web app, can open your web apps directly at `127.0.0.1`, the address that a phone has for itself. That way
+goes around HTTPS, the switch for the local network, and Cloudflare Access, which is a login that Cloudflare puts in front of a website.
+
+- **A private web app needs a login of its own.** It can't rely on being open only to this phone.
+- **With Cloudflare Access in front of it, the web app should also check the pass** that Cloudflare sends along with each request,
+  in the header `Cf-Access-Jwt-Assertion`. Cloudflare signs it, so nobody else can make one, and
+  [Cloudflare's guide](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/)
+  says how to check it. Other headers, such as the one with the visitor's e-mail address, can be made up by any app on the phone.
 
 ### Its data
 
@@ -173,6 +180,9 @@ up to it. LazyDroidHost's own logs and statistics [don't store who visited](LOGS
 
 **Live connections:** WebSockets work, and so do streams from the web app to the browser ("server-sent events"). Both end when the
 web app starts again, so the page has to connect again by itself.
+
+**Time to answer:** once a request has arrived, the web app has 60 seconds to begin its answer, with the status and the headers.
+Otherwise the visitor gets the error `504`. After that, a stream or a WebSocket can stay open as long as it likes.
 
 ### 2. Build it for Android
 

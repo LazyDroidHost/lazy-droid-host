@@ -93,20 +93,33 @@ func (l sshLogin) ClientConfig() (*ssh.ClientConfig, error) { return l.config, n
 func (o order) tlsConfig() *tls.Config {
 	return &tls.Config{
 		MinVersion: tls.VersionTLS12,
-		// Checked below: what everybody trusts, or else exactly the certificate that the user has compared.
+		// Checked in verifyCertificate instead.
 		InsecureSkipVerify: true,
 		VerifyConnection: func(state tls.ConnectionState) error {
-			rest := x509.NewCertPool()
-			for _, one := range state.PeerCertificates[1:] {
-				rest.AddCert(one)
-			}
-			_, err := state.PeerCertificates[0].Verify(x509.VerifyOptions{DNSName: state.ServerName, Intermediates: rest})
-			if err == nil {
-				return nil
-			}
-			return o.judge(certificateFingerprint(state.PeerCertificates[0]))
+			return o.verifyCertificate(state.PeerCertificates, nil)
 		},
 	}
+}
+
+// verifyCertificate accepts exactly the certificate that the user has compared. Without one, it accepts what everybody trusts for
+// this host. No roots means those of the system.
+func (o order) verifyCertificate(certs []*x509.Certificate, roots *x509.CertPool) error {
+	if len(certs) == 0 {
+		return &failure{other, "The server sent no certificate.", ""}
+	}
+	shown := certificateFingerprint(certs[0])
+	if o.Fingerprint != "" {
+		return o.judge(shown)
+	}
+	rest := x509.NewCertPool()
+	for _, one := range certs[1:] {
+		rest.AddCert(one)
+	}
+	// The host is from the order, not from the connection: there, it's empty for an IP address, and then any name would do.
+	if _, err := certs[0].Verify(x509.VerifyOptions{DNSName: o.Host, Intermediates: rest, Roots: roots}); err == nil {
+		return nil
+	}
+	return o.judge(shown)
 }
 
 func certificateFingerprint(certificate *x509.Certificate) string {

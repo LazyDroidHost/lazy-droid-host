@@ -36,17 +36,24 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withTimeout
 import java.io.IOException
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicLong
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
 
 /** Hands every request on to the program of a web app, which listens on the port [target] on this phone. Null while it doesn't. */
 class ProxyServer(
     private val watch: Watch? = null,
+    /** How long the program may take until its answer begins, from the last piece of the request on. What follows can take as long as it likes. */
+    private val responseHeadMs: Long = RESPONSE_HEAD_MS,
     private val target: () -> Int?,
 ) : HttpServer(watch?.meter ?: EmptyCoroutineContext) {
     private var selector: SelectorManager? = null
@@ -82,10 +89,11 @@ class ProxyServer(
             val output = socket.openWriteChannel()
             val input = socket.openReadChannel()
             coroutineScope {
+                val lastSent = AtomicLong(System.nanoTime())
                 // An answer can come before the program has read everything, for example that it's too much.
                 val sending = launch {
                     try {
-                        send(output)
+                        send(output, lastSent)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (_: IOException) {
@@ -93,7 +101,28 @@ class ProxyServer(
                     }
                 }
                 try {
-                    val answer = head(input)
+                    val reading = async { head(input) }
+                    val timedOut = AtomicBoolean()
+                    // A slow upload isn't the program's fault, so every piece of it starts the time again.
+                    val watcher = launch {
+                        while (true) {
+                            val left = responseHeadMs - (System.nanoTime() - lastSent.get()) / 1_000_000
+                            if (left <= 0) break
+                            delay(left)
+                        }
+                        timedOut.set(true)
+                        reading.cancel()
+                    }
+                    val answer = try {
+                        reading.await()
+                    } catch (e: CancellationException) {
+                        // The server can also stop, or the visitor leave.
+                        if (!timedOut.get()) throw e
+                        ensureActive()
+                        return@coroutineScope respondText("The web app took too long to answer this request.", status = HttpStatusCode.GatewayTimeout)
+                    } finally {
+                        watcher.cancel()
+                    }
                     when {
                         answer == null -> respondText("The web app didn't answer this request.", status = HttpStatusCode.BadGateway)
                         answer.status == HttpStatusCode.SwitchingProtocols.value && upgrade() != null -> {
@@ -156,11 +185,13 @@ class ProxyServer(
 
     // The request
 
-    private suspend fun ApplicationCall.send(output: ByteWriteChannel) {
+    /** Keeps in [lastSent] when the program last got a piece of it. */
+    private suspend fun ApplicationCall.send(output: ByteWriteChannel, lastSent: AtomicLong) {
         val chunked = request.header(HttpHeaders.TransferEncoding) != null
         val length = request.header(HttpHeaders.ContentLength)?.toLongOrNull()
         output.writeStringUtf8(head(chunked))
         output.flush()
+        lastSent.set(System.nanoTime())
         if (length == null && !chunked) return
         val body = receiveChannel()
         val buffer = ByteArray(BUFFER)
@@ -172,9 +203,11 @@ class ProxyServer(
             output.writeFully(buffer, 0, read)
             if (chunked) output.writeStringUtf8("\r\n")
             output.flush()
+            lastSent.set(System.nanoTime())
         }
         if (chunked) output.writeStringUtf8("0\r\n\r\n")
         output.flush()
+        lastSent.set(System.nanoTime())
     }
 
     private fun ApplicationCall.head(chunked: Boolean) = buildString {
@@ -279,6 +312,7 @@ class ProxyServer(
 
     private companion object {
         const val CONNECT_MS = 5_000L
+        const val RESPONSE_HEAD_MS = 60_000L
         const val BUFFER = 16 * 1024
 
         /** They're only about one connection, and there are two of them here. */

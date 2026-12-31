@@ -290,6 +290,10 @@ function notices() {
   const notice = (icon, text, ...more) => el('div', { class: 'notice' }, symbol(icon, 'warn'), el('p', { class: 'grow' }, text), ...more);
   const list = [];
   if (silent) list.push(notice('warning', `The phone doesn't answer. What is below is from ${new Date(status.time).toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' })}. If this stays, reload the page.`));
+  if (location.protocol === 'http:' && !['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname)) {
+    list.push(notice('warning', "This connection isn't encrypted. Your key travels in plain text on this network. Turn on HTTPS in the app under Connect.",
+      el('a', { href: 'https://github.com/LazyDroidHost/lazy-droid-host/blob/main/docs/HTTPS.md', target: '_blank', rel: 'noopener noreferrer' }, 'Show me how')));
+  }
   if (status.connection.readOnly) list.push(notice('key', "You signed in with the read-only key, so you can't change anything here."));
   if (status.connection.cloudflare && !status.connection.access) {
     list.push(notice('warning', 'Anyone on the internet can open this login page. Put Cloudflare Access in front, which first checks who somebody is.',
