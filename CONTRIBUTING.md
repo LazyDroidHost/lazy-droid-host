@@ -1,8 +1,8 @@
 # Contributing
 
 Bug reports, fixes and ideas are welcome. Open an
-[issue](https://github.com/LazyDroidHost/lazy-droid-host/issues) before you start on something big, because
-the [roadmap](docs/ROADMAP.md) is still moving.
+[issue](https://github.com/LazyDroidHost/lazy-droid-host/issues) before you start on something big, so that
+we can see first whether it fits.
 
 ## Build
 

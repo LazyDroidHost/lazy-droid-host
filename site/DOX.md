@@ -9,7 +9,7 @@ Owns everything under `site/`, also the pictures of the apps that `../README.md`
 ## Local Contracts
 - Plain HTML and CSS without a build step. Everything in this folder is published as it is, this file included.
 - A push to `main` that touches this folder updates the live website, through `../.github/workflows/pages.yml`.
-- Promise only what a released version does, or mark it as planned. Keep the page in line with `../README.md` and `../docs/ROADMAP.md`.
+- Promise only what a released version does. Keep the page in line with `../README.md`.
 - The page has a light and a dark theme. Colors are variables at the top of `style.css`; the app's `Theme.kt` uses the dark ones.
 
 - Pictures of the apps are in `img/`, each as `<name>-light.webp` and `<name>-dark.webp`, 568 pixels wide with a thin edge. Show both
@@ -24,7 +24,7 @@ Owns everything under `site/`, also the pictures of the apps that `../README.md`
 - After publishing, look at the changed part on the live page.
 
 ## Feature Map
-- **Landing page** — what the app does, pictures of it, how to start, what fits and a text for AI agents, links to the guides, and the roadmap in short. Start: `index.html`. Files: `style.css`, `logo.svg`, `og.png` (the preview when somebody shares the link, 1200 x 630 pixels), `img/`.
+- **Landing page** — what the app does, pictures of it, how to start, what fits and a text for AI agents, and links to the guides. Start: `index.html`. Files: `style.css`, `logo.svg`, `og.png` (the preview when somebody shares the link, 1200 x 630 pixels), `img/`.
 
 ## Child DOX Index
 - (none)

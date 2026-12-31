@@ -1,7 +1,7 @@
 # Design
 
 The decisions behind LazyDroidHost, and the reasons. It's for people who want to change the app, or who want to know why
-it works the way it does. What comes next is on the [roadmap](ROADMAP.md).
+it works the way it does.
 
 ## The idea
 
@@ -171,6 +171,8 @@ websites, web apps and the admin page:
   depend on it and goes on. The app puts it back right away, so it always shows that the phone is serving.
 - **Last problems:** the app remembers the last ten, with when they started and how long they took. Interruptions
   under 30 seconds are left out, because every change of network causes one.
+- **Not tested:** a run over many weeks. If the app needs more and more memory on your phone, please open an
+  [issue](https://github.com/LazyDroidHost/lazy-droid-host/issues).
 
 ## Updates of the app
 
@@ -367,8 +369,8 @@ data too:
 
 | Other languages | Plan |
 | --- | --- |
-| Node.js | Perhaps, for apps bundled into plain JavaScript. Needs a maintained Node.js build for Android; the best-known one, nodejs-mobile, last released in October 2024 |
-| Python | Possible. Python has official Android builds, but they have to be embedded in an app |
+| Node.js | Not planned. It needs a maintained Node.js build for Android; the best-known one, nodejs-mobile, last released in October 2024 |
+| Python | Not planned. Python has official Android builds, but they have to be embedded in an app |
 | Java | Not planned. Android can't run normal JAR files, and a full JDK needs a Linux environment |
 
 ## Android versions

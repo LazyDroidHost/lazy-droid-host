@@ -219,7 +219,7 @@ When the owning doc lies inside a nested root, make the update there — but say
 - This repository is public. Keep private hostnames, IP addresses, tokens, keys and personal details out of files, commits, pull requests and release notes.
 - Work on a branch and open a pull request. Merge, tag and release only when the owner asks. A `v*` tag publishes a release, and a push to `main` that touches `site/` updates the live website.
 - In the pull request, list what was tested and what was not.
-- Build commands, coding guidelines and the release procedure are in `CONTRIBUTING.md`. Design decisions and their reasons are in `docs/DESIGN.md`; update it when one changes. The state of the work is in `docs/ROADMAP.md`.
+- Build commands, coding guidelines and the release procedure are in `CONTRIBUTING.md`. Design decisions and their reasons are in `docs/DESIGN.md`; update it when one changes.
 
 ## Feature Map
 
