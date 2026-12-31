@@ -508,16 +508,6 @@ h1, h2, h3 {
   .feature:hover { transform: none; }
 }
 
-/* Roadmap */
-.versions { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
-.versions li {
-  display: grid; grid-template-columns: 76px 1fr; gap: 20px; align-items: baseline;
-  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 24px;
-}
-.versions .v { font-family: var(--font-mono); font-weight: 700; color: var(--accent-2); }
-.versions p { margin: 4px 0 0; color: var(--muted); font-size: 15px; }
-.versions h3 { font-size: 19px; }
 .steps-3 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 290px), 1fr)); }
 .steps-2 { grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); }
 .after { margin: 28px 0 0; }
-@media (max-width: 520px) { .versions li { grid-template-columns: 1fr; gap: 4px; } }

@@ -85,8 +85,6 @@ don't need a website yet.
 | [Statistics](docs/STATISTICS.md) | [Contributing](CONTRIBUTING.md) |
 | [Logs](docs/LOGS.md) | |
 
-What comes next is on the [roadmap](docs/ROADMAP.md).
-
 LazyDroidHost grew out of [LazyDroidSMS](https://github.com/LazyDroidSMS/lazy-droid-sms), which turns a spare phone into an SMS
 gateway.
 
