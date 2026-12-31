@@ -133,6 +133,75 @@ class ProxyServerTest {
         assertTrue(hit().live)
     }
 
+    /** The same server, but with less patience. */
+    private fun impatient(responseHeadMs: Long) {
+        server.stop()
+        server = ProxyServer(watch, responseHeadMs) { target }
+        server.start(0, "127.0.0.1")
+        port = runBlocking { server.port() }
+    }
+
+    @Test fun `a program that hangs doesn't keep the visitor waiting forever`() {
+        impatient(300)
+        val closed = CountDownLatch(1)
+        act = { _, socket ->
+            // It never answers, and only sees that the connection ends.
+            runCatching { socket.getInputStream().read() }
+            closed.countDown()
+        }
+        val start = System.nanoTime()
+        val answer = get("/")
+        val millis = (System.nanoTime() - start) / 1_000_000
+        assertTrue(answer, answer.startsWith("HTTP/1.1 504") && answer.endsWith("The web app took too long to answer this request."))
+        assertTrue("$millis ms", millis in 300..5_000)
+        assertTrue("the connection to the program should be closed", closed.await(5, TimeUnit.SECONDS))
+        assertEquals(504, hit().status)
+    }
+
+    @Test fun `an answer that has begun can take as long as it likes`() {
+        impatient(300)
+        act = { _, socket ->
+            socket.say("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n7\r\ndata: 1\r\n")
+            Thread.sleep(900)
+            socket.say("7\r\ndata: 2\r\n0\r\n\r\n")
+        }
+        val answer = get("/news")
+        assertTrue(answer, answer.startsWith("HTTP/1.1 200") && "data: 1" in answer && "data: 2" in answer && answer.endsWith("0\r\n\r\n"))
+    }
+
+    @Test fun `a slow upload can take longer than the program may`() {
+        impatient(1_000)
+        act = { _, socket ->
+            val input = socket.getInputStream()
+            repeat(6) { check(input.read() >= 0) }
+            socket.say("HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok")
+        }
+        val answer = Socket("127.0.0.1", port).use { socket ->
+            socket.soTimeout = 10_000
+            socket.say("POST /up HTTP/1.1\r\nHost: a\r\nConnection: close\r\nContent-Length: 6\r\n\r\n")
+            repeat(6) { Thread.sleep(250); socket.say("x") }
+            socket.getInputStream().readBytes().toString(Charsets.ISO_8859_1)
+        }
+        assertTrue(answer, answer.startsWith("HTTP/1.1 200") && answer.endsWith("ok"))
+    }
+
+    @Test fun `an upload that stops halfway doesn't wait forever`() {
+        impatient(300)
+        val closed = CountDownLatch(1)
+        act = { _, socket ->
+            runCatching { while (socket.getInputStream().read() >= 0) Unit }
+            closed.countDown()
+        }
+        Socket("127.0.0.1", port).use { socket ->
+            socket.soTimeout = 5_000
+            socket.say("POST /up HTTP/1.1\r\nHost: a\r\nConnection: close\r\nContent-Length: 6\r\n\r\nabc")
+            // Only the head: Ktor keeps this connection for a while, in case the rest of the upload still comes.
+            val head = socket.getInputStream().head()
+            assertTrue(head, head.startsWith("HTTP/1.1 504"))
+            assertTrue("the connection to the program should be closed", closed.await(5, TimeUnit.SECONDS))
+        }
+    }
+
     @Test fun `only news is a live connection`() {
         get("/")
         assertFalse(hit().live)

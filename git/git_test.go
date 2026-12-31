@@ -3,9 +3,16 @@ package main
 import (
 	"archive/zip"
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"encoding/binary"
 	"errors"
 	"io"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/cgi"
@@ -17,8 +24,15 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 
+	"github.com/go-git/go-git/v5/plumbing"
+	"github.com/go-git/go-git/v5/plumbing/filemode"
+	"github.com/go-git/go-git/v5/plumbing/object"
+	"github.com/go-git/go-git/v5/storage/memory"
 	"golang.org/x/crypto/ssh"
 )
 
@@ -248,6 +262,138 @@ func TestHTTPS(t *testing.T) {
 	}
 }
 
+type authority struct {
+	certificate *x509.Certificate
+	key         *ecdsa.PrivateKey
+}
+
+// trusted is an authority that everybody trusts, as far as this process knows. Go only lets us set it once.
+var trusted = sync.OnceValues(func() (a authority, err error) {
+	if a.key, err = ecdsa.GenerateKey(elliptic.P256(), rand.Reader); err != nil {
+		return a, err
+	}
+	template := &x509.Certificate{
+		SerialNumber: big.NewInt(1), Subject: pkix.Name{CommonName: "Test authority"}, NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		IsCA: true, BasicConstraintsValid: true, KeyUsage: x509.KeyUsageCertSign,
+	}
+	der, err := x509.CreateCertificate(rand.Reader, template, template, a.key.Public(), a.key)
+	if err != nil {
+		return a, err
+	}
+	if a.certificate, err = x509.ParseCertificate(der); err != nil {
+		return a, err
+	}
+	roots := x509.NewCertPool()
+	roots.AddCert(a.certificate)
+	x509.SetFallbackRoots(roots)
+	return a, nil
+})
+
+// trustedServer has a certificate from the trusted authority. It counts the requests, and those with a login.
+func trustedServer(t *testing.T, folder string, names []string, addresses []net.IP) (o order, requests, logins *atomic.Int32) {
+	t.Helper()
+	t.Setenv("GODEBUG", "x509usefallbackroots=1")
+	ca, err := trusted()
+	if err != nil {
+		t.Fatal(err)
+	}
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	der, err := x509.CreateCertificate(rand.Reader, &x509.Certificate{
+		SerialNumber: big.NewInt(2), NotBefore: time.Now().Add(-time.Hour), NotAfter: time.Now().Add(time.Hour),
+		KeyUsage: x509.KeyUsageDigitalSignature, ExtKeyUsage: []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth}, DNSNames: names, IPAddresses: addresses,
+	}, ca.certificate, key.Public(), ca.key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o, plain := httpsServer(t, folder)
+	requests, logins = new(atomic.Int32), new(atomic.Int32)
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		requests.Add(1)
+		if r.Header.Get("Authorization") != "" {
+			logins.Add(1)
+		}
+		plain.Config.Handler.ServeHTTP(w, r)
+	}))
+	server.TLS = &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
+	server.StartTLS()
+	t.Cleanup(server.Close)
+	o.Port = server.Listener.Addr().(*net.TCPAddr).Port
+	return o, requests, logins
+}
+
+// With an address instead of a name, a certificate for any other name must not do.
+func TestTrustedCertificateForAnotherName(t *testing.T) {
+	folder := serverFolder(t)
+	push(t, folder, "blog", "ldh", "v1", "index.html", "Hello")
+	server, requests, logins := trustedServer(t, folder, []string{"attacker.example"}, nil)
+	server.Path = "blog"
+
+	pinned := server.with(func(o *order) { o.Fingerprint = "AA:BB" })
+	for _, one := range []struct {
+		server order
+		want   string
+	}{{server, unknownServer}, {pinned, changedServer}} {
+		if f := wantFailure(t, check(context.Background(), one.server), one.want); len(f.fingerprint) != 95 {
+			t.Fatalf("fingerprint %q", f.fingerprint)
+		}
+		for _, what := range []string{"look", "fetch"} {
+			_, err := do(t, one.server, what)
+			wantFailure(t, err, one.want)
+		}
+	}
+	if requests.Load() != 0 || logins.Load() != 0 {
+		t.Fatalf("the server got %d requests, %d of them with the password", requests.Load(), logins.Load())
+	}
+
+	// The same authority is fine when the name is the right one, so it's the name that was refused above.
+	ca, _ := trusted()
+	roots := x509.NewCertPool()
+	roots.AddCert(ca.certificate)
+	connection, err := tls.Dial("tcp", net.JoinHostPort(server.Host, strconv.Itoa(server.Port)), &tls.Config{RootCAs: roots, ServerName: "attacker.example"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer connection.Close()
+	certificates := connection.ConnectionState().PeerCertificates
+	if err := (order{Host: "attacker.example"}).verifyCertificate(certificates, roots); err != nil {
+		t.Fatal(err)
+	}
+	wantFailure(t, order{Host: "git.example.com"}.verifyCertificate(certificates, roots), unknownServer)
+	wantFailure(t, order{Host: "attacker.example"}.verifyCertificate(nil, roots), other)
+}
+
+func TestTrustedCertificateForThisAddress(t *testing.T) {
+	folder := serverFolder(t)
+	commit := push(t, folder, "blog", "ldh", "v1", "index.html", "Hello")
+	server, requests, logins := trustedServer(t, folder, nil, []net.IP{net.IPv4(127, 0, 0, 1)})
+	server.Path = "blog"
+
+	// After somebody has compared a certificate, only that one will do, even if everybody trusts the new one.
+	pinned := server.with(func(o *order) { o.Fingerprint = "AA:BB" })
+	fingerprint := wantFailure(t, check(context.Background(), pinned), changedServer).fingerprint
+	_, err := do(t, pinned, "look")
+	wantFailure(t, err, changedServer)
+	if requests.Load() != 0 {
+		t.Fatalf("the server got %d requests", requests.Load())
+	}
+
+	for _, compared := range []string{"", fingerprint} {
+		server.Fingerprint = compared
+		if err := check(context.Background(), server); err != nil {
+			t.Fatal(err)
+		}
+		if a, err := do(t, server, "look"); err != nil || a.Commit != commit {
+			t.Fatalf("%+v %v", a, err)
+		}
+	}
+	if logins.Load() == 0 {
+		t.Fatal("the server never got the password")
+	}
+}
+
 func TestSSH(t *testing.T) {
 	folder := serverFolder(t)
 	commit := push(t, folder, "home/blog", "ldh", "Better pictures", "index.html", "Hello")
@@ -344,6 +490,138 @@ func TestSamePackageForSameFiles(t *testing.T) {
 	if packages[0] != packages[1] {
 		t.Fatal("not the same")
 	}
+}
+
+// limits are small ones for a test, so it doesn't have to write 500 MB.
+func limits(t *testing.T, bytes int64, files int) {
+	oldBytes, oldFiles := maxBytes, maxFiles
+	t.Cleanup(func() { maxBytes, maxFiles = oldBytes, oldFiles })
+	maxBytes, maxFiles = bytes, files
+}
+
+// sameFile is a tree with one text under many names. Git keeps the text only once, so little comes from the server.
+func sameFile(t *testing.T, text string, times int) *object.Tree {
+	t.Helper()
+	storage := memory.NewStorage()
+	store := func(encode func(plumbing.EncodedObject) error) plumbing.Hash {
+		one := storage.NewEncodedObject()
+		if err := encode(one); err != nil {
+			t.Fatal(err)
+		}
+		hash, err := storage.SetEncodedObject(one)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return hash
+	}
+	blob := store(func(one plumbing.EncodedObject) error {
+		one.SetType(plumbing.BlobObject)
+		w, err := one.Writer()
+		if err != nil {
+			return err
+		}
+		_, err = io.WriteString(w, text)
+		return errors.Join(err, w.Close())
+	})
+	tree := &object.Tree{}
+	for i := range times {
+		tree.Entries = append(tree.Entries, object.TreeEntry{Name: "file" + strconv.Itoa(10_000+i), Mode: filemode.Regular, Hash: blob})
+	}
+	found, err := object.GetTree(storage, store(tree.Encode))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return found
+}
+
+func wantNothing(t *testing.T, target string) {
+	t.Helper()
+	if _, err := os.Stat(target); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("something is left: %v", err)
+	}
+}
+
+func TestSaveLimits(t *testing.T) {
+	limits(t, 1000, 10)
+	target := filepath.Join(t.TempDir(), "x.zip")
+	file := func(size int) *object.File {
+		one, err := sameFile(t, strings.Repeat("x", size), 1).File("file10000")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return one
+	}
+	if err := save(context.Background(), file(1000), target); err != nil {
+		t.Fatal(err)
+	}
+	if info, err := os.Stat(target); err != nil || info.Size() != 1000 {
+		t.Fatal(info, err)
+	}
+	os.Remove(target)
+
+	big := file(1001)
+	wantFailure(t, save(context.Background(), big, target), badContent)
+	wantNothing(t, target)
+	big.Size = 1 // It says that it's small.
+	if f := wantFailure(t, save(context.Background(), big, target), badContent); !strings.Contains(f.detail, "500 MB") {
+		t.Fatal(f)
+	}
+	wantNothing(t, target)
+
+	stopped, stop := context.WithCancelCause(context.Background())
+	stop(tooLarge())
+	wantFailure(t, save(stopped, file(10), target), badContent)
+	wantNothing(t, target)
+}
+
+func TestZipLimits(t *testing.T) {
+	target := filepath.Join(t.TempDir(), "x.zip")
+	for name, one := range map[string]struct {
+		bytes int64
+		files int
+		size  int // Of each file.
+		times int
+		want  string
+	}{
+		"one text many times": {100_000, 1000, 10_000, 100, "500 MB"},
+		"only names":          {10_000, 1000, 0, 200, "500 MB"},
+		"too many files":      {100_000, 10, 1, 11, "20,000 files"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			limits(t, one.bytes, one.files)
+			tree := sameFile(t, strings.Repeat("x", one.size), one.times)
+			if f := wantFailure(t, writeZip(context.Background(), tree, target), badContent); !strings.Contains(f.detail, one.want) {
+				t.Fatal(f)
+			}
+			wantNothing(t, target)
+		})
+	}
+
+	limits(t, 100_000, 10)
+	tree := sameFile(t, "x", 10)
+	if err := writeZip(context.Background(), tree, target); err != nil || len(names(t, target)) != 10 {
+		t.Fatal(err)
+	}
+	// Exactly as large as allowed, and then one byte less. The list at the end of the package counts too.
+	info, err := os.Stat(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	maxBytes = info.Size()
+	if err := writeZip(context.Background(), tree, target); err != nil {
+		t.Fatal(err)
+	}
+	maxBytes--
+	wantFailure(t, writeZip(context.Background(), tree, target), badContent)
+	wantNothing(t, target)
+
+	maxBytes = 100_000
+	stopped, stop := context.WithCancel(context.Background())
+	stop()
+	if err := writeZip(stopped, tree, target); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	wantNothing(t, target)
 }
 
 func TestKeys(t *testing.T) {

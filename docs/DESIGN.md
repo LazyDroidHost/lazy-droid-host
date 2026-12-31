@@ -67,12 +67,15 @@ The default is one check every 15 minutes, plus a **Check now** button.
   for each check, and hands it the order and the login on its input. So neither git nor a big Java library has to be in the app, and what a
   server sends is read outside of it. It only gets the newest commit, not the history.
 - **What comes out is a package,** a `site.zip` or an `ldh-app.zip`. From there on, everything is the same as for a release: the limits, the
-  signatures, the way back.
+  signatures, the way back. The git program has the same limits already: it stops at 500 MB while it gets the branch, and
+  at 500 MB or 20,000 files while it packs it, because a small branch can have the same big file many times.
 - **Servers in the settings, secrets apart.** The passwords and keys are encrypted with a key from the Android Keystore. The API, the logs and the
   backups only have the rest, and only the app's own screens take a login. A website keeps the ID of its git server, so a new login works for all
   of them.
 - **Trusted once, then pinned.** Nobody vouches for an SSH server or a certificate that was made at home. So the user compares its fingerprint, and
-  from then on only that one is accepted. Those of GitHub and GitLab are built in. A password never follows a redirect to another server.
+  from then on only that one is accepted, even if the server later shows another certificate that everybody trusts. The keys
+  of GitHub and GitLab are built in. Without a fingerprint, the certificate has to be for the address in the settings, also if that is an
+  IP address. A password never follows a redirect to another server.
 - **The branch isn't part of the name.** A web app keeps its data when somebody moves it from a test branch to the real one.
 
 ## Installing a version
@@ -124,6 +127,25 @@ latest again, and the phone goes back to it.
 Ports tell the websites apart, not hostnames or paths. The app then needs to know nothing about domains, and each
 website also works without one. A path prefix would break links that start with `/`.
 
+## Limits of the web servers
+
+Anybody can open a public website, also somebody who wants to fill the phone's memory. So each web server has limits, the same for
+websites, web apps and the admin page:
+
+| Limit | What happens |
+| --- | --- |
+| 128 connections at the same time, and another 128 over HTTPS | One more is closed right away |
+| 64 KB for the first line and all headers of a request | The error `431`, or the connection just ends if it already had a request |
+| 45 seconds without a request | The connection ends |
+| 60 seconds for a web app to begin its answer | The error `504` |
+
+- **The 60 seconds start again with every piece of the request.** A slow upload isn't the web app's fault. Once the answer has begun, it
+  can take as long as it likes, so streams and WebSockets stay open.
+- **The limits are in front of Ktor**, which has none for connections and headers. A small part of the app takes each connection, reads
+  the headers, and hands on only what is within the limits.
+- **No limit for each visitor's address.** This is a personal phone, not a big server. And through the tunnel, every connection comes from the
+  phone itself, so counting by address would treat all those visitors as one.
+
 ## Public access
 
 - **Your own domain:** one Cloudflare Tunnel token for all websites, and for each website a hostname that points to
@@ -171,7 +193,7 @@ website also works without one. A path prefix would break links that start with 
   number is stored. The salt isn't in a backup: with it, somebody could try all addresses.
 - **IPv6:** only the first half of the address counts, because devices change the second half all the time.
 - **Cloudflare's headers** say who a visitor is. They only count if the request comes from the phone itself, where the tunnel
-  ends. On the local network, anybody could make them up.
+  ends. On the local network, anybody could make them up. Other apps on the phone [still can](#https-on-the-local-network).
 - **Processor time per website:** Android only knows the whole app. Each web server's coroutines carry a meter, which reads the
   thread's clock whenever one of them starts or stops working. On emulators under load, this found the right website for
   more than half of the app's time. The rest is Kotlin's and Android's own work, and shows as "shared".
@@ -245,6 +267,9 @@ How to use it is in [HTTPS on your own network](HTTPS.md).
   a second port of the same server, on the phone itself. So the server knows for sure who came that way.
 - **Headers from Cloudflare only count on the port for the tunnel.** Otherwise somebody on the local network could pretend to come
   through the tunnel, or from another address.
+- **"Came from the tunnel" only means: from this phone, without encryption.** In the code, that's `isTunnel`. The tunnel arrives at
+  `127.0.0.1`, the address that a phone has for itself, and every other app on the phone can open that port too. It can then make up
+  Cloudflare's headers. So they're good for statistics and for the visitor's address, but never let anybody in.
 - **Only the app adds certificates.** Through the API, a key would travel over the network, maybe over an open connection.
   Keys are encrypted on the phone with one from Android's Keystore, and never in a backup.
 - **`ldh` and LDH Companion remember the fingerprint** of a certificate that their device doesn't trust, after somebody has
@@ -267,7 +292,7 @@ other apps, which Android keeps apart from the main one:
 - They may only use the network, have no screen, and do nothing by themselves. The main app holds on to them, and they end with it.
 - They let nobody in but the main app, which they recognize by its name **and** its signature. The signature alone isn't enough:
   a web app that was taken over has that of its Runner.
-- They travel inside of the main app, 57 kB each. Nothing has to be downloaded, and they always fit the app.
+- They travel inside of the main app, 58 kB each. Nothing has to be downloaded, and they always fit the app.
 - Their version only changes when they do. Before Android 12, each update needs a tap, so an old Runner has to go on working with a
   new app. Only updates of its web app wait for the tap if they need something that the old Runner can't do.
 
@@ -279,6 +304,12 @@ other apps, which Android keeps apart from the main one:
 **The way of a request.** The main app opens the port of the web app, as for a website, and hands each request on to the
 program on `127.0.0.1`. That way statistics, logs, local network and tunnels work the same. The port of the program changes with every
 start. Other apps on the phone could find it, so it's no secret and no protection.
+
+**What Runners don't keep apart is the network.** Android separates apps by their files and rights, but all of them share
+`127.0.0.1`. So another Runner, or any other app on the phone, can open the program's port directly. That goes around everything the main
+app does: HTTPS, a local network that is switched off (`localNetwork = false`), the limits, the logs, and also Cloudflare Access. We can't close
+that port, because the program has to listen somewhere. So a private web app needs a login of its own, and behind Cloudflare
+Access it should [check Cloudflare's signed pass](WEB-APPS.md#what-a-runner-is) itself.
 
 **Signatures.** Programs need more trust than files: a checksum only says that the download is complete.
 
