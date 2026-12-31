@@ -35,6 +35,7 @@ curl -H "Authorization: Bearer ldh-7k3m-..." http://192.168.1.50:8089/api/v1/sta
 | `GET sites/<id>/output`, `DELETE sites/<id>/output` | What the program of a [web app](WEB-APPS.md) has printed. The same form as a log |
 | `DELETE log`, `DELETE sites/<id>/log` | Deletes that log |
 | `POST app/check`, `POST app/install` | Looks for a new version of the app, and installs it |
+| `POST runners/update` | Updates all [Runners](WEB-APPS.md#what-a-runner-is) that are out of date. The answer is that of `runnerUpdates` in `status` |
 | `GET backup`, `PUT backup` | The websites and settings as a file. `PUT` replaces all websites |
 
 ## Asleep and awake
@@ -53,10 +54,13 @@ everything back. Temporary addresses are new ones then.
 {
   "id": "main",
   "name": "blog",
+  "displayName": null,
   "position": 1,
   "repo": "me/blog",
   "gitServer": null,
   "branch": null,
+  "movedTo": null,
+  "earlierRepos": [],
   "port": 8090,
   "updates": "automatic",
   "singlePageApp": false,
@@ -79,7 +83,8 @@ everything back. Temporary addresses are new ones then.
   "problems": [],
   "last24h": { "requests": 208, "visitors": 48, "views": 105, "bytes": 4784000 },
   "diskBytes": 812345,
-  "program": null
+  "program": null,
+  "appSettings": null
 }
 ```
 
@@ -90,9 +95,11 @@ everything back. Temporary addresses are new ones then.
   `displayName`, or else the name of the repository. An empty `displayName` or null goes back to that.
 - `movedTo` is the new name of the repository, if somebody has renamed it on GitHub, or null. To use it, send it as `repo`, together with
   `"keepData": true`.
+- `earlierRepos` are the repositories that this website had before, in small letters, and whose web apps still have data of their own on the phone. It's
+  empty for a website without a program.
 - `keepData` only goes together with `repo`, and is for [web apps](WEB-APPS.md#another-repository). With true, it's still the same web app, and goes on
   with its data and settings. It then has to be signed with the same key. With false, it starts empty. Without `keepData`, it never gets the data
-  of the one before. But one that is in `earlierRepos` was here already, and then finds its own data again. **Ask the user** before you send true: whoever has that repository can then read all of it.
+  of the one before. But one that is in `earlierRepos` then finds its own data again. **Ask the user** before you send true: whoever has that repository can then read all of it.
 - `repo` is `owner/repo` for GitHub's releases. For a website from a [git server](GIT.md), the name of that comes first, as in
   `git.example.com/me/blog`. `gitServer` is then the ID of one of the `gitServers` in `status`, and `branch` the one with the files.
 - To change that, send `repo` as the address for `git clone`: the phone finds its git server. Or send `owner/repo` with `gitServer`, which can also be
@@ -121,7 +128,7 @@ everything back. Temporary addresses are new ones then.
   comes back.
 - `signer` is the fingerprint of the key that the version is signed with, or null if it isn't signed.
 - `runnerVersion` is the version of that Runner, or null if it isn't on the phone.
-- `runners` in `status` lists the Runners on the phone, as `{"number": 1, "version": 1, "sites": ["main"]}`.
+- `runners` in `status` lists the Runners on the phone, as `{"number": 1, "version": 3, "sites": ["main"]}`.
 - `runnerUpdates` in `status` says if they are up to date, as
   `{"newest": 3, "outdated": [1, 2], "alone": true, "updating": null, "problem": null}`. `alone` says whether that works without anybody at the phone, and
   `updating` is the number of the one that is being updated right now. `problem` says why one is still old, for example because Android wants to ask

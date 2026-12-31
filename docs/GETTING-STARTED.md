@@ -80,6 +80,10 @@ the phone installs it within about 15 minutes.
 **More than one website?** Tap **Add a website**. Each one gets its own port, which is its door number on the phone.
 **Change order** lets you drag them into the order you like.
 
+**A name of your own?** A website is called like its repository. For another name, open its **Settings**, and enter one under **Name**. Only you see it.
+The **ID** below it stays the same, whatever the website or its repository is called. So it's the safest way to say which website you mean, for example in
+a script with [`ldh`](ADMIN.md#the-command-line).
+
 **A web app instead of a website?** You add it the same way. [Web apps with a program](WEB-APPS.md#on-the-phone) says what else
 the phone asks you.
 
