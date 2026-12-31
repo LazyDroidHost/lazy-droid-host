@@ -29,6 +29,8 @@ Versions are in order, without dates.
 
 The git servers were tested with GitLab and a Gitea of our own.
 
+**In real use:** since the end of December 2026, a phone with LazyDroidHost serves [lazyway.io](https://lazyway.io), the website of its maker.
+
 **What wasn't tested:** a run over many weeks. If the app needs more and more memory on your phone, please open an
 [issue](https://github.com/LazyDroidHost/lazy-droid-host/issues).
 

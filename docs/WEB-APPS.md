@@ -254,7 +254,7 @@ What the user should fill in goes into `ldh.json` too:
 | `secret` | A password field, and never shown again. Only for text, and without a default |
 | `generate` | The phone makes up a secret with 64 letters and digits. The user doesn't have to do anything, but can type another one, for example from an older phone |
 
-**`secret` or `generate`?** A password that people type is `secret`. A key that only the program needs is `generate`: nobody gets to see that one
+**`secret` or `generate`?** A password that people type is `secret`. A key that only the program needs is `generate`: nobody gets to see that one.
 
 There can be up to 50 settings, and each value can have up to 10,000 characters.
 

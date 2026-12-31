@@ -59,7 +59,7 @@ The address shows up in the app by itself. For the next website, add another rou
 | An address "→ port ..., which no website here uses" | On the tunnel's **Routes** tab, change the service URL to the port of the right website. This also happens after you change a port in the app |
 | "No address yet", although you added a route | The service URL has to start with `http`, not `https`, and lead to `localhost` |
 | Cloudflare can't add the route | There is already a DNS record with that name. Delete it under **DNS**, or pick another subdomain |
-| The app says "Connected", but the browser shows a Cloudflare error | Check that the web server in the app is running |
+| The app says "Connected", but the browser shows a Cloudflare error | The websites may be asleep: tap **Start** in the app. If they're awake, open the website on the phone itself, to see if it answers there |
 | It never connects | The network may block port 7844, which the tunnel needs. Try mobile data |
 
 Cloudflare moves things around now and then. If the names here don't match, see

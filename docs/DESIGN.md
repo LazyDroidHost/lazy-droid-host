@@ -215,7 +215,7 @@ folders.
 ## Admin page
 
 - **Off at first, and then only for the phone itself.** The local network and the tunnel each take a step of their own.
-- **One key for everything.** The app makes it up, with 120 random bits, and only keeps its SHA-256. That's too much to guess, so
+- **One main key, which can do everything.** The app makes it up, with 120 random bits, and only keeps its SHA-256. That's too much to guess, so
   there is no lock after wrong tries, which strangers could use to lock the owner out.
 - **A second key that can only read.** A dashboard asks every minute, often from a server that others use too, and shouldn't be able to
   replace a website. One rule covers all of the API: this key can only send a `GET`, and no `GET` changes anything. What programs
