@@ -17,6 +17,8 @@ import io.ktor.network.sockets.openWriteChannel
 import io.ktor.server.application.Application
 import io.ktor.server.application.ApplicationCall
 import io.ktor.server.application.ApplicationCallPipeline
+import io.ktor.server.application.install
+import io.ktor.server.http.HttpRequestLifecycle
 import io.ktor.server.request.header
 import io.ktor.server.request.httpMethod
 import io.ktor.server.request.receiveChannel
@@ -60,6 +62,9 @@ class ProxyServer(
 
     override fun Application.module() {
         if (watch != null) count(watch)
+        // Otherwise an answer that is a stream never learns that the visitor has left. Ktor (3.6.3) then keeps the broken connection,
+        // and on Android its selector spins on it, with more than one whole core.
+        install(HttpRequestLifecycle) { cancelCallOnClose = true }
         intercept(ApplicationCallPipeline.Call) { context.serve() }
     }
 

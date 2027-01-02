@@ -211,6 +211,9 @@ web app starts again, so the page has to connect again by itself.
 **Time to answer:** once a request has arrived, the web app has 60 seconds to begin its answer, with the status and the headers.
 Otherwise the visitor gets the error `504`. After that, a stream or a WebSocket can stay open as long as it likes.
 
+**When a visitor leaves** before the answer is complete, LazyDroidHost closes its connection to the program at once. Many servers, such as
+Go's, then tell your code to stop. Work that has to be finished in any case shouldn't depend on that request.
+
 ### 2. Build it for Android
 
 A program for Linux doesn't start on a phone. Both languages need the
