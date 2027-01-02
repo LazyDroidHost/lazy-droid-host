@@ -127,6 +127,29 @@ class ProxyServerTest {
         assertFalse("Content-Length" in got[1])
     }
 
+    /** Like the servers of Go and Node: only if the connection may stay open, they still read what they don't need. */
+    @Test fun `a program can answer before it has read everything`() {
+        act = { head, socket ->
+            if ("connection: close" !in head.lowercase()) repeat(100_000) { socket.getInputStream().read() }
+            socket.say("HTTP/1.1 403 Forbidden\r\nContent-Length: 2\r\n\r\nno")
+        }
+        repeat(20) {
+            val answer = ask("POST /up HTTP/1.1\r\nHost: a\r\nConnection: close\r\nContent-Length: 100000\r\n\r\n${"x".repeat(100_000)}")
+            assertTrue(answer, answer.startsWith("HTTP/1.1 403") && answer.endsWith("no"))
+        }
+    }
+
+    /** It may leave the connection open, so the visitor must not have to wait until it closes. */
+    @Test fun `an answer ends where it says, not with the connection`() {
+        val done = CountDownLatch(1)
+        for (rest in listOf("200 OK\r\nContent-Length: 2\r\n\r\nok", "200 OK\r\nTransfer-Encoding: chunked\r\n\r\n2\r\nok\r\n0\r\n\r\n", "204 No Content\r\n\r\n", "304 Not Modified\r\n\r\n")) {
+            act = { _, socket -> socket.say("HTTP/1.1 $rest"); done.await(20, TimeUnit.SECONDS) }
+            val answer = get("/") // It gives up after 10 seconds.
+            assertTrue(answer, answer.startsWith("HTTP/1.1 ${rest.take(3)}"))
+        }
+        done.countDown()
+    }
+
     @Test fun `passes on a stream of news at once`() {
         val seen = CountDownLatch(1)
         act = { _, socket ->
