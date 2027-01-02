@@ -226,7 +226,9 @@ class ProxyServer(
         request.header(HttpHeaders.Host)?.let { append("X-Forwarded-Host: $it\r\n") }
         if (chunked) append("Transfer-Encoding: chunked\r\n")
         val upgrade = upgrade()
-        append(if (upgrade == null) "Connection: close\r\n\r\n" else "Upgrade: $upgrade\r\nConnection: Upgrade\r\n\r\n")
+        // Each connection is only for one request. But after "close", many programs end it before they have read everything, for example when
+        // they refuse an upload. Then the system throws away their answer, too.
+        append(if (upgrade == null) "Connection: keep-alive\r\n\r\n" else "Upgrade: $upgrade\r\nConnection: Upgrade\r\n\r\n")
     }
 
     // The answer
