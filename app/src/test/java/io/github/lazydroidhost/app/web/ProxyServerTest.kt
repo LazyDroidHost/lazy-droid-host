@@ -178,6 +178,26 @@ class ProxyServerTest {
         port = runBlocking { server.port() }
     }
 
+    @Test fun `the program hears at once when a visitor leaves`() {
+        val left = CountDownLatch(2)
+        act = { head, socket ->
+            // One has begun its answer and then has no news for a long time, the other is still thinking.
+            if ("/news" in head) socket.say("HTTP/1.1 200 OK\r\nContent-Type: text/event-stream\r\nTransfer-Encoding: chunked\r\n\r\n4\r\n: p\n\r\n")
+            if (socket.getInputStream().read() < 0) left.countDown()
+        }
+        Socket("127.0.0.1", port).use { socket ->
+            socket.soTimeout = 5_000
+            socket.say("GET /news HTTP/1.1\r\nHost: app.example.com\r\n\r\n")
+            assertTrue(socket.getInputStream().head().startsWith("HTTP/1.1 200"))
+        }
+        Socket("127.0.0.1", port).use { socket ->
+            socket.say("GET /slow HTTP/1.1\r\nHost: app.example.com\r\n\r\n")
+            val end = System.nanoTime() + 5_000_000_000
+            while (got.size < 2 && System.nanoTime() < end) Thread.sleep(10)
+        }
+        assertTrue(left.await(5, TimeUnit.SECONDS))
+    }
+
     @Test fun `a program that hangs doesn't keep the visitor waiting forever`() {
         impatient(300)
         val closed = CountDownLatch(1)
